@@ -1,0 +1,60 @@
+import { Clock, DoorOpen } from 'lucide-react'
+import { useNow } from '@/lib/queries'
+import { isOpen, type CleaningRequest } from '@/lib/types'
+import { cn, formatFreeTime, freeTimeState } from '@/lib/utils'
+
+/** Small "Today, 2 – 4 PM" label with a state: free now, later, or time passed. */
+export function FreeTimeBadge({ request, className }: { request: CleaningRequest; className?: string }) {
+  const now = useNow(60_000)
+  const state = !isOpen(request.status) ? 'later' : freeTimeState(request.freeTime, now)
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1',
+        state === 'now' && 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+        state === 'past' && 'bg-sand text-muted ring-line line-through decoration-1',
+        (state === 'later' || state === 'anytime') && 'bg-white text-ink ring-line',
+        className,
+      )}
+    >
+      <Clock className="size-3.5" aria-hidden />
+      {state === 'now' ? `Free now · ${formatFreeTime(request.freeTime).split(', ')[1]}` : formatFreeTime(request.freeTime)}
+    </span>
+  )
+}
+
+/** Reminder for the student: be in the room at the time they picked. */
+export function BeInRoomNote({ request }: { request: CleaningRequest }) {
+  const now = useNow(60_000)
+  if (!isOpen(request.status)) return null
+  const state = freeTimeState(request.freeTime, now)
+  return (
+    <div className="flex gap-3 rounded-3xl bg-white p-4 ring-1 ring-line">
+      <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-coral-50 text-coral-600">
+        <DoorOpen className="size-5" aria-hidden />
+      </span>
+      <div className="text-sm">
+        {state === 'anytime' ? (
+          <>
+            <p className="font-bold">Stay reachable today</p>
+            <p className="text-muted">You chose anytime, so the housekeeper may come between 8 AM and 6 PM. Be in room {request.roomNo} or tell your supervisor when you're out.</p>
+          </>
+        ) : state === 'past' ? (
+          <>
+            <p className="font-bold">Your free time has passed</p>
+            <p className="text-muted">You picked {formatFreeTime(request.freeTime)}. Tell your supervisor below when you'll be in the room next.</p>
+          </>
+        ) : (
+          <>
+            <p className="font-bold">
+              Be in room {request.roomNo}: {formatFreeTime(request.freeTime)}
+            </p>
+            <p className="text-muted">
+              {state === 'now' ? "That's now. " : ''}The housekeeper comes during this time. If no one is in the room, they may not be able to clean.
+            </p>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

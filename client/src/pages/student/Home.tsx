@@ -1,0 +1,169 @@
+import { ChevronRight, MessageCircle, Plus, Sparkles } from 'lucide-react'
+import { motion } from 'motion/react'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { toast } from 'sonner'
+import { useStudent } from '@/lib/auth'
+import { useBlocks, useConfirmRequest, useMyRequests, useNow } from '@/lib/queries'
+import { isOpen, type CleaningRequest } from '@/lib/types'
+import { firstName, formatDay, formatTime, greeting, shortId } from '@/lib/utils'
+import { BeInRoomNote } from '@/components/FreeTime'
+import { StatusTracker } from '@/components/StatusTracker'
+import { Button, Card, Page, Sheet, Spinner, StatusPill } from '@/components/ui'
+
+export function blockName(blocks: { id: string; name: string }[] | undefined, id: string | null) {
+  return blocks?.find((b) => b.id === id)?.name ?? (id ? `${id}-block` : '')
+}
+
+export function RequestRow({ r }: { r: CleaningRequest }) {
+  return (
+    <Link to={`/student/requests/${r.id}`} className="flex items-center gap-3 rounded-3xl bg-white p-4 ring-1 ring-line transition hover:ring-coral-200">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="font-bold">{formatDay(r.createdAt)}</span>
+          <span className="text-sm text-muted">#{shortId(r.id)}</span>
+        </div>
+        <p className="truncate text-sm text-muted">
+          {r.areas.join(', ')} · {formatTime(r.createdAt)}
+          {r.doneAt && ` → ${formatTime(r.doneAt)}`}
+        </p>
+      </div>
+      {r.feedbackCount > 0 && (
+        <span className="flex items-center gap-1 text-xs font-semibold text-muted">
+          <MessageCircle className="size-4" aria-hidden />
+          {r.feedbackCount}
+        </span>
+      )}
+      <StatusPill status={r.status} />
+      <ChevronRight className="size-4 text-muted" aria-hidden />
+    </Link>
+  )
+}
+
+export default function Home() {
+  const { user } = useStudent()
+  const blocks = useBlocks()
+  const { data, isLoading } = useMyRequests()
+  const confirm = useConfirmRequest()
+  const navigate = useNavigate()
+  const [asking, setAsking] = useState(false)
+  const now = useNow()
+
+  const active = data?.find((r) => isOpen(r.status))
+  const lastDone = !active && data?.[0]?.status === 'DONE' ? data[0] : undefined
+  const justFinished = lastDone?.doneAt && now - new Date(lastDone.doneAt).getTime() < 60 * 60 * 1000
+  const recent = (data ?? []).filter((r) => r.id !== active?.id).slice(0, 3)
+
+  const doConfirm = () => {
+    if (!active) return
+    confirm.mutate(active.id, {
+      onSuccess: () => {
+        setAsking(false)
+        toast.success(`Room ${user.roomNo} marked clean`)
+      },
+      onError: (e) => toast.error(e.message),
+    })
+  }
+
+  return (
+    <Page className="px-5 pt-safe">
+      <header className="flex items-center justify-between pb-6 pt-8">
+        <div>
+          <p className="text-sm font-medium text-muted">{greeting()}</p>
+          <h1 className="text-[28px] font-extrabold leading-tight tracking-tight">{firstName(user.name)}</h1>
+        </div>
+        <span className="rounded-full bg-white px-3.5 py-2 text-sm font-semibold ring-1 ring-line">
+          {blockName(blocks.data, user.blockId)} · {user.roomNo}
+        </span>
+      </header>
+
+      {user.profileStatus === 'PENDING_APPROVAL' && (
+        <Card className="mb-4 bg-amber-50 ring-amber-200">
+          <p className="font-bold text-amber-900">Room waiting for approval</p>
+          <p className="mt-1 text-sm text-amber-800">The hostel office is checking that you live in room {user.roomNo}. You can request cleaning once they approve it.</p>
+        </Card>
+      )}
+
+      {isLoading ? (
+        <Spinner />
+      ) : active ? (
+        <section className="space-y-3">
+          <Link to={`/student/requests/${active.id}`} className="block">
+            <StatusTracker request={active} />
+          </Link>
+          <BeInRoomNote request={active} />
+          {active.status === 'ASSIGNED' ? (
+            <Button size="lg" className="h-14" onClick={() => setAsking(true)}>
+              <Sparkles className="size-5" aria-hidden />
+              Mark cleaning done
+            </Button>
+          ) : (
+            <p className="px-2 text-center text-sm text-muted">You can mark it done once a housekeeper is assigned.</p>
+          )}
+          <Button size="lg" variant="secondary" onClick={() => navigate(`/student/requests/${active.id}`)}>
+            <MessageCircle className="size-4" aria-hidden />
+            Details and feedback
+          </Button>
+        </section>
+      ) : (
+        <motion.section initial={{ scale: 0.97, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
+          <Card className="relative overflow-hidden bg-coral-500 p-6 text-white ring-0">
+            <div aria-hidden className="absolute -right-10 -top-10 size-40 rounded-full bg-white/10" />
+            <div aria-hidden className="absolute -bottom-12 right-10 size-28 rounded-full bg-white/10" />
+            {justFinished ? (
+              <>
+                <p className="text-sm font-semibold text-coral-100">All done</p>
+                <h2 className="mt-1 text-[28px] font-extrabold leading-tight">Room {user.roomNo} is clean.</h2>
+                <p className="mt-1 text-coral-100">Confirmed at {formatTime(lastDone!.doneAt)}. Tell us how it went.</p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-semibold text-coral-100">No open request</p>
+                <h2 className="mt-1 text-[28px] font-extrabold leading-tight">Room needs a clean?</h2>
+                <p className="mt-1 text-coral-100">Your block supervisor sees it straight away.</p>
+              </>
+            )}
+            <Button size="lg" variant="secondary" className="relative mt-6 h-14 text-coral-700 ring-0" onClick={() => navigate('/student/new')}>
+              <Plus className="size-5" aria-hidden />
+              Request room cleaning
+            </Button>
+            {justFinished && (
+              <Link to={`/student/requests/${lastDone!.id}`} className="relative mt-3 block text-center text-sm font-semibold text-white underline-offset-4 hover:underline">
+                Leave feedback
+              </Link>
+            )}
+          </Card>
+        </motion.section>
+      )}
+
+      {recent.length > 0 && (
+        <section className="mt-8">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-lg font-bold">Recent</h2>
+            <Link to="/student/history" className="text-sm font-semibold text-coral-600">
+              See all
+            </Link>
+          </div>
+          <div className="space-y-2">
+            {recent.map((r) => (
+              <RequestRow key={r.id} r={r} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <Sheet open={asking} onClose={() => setAsking(false)}>
+        <h2 className="text-2xl font-extrabold">Is your room clean?</h2>
+        <p className="mt-2 text-muted">Check it first. This closes request #{active ? shortId(active.id) : ''} and tells your supervisor it's done.</p>
+        <div className="mt-6 space-y-3">
+          <Button size="lg" variant="success" className="h-14" loading={confirm.isPending} onClick={doConfirm}>
+            Yes, it's clean
+          </Button>
+          <Button size="lg" variant="secondary" onClick={() => navigate(`/student/requests/${active?.id}#feedback`)}>
+            Not yet, tell the supervisor
+          </Button>
+        </div>
+      </Sheet>
+    </Page>
+  )
+}

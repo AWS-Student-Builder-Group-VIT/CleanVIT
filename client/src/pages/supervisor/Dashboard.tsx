@@ -1,0 +1,165 @@
+import { ChevronRight, LogOut, MessageCircle, RefreshCw } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { Link, useOutletContext } from 'react-router-dom'
+import { toast } from 'sonner'
+import { useAuth, useSupervisor } from '@/lib/auth'
+import { useAssignRequest, useBlockRequests, useNow } from '@/lib/queries'
+import { isOpen, tabOf, type CleaningRequest, type TabStatus } from '@/lib/types'
+import { cn, formatDay, formatTime, minutesSince, waitingLabel } from '@/lib/utils'
+import { supervisorTabs, useSupervisorTab } from '@/components/layouts'
+import { FreeTimeBadge } from '@/components/FreeTime'
+import { Button, Logo, Page, Spinner, StatusPill } from '@/components/ui'
+
+const empty: Record<TabStatus, { title: string; body: string }> = {
+  PENDING: { title: 'All caught up', body: 'New requests from your block appear here straight away.' },
+  ASSIGNED: { title: 'Nothing in progress', body: 'Requests move here after you mark them assigned.' },
+  DONE: { title: 'No closed requests yet', body: 'Requests land here once the student confirms, cancels, or you mark one as not cleaned.' },
+}
+
+function Row({ r, now }: { r: CleaningRequest; now: number }) {
+  const assign = useAssignRequest()
+  const late = r.status === 'PENDING' && minutesSince(r.createdAt, now) >= 30
+
+  const doAssign = () =>
+    assign.mutate(r.id, {
+      onSuccess: () => toast.success(`Room ${r.roomNo} marked as assigned`),
+      onError: (e) => toast.error(e.message),
+    })
+
+  return (
+    <motion.li
+      layout
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, x: 40, transition: { duration: 0.2 } }}
+      className={cn(
+        'flex flex-wrap items-center gap-x-4 gap-y-3 rounded-3xl bg-white p-4 ring-1 ring-line xl:flex-nowrap',
+        r.status === 'PENDING' && 'border-l-[5px] border-red-500',
+        late && 'bg-red-50/60',
+      )}
+    >
+      <Link to={`/supervisor/requests/${r.id}`} className="flex min-w-0 flex-1 items-center gap-4">
+        <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-coral-50 text-lg font-extrabold text-coral-800">{r.roomNo}</div>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="truncate font-bold">{r.studentName ?? `Room ${r.roomNo}`}</span>
+            {!isOpen(r.status) && r.status !== 'DONE' && <StatusPill status={r.status} />}
+            {r.feedbackCount > 0 && (
+              <span className="flex items-center gap-1 text-xs font-semibold text-muted">
+                <MessageCircle className="size-3.5" aria-hidden />
+                {r.feedbackCount}
+              </span>
+            )}
+          </div>
+          <p className="truncate text-sm text-muted">
+            {r.areas.join(', ') || 'Cleaning'}
+            {r.note && ` · "${r.note}"`}
+            {r.closeReason && ` · ${r.closeReason}`}
+          </p>
+          {isOpen(r.status) && <FreeTimeBadge request={r} className="mt-1.5" />}
+        </div>
+      </Link>
+      <div className="whitespace-nowrap text-right text-sm">
+        {r.status === 'PENDING' && (
+          <span className={cn('font-semibold tabular-nums', late ? 'text-red-600' : 'text-muted')}>waiting {waitingLabel(r.createdAt, now)}</span>
+        )}
+        {r.status === 'ASSIGNED' && <span className="text-muted">assigned {formatTime(r.assignedAt)}</span>}
+        {!isOpen(r.status) && r.doneAt && (
+          <span className="text-muted">
+            {formatDay(r.doneAt!)} · {formatTime(r.doneAt)}
+          </span>
+        )}
+      </div>
+      {r.status === 'PENDING' ? (
+        <Button size="sm" className="h-10 w-full xl:w-auto" loading={assign.isPending} onClick={doAssign}>
+          Mark assigned
+        </Button>
+      ) : (
+        <Link to={`/supervisor/requests/${r.id}`} aria-label={`Open request ${r.id}`} className="hidden text-muted xl:block">
+          <ChevronRight className="size-5" />
+        </Link>
+      )}
+    </motion.li>
+  )
+}
+
+export default function Dashboard() {
+  const { user } = useSupervisor()
+  const { signOut } = useAuth()
+  const tab = useSupervisorTab()
+  const counts = useOutletContext<Record<TabStatus, number>>()
+  const all = useBlockRequests()
+  const { isLoading, isFetching, refetch, dataUpdatedAt } = all
+  const data = all.data?.filter((r) => tabOf(r.status) === tab)
+  const now = useNow()
+
+  return (
+    <Page className="min-w-0 px-5 pb-10 pt-safe md:px-10">
+      {/* Phone header */}
+      <header className="flex items-center justify-between pt-6 md:hidden">
+        <div className="flex items-center gap-2.5">
+          <Logo className="size-9" />
+          <div>
+            <div className="text-xs font-medium text-muted">Supervisor</div>
+            <div className="font-bold leading-tight">{user.name.replace(' supervisor', '')}</div>
+          </div>
+        </div>
+        <button onClick={signOut} aria-label="Sign out" className="grid size-11 place-items-center rounded-full bg-white text-muted ring-1 ring-line">
+          <LogOut className="size-5" />
+        </button>
+      </header>
+
+      <div className="mt-6 grid grid-cols-3 gap-2 md:mt-10 md:max-w-xl">
+        {supervisorTabs.map(({ status, label }) => (
+          <Link
+            key={status}
+            to={`/supervisor?tab=${status.toLowerCase()}`}
+            className={cn(
+              'rounded-3xl p-3 ring-1 transition md:p-4',
+              status === 'PENDING' ? 'bg-red-50 text-red-700 ring-red-200' : status === 'ASSIGNED' ? 'bg-amber-50 text-amber-800 ring-amber-200' : 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+              tab === status ? 'ring-2' : 'opacity-80 hover:opacity-100',
+            )}
+          >
+            <div className="text-2xl font-extrabold tabular-nums md:text-3xl">{counts[status]}</div>
+            <div className="text-xs font-semibold md:text-sm">{label}</div>
+          </Link>
+        ))}
+      </div>
+
+      <div className="mt-8 flex items-end justify-between gap-4">
+        <div>
+          <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{supervisorTabs.find((t) => t.status === tab)?.label} requests</h1>
+          <p className="text-sm text-muted">
+            {tab === 'PENDING' ? 'Oldest first. Call a housekeeper, then mark it assigned.' : tab === 'ASSIGNED' ? 'Waiting for the student to confirm.' : 'Cleaned, cancelled or closed. Newest first.'}
+          </p>
+        </div>
+        <button
+          onClick={() => refetch()}
+          className="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold text-muted hover:bg-white"
+          aria-label="Refresh"
+        >
+          <RefreshCw className={cn('size-3.5', isFetching && 'animate-spin')} aria-hidden />
+          <span className="hidden sm:inline">Updated {waitingLabel(new Date(dataUpdatedAt || now).toISOString(), now)}</span>
+        </button>
+      </div>
+
+      {isLoading ? (
+        <Spinner />
+      ) : data && data.length > 0 ? (
+        <ul className="mt-5 space-y-2.5">
+          <AnimatePresence initial={false}>
+            {data.map((r) => (
+              <Row key={r.id} r={r} now={now} />
+            ))}
+          </AnimatePresence>
+        </ul>
+      ) : (
+        <div className="mt-6 rounded-3xl bg-white p-10 text-center ring-1 ring-line">
+          <StatusPill status={tab} />
+          <h2 className="mt-3 text-lg font-bold">{empty[tab].title}</h2>
+          <p className="mt-1 text-sm text-muted">{empty[tab].body}</p>
+        </div>
+      )}
+    </Page>
+  )
+}
