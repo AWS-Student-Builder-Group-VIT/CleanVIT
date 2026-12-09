@@ -1,0 +1,129 @@
+import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import type { PrismaClient } from '@prisma/client';
+import {
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import { getEnv } from './config/env.js';
+import { getPrisma } from './lib/prisma.js';
+import { verifyGoogleIdToken, type GoogleTokenVerifier } from './lib/google.js';
+import { registerErrorHandler } from './plugins/errorHandler.js';
+import { registerSecurityPlugins } from './plugins/security.js';
+import { registerSwagger } from './plugins/swagger.js';
+import { registerAuthContext } from './plugins/authContext.js';
+import { registerAuthRoutes } from './modules/auth/routes.js';
+import { registerMeRoutes } from './modules/me/routes.js';
+import { registerBlockRoutes } from './modules/blocks/routes.js';
+import { registerRequestRoutes } from './modules/requests/routes.js';
+import { registerSupervisorRoutes } from './modules/supervisor/routes.js';
+import { registerFeedbackRoutes } from './modules/feedback/routes.js';
+import { registerAdminRoutes } from './modules/admin/routes.js';
+import { ConsoleNotifier, type Notifier } from './modules/notifications/notifier.js';
+import { registerVtopRoutes } from './modules/profile-providers/vtopRoutes.js';
+import type { VtopFetcher } from './modules/profile-providers/vtopProvider.js';
+
+export interface BuildAppOptions {
+  prisma?: PrismaClient;
+  googleVerifier?: GoogleTokenVerifier;
+  notifier?: Notifier;
+  vtopFetcher?: VtopFetcher;
+  logger?: FastifyServerOptions['logger'];
+}
+
+export const REDACT_PATHS = [
+  'req.headers.authorization',
+  'req.headers.cookie',
+  '*.password',
+  '*.currentPassword',
+  '*.newPassword',
+  '*.idToken',
+  '*.token',
+  'res.headers["set-cookie"]',
+];
+
+export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
+  const env = getEnv();
+  const prisma = options.prisma ?? getPrisma();
+  const googleVerifier = options.googleVerifier ?? verifyGoogleIdToken;
+
+  const loggerOption: FastifyServerOptions['logger'] =
+    options.logger !== undefined
+      ? options.logger
+      : {
+          level: env.LOG_LEVEL,
+          redact: {
+            paths: REDACT_PATHS,
+            censor: '[REDACTED]',
+          },
+        };
+
+  const app = Fastify({
+    logger: loggerOption,
+    trustProxy: true,
+    bodyLimit: 100 * 1024, // 100 KB
+    requestTimeout: 30_000,
+  });
+
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+
+  registerErrorHandler(app);
+  await registerSecurityPlugins(app);
+  await registerSwagger(app);
+  registerAuthContext(app, prisma);
+
+  const typedApp = app.withTypeProvider<ZodTypeProvider>();
+
+  typedApp.get(
+    '/health',
+    {
+      schema: {
+        tags: ['System'],
+        summary: 'Health check with database ping',
+        response: {
+          200: z.object({ status: z.literal('ok'), db: z.literal('ok') }),
+          503: z.object({ status: z.literal('error'), db: z.literal('error') }),
+        },
+      },
+    },
+    async (_request, reply) => {
+      try {
+        await prisma.$queryRaw`SELECT 1`;
+        return { status: 'ok' as const, db: 'ok' as const };
+      } catch {
+        return reply.status(503).send({ status: 'error' as const, db: 'error' as const });
+      }
+    },
+  );
+
+  typedApp.get(
+    '/app/min-version',
+    {
+      schema: {
+        tags: ['System'],
+        summary: 'Minimum supported client app version',
+        response: {
+          200: z.object({ minVersion: z.string() }),
+        },
+      },
+    },
+    async () => {
+      return { minVersion: env.MIN_APP_VERSION };
+    },
+  );
+
+  registerAuthRoutes(app, prisma, googleVerifier);
+  registerMeRoutes(app, prisma);
+  registerBlockRoutes(app, prisma);
+  registerRequestRoutes(app, prisma);
+
+  const notifier = options.notifier ?? new ConsoleNotifier(app.log);
+  registerSupervisorRoutes(app, prisma, notifier);
+  registerFeedbackRoutes(app, prisma, notifier);
+  registerAdminRoutes(app, prisma);
+  registerVtopRoutes(app, prisma, options.vtopFetcher);
+
+  return app;
+}

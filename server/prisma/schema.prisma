@@ -1,0 +1,168 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  SUPERVISOR
+  ADMIN
+}
+
+enum RequestStatus {
+  PENDING
+  ASSIGNED
+  CLEANING_DONE
+  CANCELLED
+  COULD_NOT_COMPLETE
+  UNCONFIRMED
+}
+
+enum ProfileStatus {
+  PENDING_APPROVAL
+  VERIFIED
+  REJECTED
+}
+
+enum ProfileSource {
+  MANUAL
+  CSV
+  VTOP
+}
+
+model Block {
+  id    String @id @default(uuid())
+  name  String @unique
+  rooms Room[]
+  users User[]
+}
+
+model Room {
+  id                 String              @id @default(uuid())
+  blockId            String
+  block              Block               @relation(fields: [blockId], references: [id])
+  number             String
+  requests           Request[]
+  profiles           StudentProfile[]
+  roomChangeRequests RoomChangeRequest[]
+
+  @@unique([blockId, number])
+}
+
+model User {
+  id                 String              @id @default(uuid())
+  role               Role
+  name               String
+  emailEnc           String?
+  emailHash          String?             @unique
+  username           String?             @unique
+  passwordHash       String?
+  mustChangePassword Boolean             @default(false)
+  failedLogins       Int                 @default(0)
+  lockedUntil        DateTime?
+  blockId            String?
+  block              Block?              @relation(fields: [blockId], references: [id])
+  isActive           Boolean             @default(true)
+  createdAt          DateTime            @default(now())
+  lastLoginAt        DateTime?
+  profile            StudentProfile?
+  sessions           Session[]
+  requests           Request[]           @relation("CreatedBy")
+  roomChangeRequests RoomChangeRequest[]
+}
+
+model StudentProfile {
+  userId    String        @id
+  user      User          @relation(fields: [userId], references: [id])
+  regNoEnc  String?
+  regNoHash String?       @unique
+  roomId    String
+  room      Room          @relation(fields: [roomId], references: [id])
+  status    ProfileStatus
+  source    ProfileSource
+  decidedBy String?
+  updatedAt DateTime      @updatedAt
+}
+
+model Request {
+  id            String         @id @default(uuid())
+  roomId        String
+  room          Room           @relation(fields: [roomId], references: [id])
+  createdById   String
+  createdBy     User           @relation("CreatedBy", fields: [createdById], references: [id])
+  status        RequestStatus  @default(PENDING)
+  preferredTime DateTime?
+  note          String?
+  assignedNote  String?
+  closeReason   String?
+  createdAt     DateTime       @default(now())
+  assignedAt    DateTime?
+  closedAt      DateTime?
+  events        RequestEvent[]
+  feedback      Feedback[]
+
+  @@index([roomId, status, createdAt])
+  @@index([status, createdAt])
+}
+
+model RequestEvent {
+  id         String         @id @default(uuid())
+  requestId  String
+  request    Request        @relation(fields: [requestId], references: [id])
+  actorId    String?
+  fromStatus RequestStatus?
+  toStatus   RequestStatus
+  at         DateTime       @default(now())
+  meta       Json?
+
+  @@index([requestId, at])
+}
+
+model Feedback {
+  id         String   @id @default(uuid())
+  requestId  String
+  request    Request  @relation(fields: [requestId], references: [id])
+  authorId   String
+  authorRole Role
+  body       String
+  createdAt  DateTime @default(now())
+
+  @@index([requestId, createdAt])
+}
+
+model Session {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  tokenHash String    @unique
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+}
+
+model RoomChangeRequest {
+  id              String        @id @default(uuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id])
+  requestedRoomId String
+  requestedRoom   Room          @relation(fields: [requestedRoomId], references: [id])
+  status          ProfileStatus @default(PENDING_APPROVAL)
+  decidedBy       String?
+  createdAt       DateTime      @default(now())
+}
+
+model AuditLog {
+  id      String   @id @default(uuid())
+  actorId String?
+  action  String
+  target  String?
+  meta    Json?
+  at      DateTime @default(now())
+
+  @@index([at])
+}

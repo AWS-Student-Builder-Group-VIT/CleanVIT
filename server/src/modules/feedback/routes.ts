@@ -1,0 +1,120 @@
+import type { FastifyInstance } from 'fastify';
+import type { PrismaClient } from '@prisma/client';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import { requireAuth } from '../../guards/requireAuth.js';
+import { Errors } from '../../lib/errors.js';
+import { requestIdParamSchema } from '../requests/schemas.js';
+import type { Notifier } from '../notifications/notifier.js';
+
+const feedbackBodySchema = z.object({
+  body: z.string().trim().min(1).max(1000),
+});
+
+const feedbackItemSchema = z.object({
+  id: z.string().uuid(),
+  requestId: z.string().uuid(),
+  authorId: z.string().uuid(),
+  authorRole: z.enum(['STUDENT', 'SUPERVISOR', 'ADMIN']),
+  body: z.string(),
+  createdAt: z.date(),
+});
+
+async function resolveAuthorizedRequest(
+  prisma: PrismaClient,
+  requestId: string,
+  user: NonNullable<import('fastify').FastifyRequest['session']>['user'],
+) {
+  const req = await prisma.request.findUnique({
+    where: { id: requestId },
+    include: { room: { select: { blockId: true } } },
+  });
+  if (!req) {
+    throw Errors.notFound('Request not found');
+  }
+
+  if (user.role === 'STUDENT') {
+    if (!user.profile || user.profile.status !== 'VERIFIED' || req.roomId !== user.profile.roomId) {
+      throw Errors.notFound('Request not found');
+    }
+    return req;
+  }
+
+  if (user.role === 'SUPERVISOR') {
+    if (!user.blockId || req.room.blockId !== user.blockId) {
+      throw Errors.notFound('Request not found');
+    }
+    return req;
+  }
+
+  throw Errors.notFound('Request not found');
+}
+
+export function registerFeedbackRoutes(
+  app: FastifyInstance,
+  prisma: PrismaClient,
+  notifier: Notifier,
+): void {
+  const typedApp = app.withTypeProvider<ZodTypeProvider>();
+
+  typedApp.post(
+    '/requests/:id/feedback',
+    {
+      schema: {
+        tags: ['Feedback'],
+        summary: 'Add feedback message on a cleaning request',
+        params: requestIdParamSchema,
+        body: feedbackBodySchema,
+        response: { 201: feedbackItemSchema },
+      },
+    },
+    async (request, reply) => {
+      const session = requireAuth(request);
+      const reqRecord = await resolveAuthorizedRequest(prisma, request.params.id, session.user);
+
+      const created = await prisma.feedback.create({
+        data: {
+          requestId: reqRecord.id,
+          authorId: session.userId,
+          authorRole: session.user.role,
+          body: request.body.body,
+        },
+      });
+
+      await notifier.notify('feedback', {
+        requestId: reqRecord.id,
+        roomId: reqRecord.roomId,
+        blockId: reqRecord.room.blockId,
+      });
+
+      return reply.status(201).send(created);
+    },
+  );
+
+  typedApp.get(
+    '/requests/:id/feedback',
+    {
+      schema: {
+        tags: ['Feedback'],
+        summary: 'List feedback messages for a cleaning request (oldest first)',
+        params: requestIdParamSchema,
+        response: {
+          200: z.object({
+            items: z.array(feedbackItemSchema),
+          }),
+        },
+      },
+    },
+    async (request) => {
+      const session = requireAuth(request);
+      const reqRecord = await resolveAuthorizedRequest(prisma, request.params.id, session.user);
+
+      const items = await prisma.feedback.findMany({
+        where: { requestId: reqRecord.id },
+        orderBy: { createdAt: 'asc' },
+      });
+
+      return { items };
+    },
+  );
+}

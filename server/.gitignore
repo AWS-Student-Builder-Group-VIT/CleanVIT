@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+.env.local
+coverage/
+*.log
+
+BACKEND_SPEC_FOR_ANTIGRAVITY*.md
