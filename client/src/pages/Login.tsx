@@ -1,9 +1,10 @@
-import { ArrowLeft, Lock } from 'lucide-react'
+import { ArrowLeft, ClipboardList, GraduationCap, Lock } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '@/lib/api'
-import { DEMO_SUPERVISOR_PASSWORD, SEED_SUPERVISORS } from '@/lib/api/seed'
+import { DEMO_SUPERVISOR_PASSWORD, SEED_STUDENTS, SEED_SUPERVISORS } from '@/lib/api/seed'
 import { useAuth } from '@/lib/auth'
+import { demoLogin } from '@/lib/demo'
 import { isVitEmail, VIT_EMAIL_DOMAIN } from '@/lib/utils'
 import { GOOGLE_CLIENT_ID, GoogleSignIn } from '@/components/GoogleSignIn'
 import { Partners } from '@/components/Partners'
@@ -17,6 +18,23 @@ function GoogleMark() {
       <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2c-2 1.5-4.5 2.4-7.2 2.4-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
       <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
     </svg>
+  )
+}
+
+function DemoButton({ icon, title, sub, disabled, onClick }: { icon: ReactNode; title: string; sub: string; disabled?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="flex items-center gap-2 rounded-2xl bg-coral-50 px-2.5 py-3 text-left transition hover:bg-coral-100 active:scale-[0.98] disabled:opacity-60"
+    >
+      <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-coral-500 text-white">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-bold">{title}</span>
+        <span className="block truncate text-xs text-muted">{sub}</span>
+      </span>
+    </button>
   )
 }
 
@@ -69,6 +87,19 @@ export default function Login() {
     }
   }
 
+  // Demo mode only: one tap signs in as a seeded account, with the sample requests ready.
+  const demoSignIn = async (who: 'student' | 'supervisor') => {
+    setBusy(true)
+    setError('')
+    try {
+      signIn(await demoLogin(who))
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const supervisorSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!username.trim() || !password) return setError('Enter your username and password.')
@@ -112,6 +143,16 @@ export default function Login() {
                 <Lock className="size-4" aria-hidden />
                 I'm a block supervisor
               </Button>
+              {api.mode === 'mock' && (
+                <div className="mt-4 rounded-3xl border border-coral-100 bg-white/70 p-3">
+                  <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-coral-700">Try the demo · no sign-in</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <DemoButton icon={<GraduationCap className="size-4" aria-hidden />} title="Student" sub={`${SEED_STUDENTS[0].name.split(' ')[0]} · A-${SEED_STUDENTS[0].roomNo}`} disabled={busy} onClick={() => demoSignIn('student')} />
+                    <DemoButton icon={<ClipboardList className="size-4" aria-hidden />} title="Supervisor" sub="A-block" disabled={busy} onClick={() => demoSignIn('supervisor')} />
+                  </div>
+                  {error && <ErrorNote message={error} />}
+                </div>
+              )}
             </motion.div>
           )}
 
