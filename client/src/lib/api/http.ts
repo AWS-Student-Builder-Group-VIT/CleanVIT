@@ -1,43 +1,287 @@
-import type { Block, CleaningRequest, Feedback, Session, Student } from '@/lib/types'
+import type { Block, CleaningRequest, Feedback, FreeTime, NewRequestInput, RequestStatus, Session, Student } from '@/lib/types'
 import { ApiError, type Api } from './types'
 
-// Calls the real Express API (Sohum). Paths follow the API list agreed on Day 1.
+// Talks to Sohum's Fastify backend (/server in the repo). Shapes follow server/openapi.json.
+//
+// Web sign-in uses the backend's httpOnly session cookie, so every call sends
+// `credentials: 'include'` and the "token" the app stores is just a marker.
+// The backend must list this app's origin in CORS_ORIGINS.
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? ''
+const COOKIE_TOKEN = 'cookie'
 
-async function call<T>(path: string, init: RequestInit & { token?: string } = {}): Promise<T> {
-  const { token, headers, ...rest } = init
-  const res = await fetch(BASE + path, {
-    ...rest,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...headers,
-    },
-  })
-  const body = res.status === 204 ? null : await res.json().catch(() => null)
-  if (!res.ok) throw new ApiError(body?.message ?? 'Something went wrong. Try again.', res.status)
-  return body as T
+// ---------- backend shapes ----------
+
+type ApiStatus = 'PENDING' | 'ASSIGNED' | 'CLEANING_DONE' | 'CANCELLED' | 'COULD_NOT_COMPLETE' | 'UNCONFIRMED'
+
+interface ApiMe {
+  id: string
+  role: 'STUDENT' | 'SUPERVISOR' | 'ADMIN'
+  name: string
+  mustChangePassword: boolean
+  block: { id: string; name: string } | null
+  profile: { roomId: string; blockId: string; blockName: string; roomNumber: string; status: Student['profileStatus'] } | null
 }
 
-const json = (data: unknown) => JSON.stringify(data)
+interface ApiRequest {
+  id: string
+  roomId: string
+  createdById: string
+  status: ApiStatus
+  preferredTime: string | null
+  note: string | null
+  assignedNote: string | null
+  closeReason: string | null
+  createdAt: string
+  assignedAt: string | null
+  closedAt: string | null
+  roomNumber?: string
+  feedbackCount?: number
+}
+
+interface ApiFeedback {
+  id: string
+  requestId: string
+  authorId: string
+  authorRole: 'STUDENT' | 'SUPERVISOR' | 'ADMIN'
+  body: string
+  createdAt: string
+}
+
+type Page<T> = { items: T[] }
+
+// ---------- fetch ----------
+
+/** Friendlier words for the backend's error codes. */
+const MESSAGES: Record<string, string> = {
+  PROFILE_NOT_VERIFIED: 'Your room is waiting for the hostel office to approve it. You can request cleaning once it is approved.',
+  PROFILE_LOCKED: 'Your room is already approved. Ask the hostel office to change it.',
+  ROOM_CHANGE_PENDING: 'You already asked to change rooms. Wait for the hostel office to approve it.',
+  ACCOUNT_DISABLED: 'This account has been turned off. Contact the hostel office.',
+  INVALID_ROLE: 'Google sign-in is only for students. Supervisors use their username.',
+  UNAUTHORIZED: 'Your session has ended. Sign in again.',
+}
+
+async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const method = init.method ?? 'GET'
+  let res: Response
+  try {
+    res = await fetch(BASE + path, {
+      method,
+      credentials: 'include',
+      // Fastify rejects an empty JSON body, so POSTs always send at least {}.
+      ...(method === 'GET' ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(init.body ?? {}) }),
+    })
+  } catch {
+    throw new ApiError("Can't reach the server. Check your internet and try again.", 0, 'NETWORK')
+  }
+  const data = res.status === 204 ? null : await res.json().catch(() => null)
+  if (!res.ok) {
+    const code: string | undefined = data?.error?.code
+    const message = (code && MESSAGES[code]) || data?.error?.message || (res.status === 429 ? 'Too many tries. Wait a minute and try again.' : 'Something went wrong. Try again.')
+    throw new ApiError(message, res.status, code)
+  }
+  return data as T
+}
+
+// ---------- mapping ----------
+
+const STATUS: Record<ApiStatus, RequestStatus> = {
+  PENDING: 'PENDING',
+  ASSIGNED: 'ASSIGNED',
+  CLEANING_DONE: 'DONE',
+  CANCELLED: 'CANCELLED',
+  COULD_NOT_COMPLETE: 'NOT_DONE',
+  UNCONFIRMED: 'UNCONFIRMED',
+}
+
+// The backend has no "areas" field and stores one preferred start time. The app keeps both
+// by writing a readable first line into the note: "Cleaning: Floor, Bathroom | free until 16:00".
+const AREAS_PREFIX = 'Cleaning: '
+const UNTIL = ' | free until '
+const NOTE_MAX = 300
+
+function encodeNote({ areas, note, freeTime }: NewRequestInput) {
+  const head = `${AREAS_PREFIX}${areas.join(', ')}${freeTime ? `${UNTIL}${freeTime.to}` : ''}`
+  const body = note.trim()
+  return (body ? `${head}\n${body}` : head).slice(0, NOTE_MAX)
+}
+
+function decodeNote(raw: string | null): { areas: string[]; note: string; until: string | null } {
+  const text = raw ?? ''
+  if (!text.startsWith(AREAS_PREFIX)) return { areas: [], note: text, until: null }
+  const [head, ...rest] = text.split('\n')
+  const [areaPart, until] = head.slice(AREAS_PREFIX.length).split(UNTIL)
+  return { areas: areaPart.split(',').map((a) => a.trim()).filter(Boolean), note: rest.join('\n'), until: until?.trim() || null }
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+function toFreeTime(preferredTime: string | null, until: string | null): FreeTime | null {
+  if (!preferredTime) return null
+  const d = new Date(preferredTime)
+  const from = `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  const end = new Date(d.getTime() + 2 * 3600_000) // slots are 2 hours when the note has no end time
+  const to = until ?? (end.getDate() === d.getDate() ? `${pad(end.getHours())}:${pad(end.getMinutes())}` : '23:59')
+  return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, from, to }
+}
+
+/** Single-letter block names ("A") read better as "A-block", like the mock. */
+const blockLabel = (name: string) => (/^[A-Z0-9]{1,3}$/i.test(name) ? `${name.toUpperCase()}-block` : name)
+
+// Who is signed in, so request rows can carry block, room and name the backend leaves out.
+let current: Session | null = null
+
+function toRequest(r: ApiRequest): CleaningRequest {
+  const { areas, note, until } = decodeNote(r.note)
+  const student = current?.role === 'student' ? current.user : null
+  return {
+    id: r.id,
+    studentId: r.createdById,
+    studentName: student?.name ?? null,
+    blockId: current?.user.blockId ?? '',
+    roomNo: r.roomNumber ?? student?.roomNo ?? '',
+    areas,
+    note,
+    freeTime: toFreeTime(r.preferredTime, until),
+    status: STATUS[r.status],
+    createdAt: r.createdAt,
+    assignedAt: r.assignedAt,
+    doneAt: r.closedAt,
+    closeReason: r.closeReason,
+    feedbackCount: r.feedbackCount ?? 0,
+  }
+}
+
+function toSession(me: ApiMe): Session {
+  if (me.mustChangePassword) {
+    throw new ApiError('This account still has its temporary password. Ask the hostel office to set a new one.', 403, 'MUST_CHANGE_PASSWORD')
+  }
+  if (me.role === 'STUDENT') {
+    return {
+      token: COOKIE_TOKEN,
+      role: 'student',
+      user: {
+        id: me.id,
+        name: me.name,
+        email: null,
+        blockId: me.profile?.blockId ?? null,
+        roomNo: me.profile?.roomNumber ?? null,
+        profileStatus: me.profile?.status ?? null,
+      },
+    }
+  }
+  if (me.role === 'SUPERVISOR' && me.block) {
+    return { token: COOKIE_TOKEN, role: 'supervisor', user: { id: me.id, username: '', name: me.name, blockId: me.block.id } }
+  }
+  throw new ApiError('This app is for students and block supervisors. Admins use the admin tools.', 403, 'INVALID_ROLE')
+}
+
+async function loadSession() {
+  current = toSession(await call<ApiMe>('/me'))
+  return current
+}
+
+const toFeedback = (f: ApiFeedback): Feedback => ({
+  id: f.id,
+  requestId: f.requestId,
+  authorRole: f.authorRole === 'STUDENT' ? 'student' : 'supervisor',
+  authorName: null,
+  message: f.body,
+  createdAt: f.createdAt,
+})
+
+const DEV_LOGIN = import.meta.env.VITE_DEV_LOGIN === 'true'
+
+// ---------- API ----------
 
 export const httpApi: Api = {
   mode: 'http',
-  loginStudent: (credential) => call<Session>('/auth/google', { method: 'POST', body: json({ credential }) }),
-  loginSupervisor: (username, password) =>
-    call<Session>('/auth/supervisor', { method: 'POST', body: json({ username, password }) }),
-  getSession: (token) => call<Session>('/me', { token }),
-  getBlocks: () => call<Block[]>('/blocks'),
-  updateProfile: (token, input) => call<Student>('/me', { method: 'PUT', token, body: json(input) }),
-  createRequest: (token, input) => call<CleaningRequest>('/requests', { method: 'POST', token, body: json(input) }),
-  myRequests: (token) => call<CleaningRequest[]>('/requests/mine', { token }),
-  getRequest: (token, id) => call<CleaningRequest>(`/requests/${id}`, { token }),
-  confirmRequest: (token, id) => call<CleaningRequest>(`/requests/${id}/confirm`, { method: 'POST', token }),
-  supervisorRequests: (token, status) =>
-    call<CleaningRequest[]>(`/supervisor/requests${status ? `?status=${status}` : ''}`, { token }),
-  assignRequest: (token, id) => call<CleaningRequest>(`/supervisor/requests/${id}/assign`, { method: 'POST', token }),
-  getFeedback: (token, id) => call<Feedback[]>(`/requests/${id}/feedback`, { token }),
-  postFeedback: (token, id, message) =>
-    call<Feedback>(`/requests/${id}/feedback`, { method: 'POST', token, body: json({ message }) }),
+
+  async loginStudent(credential) {
+    // An email only works against a local backend with DEV_LOGIN_ENABLED=true (seeded students).
+    if (credential.includes('@')) {
+      if (!DEV_LOGIN) throw new ApiError('Use the Google button to sign in.', 400)
+      await call('/dev/login', { method: 'POST', body: { email: credential.trim().toLowerCase() } })
+    } else {
+      await call('/auth/google', { method: 'POST', body: { idToken: credential, client: 'web' } })
+    }
+    return loadSession()
+  },
+
+  async loginSupervisor(username, password) {
+    await call('/auth/staff/login', { method: 'POST', body: { username: username.trim(), password } })
+    return loadSession()
+  },
+
+  getSession: () => loadSession(),
+
+  async logout() {
+    current = null
+    await call('/auth/logout', { method: 'POST' }).catch(() => undefined)
+  },
+
+  async getBlocks() {
+    const { items } = await call<Page<Block>>('/blocks')
+    return items.map((b) => ({ id: b.id, name: blockLabel(b.name) }))
+  },
+
+  async updateProfile(_token, { blockId, roomNo }) {
+    const number = roomNo.trim().toUpperCase()
+    const { items } = await call<Page<{ id: string; number: string }>>(`/blocks/${blockId}/rooms`)
+    const room = items.find((r) => r.number.toUpperCase() === number)
+    if (!room) throw new ApiError(`Room ${number} isn't on this block's list. Check the number or pick another block.`, 404)
+    try {
+      await call('/me/profile', { method: 'PUT', body: { roomId: room.id } })
+    } catch (err) {
+      if ((err as ApiError).code !== 'PROFILE_LOCKED') throw err
+      // An approved room can only change through the hostel office.
+      await call('/me/room-change', { method: 'POST', body: { requestedRoomId: room.id } })
+      throw new ApiError(`Sent to the hostel office. Your room changes to ${number} once they approve it.`, 202, 'ROOM_CHANGE_SENT')
+    }
+    const s = await loadSession()
+    if (s.role !== 'student') throw new ApiError('Only students have a room.', 403)
+    return s.user
+  },
+
+  async createRequest(_token, input) {
+    const preferredTime = input.freeTime ? new Date(`${input.freeTime.date}T${input.freeTime.from}`).toISOString() : undefined
+    const r = await call<ApiRequest>('/requests', { method: 'POST', body: { note: encodeNote(input), preferredTime } })
+    return toRequest(r)
+  },
+
+  async myRequests() {
+    try {
+      const { items } = await call<Page<ApiRequest>>('/requests?pageSize=100')
+      return items.map(toRequest)
+    } catch (err) {
+      if ((err as ApiError).code === 'PROFILE_NOT_VERIFIED') return []
+      throw err
+    }
+  },
+
+  async getRequest(_token, id) {
+    const path = current?.role === 'supervisor' ? `/supervisor/requests/${id}` : `/requests/${id}`
+    return toRequest(await call<ApiRequest>(path))
+  },
+
+  confirmRequest: async (_token, id) => toRequest(await call<ApiRequest>(`/requests/${id}/confirm`, { method: 'POST' })),
+  cancelRequest: async (_token, id) => toRequest(await call<ApiRequest>(`/requests/${id}/cancel`, { method: 'POST' })),
+
+  async supervisorRequests() {
+    const { items } = await call<Page<ApiRequest>>('/supervisor/requests?pageSize=100')
+    return items.map(toRequest)
+  },
+
+  assignRequest: async (_token, id) => toRequest(await call<ApiRequest>(`/supervisor/requests/${id}/assign`, { method: 'POST' })),
+  couldNotComplete: async (_token, id, reason) =>
+    toRequest(await call<ApiRequest>(`/supervisor/requests/${id}/could-not-complete`, { method: 'POST', body: { reason: reason.trim() } })),
+
+  async getFeedback(_token, id) {
+    const { items } = await call<Page<ApiFeedback>>(`/requests/${id}/feedback`)
+    return items.map(toFeedback)
+  },
+
+  postFeedback: async (_token, id, message) =>
+    toFeedback(await call<ApiFeedback>(`/requests/${id}/feedback`, { method: 'POST', body: { body: message.trim() } })),
 }

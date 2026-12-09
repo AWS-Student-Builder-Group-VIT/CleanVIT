@@ -4,16 +4,16 @@ import { Link, useOutletContext } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth, useSupervisor } from '@/lib/auth'
 import { useAssignRequest, useBlockRequests, useNow } from '@/lib/queries'
-import type { CleaningRequest, RequestStatus } from '@/lib/types'
+import { isOpen, tabOf, type CleaningRequest, type TabStatus } from '@/lib/types'
 import { cn, formatDay, formatTime, minutesSince, waitingLabel } from '@/lib/utils'
 import { supervisorTabs, useSupervisorTab } from '@/components/layouts'
 import { FreeTimeBadge } from '@/components/FreeTime'
 import { Button, Logo, Page, Spinner, StatusPill } from '@/components/ui'
 
-const empty: Record<RequestStatus, { title: string; body: string }> = {
+const empty: Record<TabStatus, { title: string; body: string }> = {
   PENDING: { title: 'All caught up', body: 'New requests from your block appear here straight away.' },
   ASSIGNED: { title: 'Nothing in progress', body: 'Requests move here after you mark them assigned.' },
-  DONE: { title: 'No finished requests yet', body: 'Requests land here once the student confirms the room is clean.' },
+  DONE: { title: 'No closed requests yet', body: 'Requests land here once the student confirms, cancels, or you mark one as not cleaned.' },
 }
 
 function Row({ r, now }: { r: CleaningRequest; now: number }) {
@@ -42,7 +42,8 @@ function Row({ r, now }: { r: CleaningRequest; now: number }) {
         <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-coral-50 text-lg font-extrabold text-coral-800">{r.roomNo}</div>
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="truncate font-bold">{r.studentName}</span>
+            <span className="truncate font-bold">{r.studentName ?? `Room ${r.roomNo}`}</span>
+            {!isOpen(r.status) && r.status !== 'DONE' && <StatusPill status={r.status} />}
             {r.feedbackCount > 0 && (
               <span className="flex items-center gap-1 text-xs font-semibold text-muted">
                 <MessageCircle className="size-3.5" aria-hidden />
@@ -51,10 +52,11 @@ function Row({ r, now }: { r: CleaningRequest; now: number }) {
             )}
           </div>
           <p className="truncate text-sm text-muted">
-            {r.areas.join(', ')}
+            {r.areas.join(', ') || 'Cleaning'}
             {r.note && ` · "${r.note}"`}
+            {r.closeReason && ` · ${r.closeReason}`}
           </p>
-          {r.status !== 'DONE' && <FreeTimeBadge request={r} className="mt-1.5" />}
+          {isOpen(r.status) && <FreeTimeBadge request={r} className="mt-1.5" />}
         </div>
       </Link>
       <div className="whitespace-nowrap text-right text-sm">
@@ -62,7 +64,7 @@ function Row({ r, now }: { r: CleaningRequest; now: number }) {
           <span className={cn('font-semibold tabular-nums', late ? 'text-red-600' : 'text-muted')}>waiting {waitingLabel(r.createdAt, now)}</span>
         )}
         {r.status === 'ASSIGNED' && <span className="text-muted">assigned {formatTime(r.assignedAt)}</span>}
-        {r.status === 'DONE' && (
+        {!isOpen(r.status) && r.doneAt && (
           <span className="text-muted">
             {formatDay(r.doneAt!)} · {formatTime(r.doneAt)}
           </span>
@@ -85,8 +87,10 @@ export default function Dashboard() {
   const { user } = useSupervisor()
   const { signOut } = useAuth()
   const tab = useSupervisorTab()
-  const counts = useOutletContext<Record<RequestStatus, number>>()
-  const { data, isLoading, isFetching, refetch, dataUpdatedAt } = useBlockRequests(tab)
+  const counts = useOutletContext<Record<TabStatus, number>>()
+  const all = useBlockRequests()
+  const { isLoading, isFetching, refetch, dataUpdatedAt } = all
+  const data = all.data?.filter((r) => tabOf(r.status) === tab)
   const now = useNow()
 
   return (
@@ -126,7 +130,7 @@ export default function Dashboard() {
         <div>
           <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{supervisorTabs.find((t) => t.status === tab)?.label} requests</h1>
           <p className="text-sm text-muted">
-            {tab === 'PENDING' ? 'Oldest first. Call a housekeeper, then mark it assigned.' : tab === 'ASSIGNED' ? 'Waiting for the student to confirm.' : 'Confirmed clean by the student.'}
+            {tab === 'PENDING' ? 'Oldest first. Call a housekeeper, then mark it assigned.' : tab === 'ASSIGNED' ? 'Waiting for the student to confirm.' : 'Cleaned, cancelled or closed. Newest first.'}
           </p>
         </div>
         <button

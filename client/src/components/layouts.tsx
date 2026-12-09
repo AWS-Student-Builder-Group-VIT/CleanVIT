@@ -2,7 +2,7 @@ import { CheckCircle2, History, Home, Inbox, LogOut, UserCheck, UserRound } from
 import { NavLink, Outlet, useSearchParams } from 'react-router-dom'
 import { useAuth, useSupervisor } from '@/lib/auth'
 import { useBlockRequests } from '@/lib/queries'
-import type { RequestStatus } from '@/lib/types'
+import { tabOf, type TabStatus } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Partners } from './Partners'
 import { Logo } from './ui'
@@ -39,13 +39,13 @@ export function StudentLayout() {
   )
 }
 
-export const supervisorTabs: { status: RequestStatus; label: string; icon: typeof Inbox }[] = [
+export const supervisorTabs: { status: TabStatus; label: string; icon: typeof Inbox }[] = [
   { status: 'PENDING', label: 'Pending', icon: Inbox },
   { status: 'ASSIGNED', label: 'Assigned', icon: UserCheck },
-  { status: 'DONE', label: 'Done', icon: CheckCircle2 },
+  { status: 'DONE', label: 'Closed', icon: CheckCircle2 },
 ]
 
-export function useSupervisorTab(): RequestStatus {
+export function useSupervisorTab(): TabStatus {
   const [params] = useSearchParams()
   const t = params.get('tab')?.toUpperCase()
   return t === 'ASSIGNED' || t === 'DONE' ? t : 'PENDING'
@@ -56,8 +56,8 @@ export function SupervisorLayout() {
   const { user } = useSupervisor()
   const { signOut } = useAuth()
   const all = useBlockRequests()
-  const counts = { PENDING: 0, ASSIGNED: 0, DONE: 0 }
-  all.data?.forEach((r) => counts[r.status]++)
+  const counts: Record<TabStatus, number> = { PENDING: 0, ASSIGNED: 0, DONE: 0 }
+  all.data?.forEach((r) => counts[tabOf(r.status)]++)
   const tab = useSupervisorTab()
 
   return (

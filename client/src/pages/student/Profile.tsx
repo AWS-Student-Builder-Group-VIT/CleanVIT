@@ -1,7 +1,7 @@
 import { Download, LogOut, MapPin, RotateCcw } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
-import { api } from '@/lib/api'
+import { api, type ApiError } from '@/lib/api'
 import { resetMockDb } from '@/lib/api/mock'
 import { useAuth, useStudent } from '@/lib/auth'
 import { useInstallPrompt } from '@/lib/install'
@@ -30,7 +30,11 @@ export default function Profile() {
       setEditing(false)
       toast.success('Room updated')
     } catch (err) {
-      setError((err as Error).message)
+      // Changing an approved room goes to the hostel office instead of happening now.
+      if ((err as ApiError).code === 'ROOM_CHANGE_SENT') {
+        setEditing(false)
+        toast.success((err as Error).message)
+      } else setError((err as Error).message)
     } finally {
       setBusy(false)
     }
@@ -49,7 +53,7 @@ export default function Profile() {
         <div className="grid size-16 place-items-center rounded-full bg-coral-500 text-xl font-bold text-white">{initials}</div>
         <div className="min-w-0">
           <h1 className="truncate text-2xl font-extrabold tracking-tight">{user.name}</h1>
-          <p className="truncate text-sm text-muted">{user.email}</p>
+          {user.email && <p className="truncate text-sm text-muted">{user.email}</p>}
         </div>
       </header>
 

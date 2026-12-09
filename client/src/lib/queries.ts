@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
-import type { NewRequestInput, RequestStatus } from '@/lib/types'
+import type { NewRequestInput } from '@/lib/types'
 
 const LIVE = 15_000 // refresh lists every 15 s so new requests show up without reloading
 
@@ -13,9 +13,9 @@ function useToken() {
 
 export const keys = {
   mine: ['requests', 'mine'] as const,
-  request: (id: number) => ['requests', 'one', id] as const,
-  block: (status?: RequestStatus) => ['requests', 'block', status ?? 'all'] as const,
-  feedback: (id: number) => ['feedback', id] as const,
+  request: (id: string) => ['requests', 'one', id] as const,
+  block: ['requests', 'block'] as const,
+  feedback: (id: string) => ['feedback', id] as const,
   blocks: ['blocks'] as const,
 }
 
@@ -26,17 +26,18 @@ export function useMyRequests() {
   return useQuery({ queryKey: keys.mine, queryFn: () => api.myRequests(token), refetchInterval: LIVE })
 }
 
-export function useRequest(id: number) {
+export function useRequest(id: string) {
   const token = useToken()
   return useQuery({ queryKey: keys.request(id), queryFn: () => api.getRequest(token, id), refetchInterval: LIVE })
 }
 
-export function useBlockRequests(status?: RequestStatus) {
+/** All requests in the supervisor's block; pages filter by tab. */
+export function useBlockRequests() {
   const token = useToken()
-  return useQuery({ queryKey: keys.block(status), queryFn: () => api.supervisorRequests(token, status), refetchInterval: LIVE })
+  return useQuery({ queryKey: keys.block, queryFn: () => api.supervisorRequests(token), refetchInterval: LIVE })
 }
 
-export function useFeedback(id: number) {
+export function useFeedback(id: string) {
   const token = useToken()
   return useQuery({ queryKey: keys.feedback(id), queryFn: () => api.getFeedback(token, id), refetchInterval: LIVE })
 }
@@ -55,16 +56,28 @@ export function useCreateRequest() {
 export function useConfirmRequest() {
   const token = useToken()
   const done = useInvalidateRequests()
-  return useMutation({ mutationFn: (id: number) => api.confirmRequest(token, id), onSuccess: done })
+  return useMutation({ mutationFn: (id: string) => api.confirmRequest(token, id), onSuccess: done })
+}
+
+export function useCancelRequest() {
+  const token = useToken()
+  const done = useInvalidateRequests()
+  return useMutation({ mutationFn: (id: string) => api.cancelRequest(token, id), onSuccess: done })
+}
+
+export function useCouldNotComplete() {
+  const token = useToken()
+  const done = useInvalidateRequests()
+  return useMutation({ mutationFn: ({ id, reason }: { id: string; reason: string }) => api.couldNotComplete(token, id, reason), onSuccess: done })
 }
 
 export function useAssignRequest() {
   const token = useToken()
   const done = useInvalidateRequests()
-  return useMutation({ mutationFn: (id: number) => api.assignRequest(token, id), onSuccess: done })
+  return useMutation({ mutationFn: (id: string) => api.assignRequest(token, id), onSuccess: done })
 }
 
-export function usePostFeedback(id: number) {
+export function usePostFeedback(id: string) {
   const token = useToken()
   const qc = useQueryClient()
   return useMutation({

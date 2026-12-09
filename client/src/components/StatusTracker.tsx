@@ -1,20 +1,24 @@
 import { motion } from 'motion/react'
-import type { CleaningRequest } from '@/lib/types'
+import { isOpen, type CleaningRequest, type RequestStatus } from '@/lib/types'
 import { cn, formatTime } from '@/lib/utils'
 import { statusLabel } from './ui'
 
 const STEPS = ['PENDING', 'ASSIGNED', 'DONE'] as const
 
-const copy = {
+const copy: Record<RequestStatus, string> = {
   PENDING: 'Waiting for your supervisor to assign a housekeeper',
   ASSIGNED: 'A housekeeper is on the way',
   DONE: 'Your room is clean',
+  CANCELLED: 'You cancelled this request',
+  NOT_DONE: "The housekeeper couldn't clean your room this time",
+  UNCONFIRMED: 'Closed because it was never marked done',
 }
 
 /** The big coral status block: current status, three animated bars, and when it changed. */
 export function StatusTracker({ request, compact }: { request: CleaningRequest; compact?: boolean }) {
-  const step = STEPS.indexOf(request.status)
-  const since = request.status === 'DONE' ? request.doneAt : request.status === 'ASSIGNED' ? request.assignedAt : request.createdAt
+  // Closed without cleaning (cancelled etc.): show how far it got before it stopped.
+  const step = request.status === 'DONE' ? 2 : request.status === 'ASSIGNED' || (!isOpen(request.status) && request.assignedAt) ? 1 : 0
+  const since = !isOpen(request.status) ? request.doneAt : request.status === 'ASSIGNED' ? request.assignedAt : request.createdAt
   return (
     <div className={cn('rounded-[28px] bg-coral-50 text-coral-900', compact ? 'p-4' : 'p-5')}>
       <div className="text-xs font-semibold text-coral-700">Right now</div>
@@ -27,6 +31,7 @@ export function StatusTracker({ request, compact }: { request: CleaningRequest; 
         {statusLabel[request.status]}
       </motion.div>
       <p className="mt-1 text-sm text-coral-800">{copy[request.status]}</p>
+      {request.closeReason && <p className="mt-1 text-sm font-semibold text-coral-900">Reason: {request.closeReason}</p>}
       <div className="mt-4 flex gap-1.5" aria-label={`Step ${step + 1} of 3`}>
         {STEPS.map((s, i) => (
           <div key={s} className="h-2 flex-1 overflow-hidden rounded-full bg-coral-200/70">
@@ -47,12 +52,21 @@ export function StatusTracker({ request, compact }: { request: CleaningRequest; 
   )
 }
 
-/** Raised / assigned / confirmed times, as a small vertical timeline. */
+const closedLabel: Record<RequestStatus, string> = {
+  PENDING: 'Confirmed clean',
+  ASSIGNED: 'Confirmed clean',
+  DONE: 'Confirmed clean',
+  CANCELLED: 'Cancelled',
+  NOT_DONE: "Couldn't be cleaned",
+  UNCONFIRMED: 'Closed without confirming',
+}
+
+/** Raised / assigned / closed times, as a small vertical timeline. */
 export function Timeline({ request }: { request: CleaningRequest }) {
   const rows = [
     { label: 'Requested', at: request.createdAt },
     { label: 'Housekeeper assigned', at: request.assignedAt },
-    { label: 'You confirmed it was clean', at: request.doneAt },
+    { label: closedLabel[request.status], at: request.doneAt },
   ]
   return (
     <ol className="space-y-3">

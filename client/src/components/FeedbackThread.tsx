@@ -8,7 +8,7 @@ import { cn, formatDay, formatTime } from '@/lib/utils'
 import { Button, Spinner } from './ui'
 
 /** Messages between the student and the block supervisor about one request. */
-export function FeedbackThread({ requestId, viewer }: { requestId: number; viewer: Role }) {
+export function FeedbackThread({ requestId, viewer }: { requestId: string; viewer: Role }) {
   const { data, isLoading } = useFeedback(requestId)
   const post = usePostFeedback(requestId)
   const [text, setText] = useState('')
@@ -47,7 +47,7 @@ export function FeedbackThread({ requestId, viewer }: { requestId: number; viewe
                 >
                   <p>{f.message}</p>
                   <p className={cn('mt-0.5 text-xs', mine ? 'text-coral-100' : 'text-muted')}>
-                    {mine ? 'You' : f.authorName} · {formatDay(f.createdAt)} {formatTime(f.createdAt)}
+                    {mine ? 'You' : (f.authorName ?? (f.authorRole === 'student' ? 'Student' : 'Supervisor'))} · {formatDay(f.createdAt)} {formatTime(f.createdAt)}
                   </p>
                 </motion.li>
               )

@@ -88,3 +88,6 @@ export function greeting() {
 export function firstName(name: string) {
   return name.trim().split(/\s+/)[0] ?? name
 }
+
+/** Short label for a request id: "1042" stays as is, a backend UUID shows its first 6 characters. */
+export const shortId = (id: string) => (id.length > 8 ? id.slice(0, 6).toUpperCase() : id)

@@ -1,36 +1,45 @@
-import type { Block, CleaningRequest, Feedback, NewRequestInput, RequestStatus, Session, Student } from '@/lib/types'
+import type { Block, CleaningRequest, Feedback, NewRequestInput, Session, Student } from '@/lib/types'
 
 /**
  * Everything the frontend needs from the backend.
- * `mock.ts` fakes it in the browser; `http.ts` calls Sohum's Express API.
+ * `mock.ts` fakes it in the browser; `http.ts` calls Sohum's Fastify API in /server.
  */
 export interface Api {
   mode: 'mock' | 'http'
 
-  /** Student sign-in. `credential` is the Google ID token (http) or the typed email (mock). */
+  /**
+   * Student sign-in. `credential` is a Google ID token, or an email for the mock and for
+   * the backend's /dev/login (when VITE_DEV_LOGIN=true).
+   */
   loginStudent(credential: string, name?: string): Promise<Session>
   loginSupervisor(username: string, password: string): Promise<Session>
   getSession(token: string): Promise<Session>
+  logout(token: string): Promise<void>
 
   getBlocks(): Promise<Block[]>
   updateProfile(token: string, input: { blockId: string; roomNo: string }): Promise<Student>
 
   createRequest(token: string, input: NewRequestInput): Promise<CleaningRequest>
   myRequests(token: string): Promise<CleaningRequest[]>
-  getRequest(token: string, id: number): Promise<CleaningRequest>
-  confirmRequest(token: string, id: number): Promise<CleaningRequest>
+  getRequest(token: string, id: string): Promise<CleaningRequest>
+  confirmRequest(token: string, id: string): Promise<CleaningRequest>
+  cancelRequest(token: string, id: string): Promise<CleaningRequest>
 
-  supervisorRequests(token: string, status?: RequestStatus): Promise<CleaningRequest[]>
-  assignRequest(token: string, id: number): Promise<CleaningRequest>
+  /** Every request in the supervisor's block, pending first (oldest first), then newest. */
+  supervisorRequests(token: string): Promise<CleaningRequest[]>
+  assignRequest(token: string, id: string): Promise<CleaningRequest>
+  couldNotComplete(token: string, id: string, reason: string): Promise<CleaningRequest>
 
-  getFeedback(token: string, requestId: number): Promise<Feedback[]>
-  postFeedback(token: string, requestId: number, message: string): Promise<Feedback>
+  getFeedback(token: string, requestId: string): Promise<Feedback[]>
+  postFeedback(token: string, requestId: string, message: string): Promise<Feedback>
 }
 
 export class ApiError extends Error {
   status: number
-  constructor(message: string, status = 400) {
+  code?: string
+  constructor(message: string, status = 400, code?: string) {
     super(message)
     this.status = status
+    this.code = code
   }
 }

@@ -5,6 +5,7 @@ import { api } from '@/lib/api'
 import { DEMO_SUPERVISOR_PASSWORD, SEED_SUPERVISORS } from '@/lib/api/seed'
 import { useAuth } from '@/lib/auth'
 import { isVitEmail, VIT_EMAIL_DOMAIN } from '@/lib/utils'
+import { GOOGLE_CLIENT_ID, GoogleSignIn } from '@/components/GoogleSignIn'
 import { Partners } from '@/components/Partners'
 import { Button, ErrorNote, Input, Page } from '@/components/ui'
 
@@ -20,6 +21,12 @@ function GoogleMark() {
 }
 
 type Mode = 'start' | 'student' | 'supervisor'
+
+// With the real backend, students use the Google button. The email form is only for the mock,
+// or for a local backend with DEV_LOGIN_ENABLED=true (sign in as a seeded student).
+const DEV_LOGIN = import.meta.env.VITE_DEV_LOGIN === 'true'
+const showEmailForm = api.mode === 'mock' || DEV_LOGIN
+const showGoogle = api.mode === 'http' && !!GOOGLE_CLIENT_ID
 
 export default function Login() {
   const { signIn } = useAuth()
@@ -43,6 +50,18 @@ export default function Login() {
     setError('')
     try {
       signIn(await api.loginStudent(email, name))
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const googleSignIn = async (idToken: string) => {
+    setBusy(true)
+    setError('')
+    try {
+      signIn(await api.loginStudent(idToken))
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -98,23 +117,39 @@ export default function Login() {
 
           {mode === 'student' && (
             <motion.form key="student" onSubmit={studentSubmit} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-8 space-y-3">
-              {api.mode === 'mock' && (
-                <p className="rounded-2xl bg-coral-50 px-4 py-3 text-sm text-coral-800">
-                  Demo mode: Google sign-in is simulated. Type any @{VIT_EMAIL_DOMAIN} email.
-                </p>
+              {showGoogle && <GoogleSignIn domain={VIT_EMAIL_DOMAIN} onToken={googleSignIn} />}
+              {api.mode === 'http' && !showGoogle && !DEV_LOGIN && (
+                <ErrorNote message="Google sign-in isn't set up yet. Add VITE_GOOGLE_CLIENT_ID to client/.env." />
               )}
-              <label className="block text-sm font-semibold" htmlFor="email">
-                VIT email
-              </label>
-              <Input id="email" type="email" inputMode="email" autoComplete="email" placeholder={`rahul.sharma2023@${VIT_EMAIL_DOMAIN}`} value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
-              <label className="block text-sm font-semibold" htmlFor="name">
-                Your name
-              </label>
-              <Input id="name" autoComplete="name" placeholder="Rahul Sharma" value={name} onChange={(e) => setName(e.target.value)} />
+              {showEmailForm && (
+                <>
+                  <p className="rounded-2xl bg-coral-50 px-4 py-3 text-sm text-coral-800">
+                    {api.mode === 'mock'
+                      ? `Demo mode: Google sign-in is simulated. Type any @${VIT_EMAIL_DOMAIN} email.`
+                      : 'Dev login: type the email of a student seeded in the backend.'}
+                  </p>
+                  <label className="block text-sm font-semibold" htmlFor="email">
+                    VIT email
+                  </label>
+                  <Input id="email" type="email" inputMode="email" autoComplete="email" placeholder={`rahul.sharma2023@${VIT_EMAIL_DOMAIN}`} value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
+                  {api.mode === 'mock' && (
+                    <>
+                      <label className="block text-sm font-semibold" htmlFor="name">
+                        Your name
+                      </label>
+                      <Input id="name" autoComplete="name" placeholder="Rahul Sharma" value={name} onChange={(e) => setName(e.target.value)} />
+                    </>
+                  )}
+                </>
+              )}
               {error && <ErrorNote message={error} />}
-              <Button size="lg" type="submit" loading={busy} className="h-14">
-                Continue
-              </Button>
+              {showEmailForm ? (
+                <Button size="lg" type="submit" loading={busy} className="h-14">
+                  Continue
+                </Button>
+              ) : (
+                busy && <p className="text-center text-sm text-muted">Signing you in…</p>
+              )}
               <Button size="lg" variant="ghost" type="button" onClick={() => go('start')}>
                 <ArrowLeft className="size-4" aria-hidden />
                 Back
@@ -127,7 +162,7 @@ export default function Login() {
               <label className="block text-sm font-semibold" htmlFor="username">
                 Username
               </label>
-              <Input id="username" autoComplete="username" autoCapitalize="none" placeholder="a-block" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
+              <Input id="username" autoComplete="username" autoCapitalize="none" placeholder={api.mode === 'mock' ? 'a-block' : 'supA'} value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
               <label className="block text-sm font-semibold" htmlFor="password">
                 Password
               </label>

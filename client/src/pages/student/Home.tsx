@@ -5,8 +5,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useStudent } from '@/lib/auth'
 import { useBlocks, useConfirmRequest, useMyRequests, useNow } from '@/lib/queries'
-import type { CleaningRequest } from '@/lib/types'
-import { firstName, formatDay, formatTime, greeting } from '@/lib/utils'
+import { isOpen, type CleaningRequest } from '@/lib/types'
+import { firstName, formatDay, formatTime, greeting, shortId } from '@/lib/utils'
 import { BeInRoomNote } from '@/components/FreeTime'
 import { StatusTracker } from '@/components/StatusTracker'
 import { Button, Card, Page, Sheet, Spinner, StatusPill } from '@/components/ui'
@@ -21,7 +21,7 @@ export function RequestRow({ r }: { r: CleaningRequest }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="font-bold">{formatDay(r.createdAt)}</span>
-          <span className="text-sm text-muted">#{r.id}</span>
+          <span className="text-sm text-muted">#{shortId(r.id)}</span>
         </div>
         <p className="truncate text-sm text-muted">
           {r.areas.join(', ')} · {formatTime(r.createdAt)}
@@ -49,8 +49,8 @@ export default function Home() {
   const [asking, setAsking] = useState(false)
   const now = useNow()
 
-  const active = data?.find((r) => r.status !== 'DONE')
-  const lastDone = !active ? data?.find((r) => r.status === 'DONE') : undefined
+  const active = data?.find((r) => isOpen(r.status))
+  const lastDone = !active && data?.[0]?.status === 'DONE' ? data[0] : undefined
   const justFinished = lastDone?.doneAt && now - new Date(lastDone.doneAt).getTime() < 60 * 60 * 1000
   const recent = (data ?? []).filter((r) => r.id !== active?.id).slice(0, 3)
 
@@ -76,6 +76,13 @@ export default function Home() {
           {blockName(blocks.data, user.blockId)} · {user.roomNo}
         </span>
       </header>
+
+      {user.profileStatus === 'PENDING_APPROVAL' && (
+        <Card className="mb-4 bg-amber-50 ring-amber-200">
+          <p className="font-bold text-amber-900">Room waiting for approval</p>
+          <p className="mt-1 text-sm text-amber-800">The hostel office is checking that you live in room {user.roomNo}. You can request cleaning once they approve it.</p>
+        </Card>
+      )}
 
       {isLoading ? (
         <Spinner />
@@ -147,7 +154,7 @@ export default function Home() {
 
       <Sheet open={asking} onClose={() => setAsking(false)}>
         <h2 className="text-2xl font-extrabold">Is your room clean?</h2>
-        <p className="mt-2 text-muted">Check it first. This closes request #{active?.id} and tells your supervisor it's done.</p>
+        <p className="mt-2 text-muted">Check it first. This closes request #{active ? shortId(active.id) : ''} and tells your supervisor it's done.</p>
         <div className="mt-6 space-y-3">
           <Button size="lg" variant="success" className="h-14" loading={confirm.isPending} onClick={doConfirm}>
             Yes, it's clean

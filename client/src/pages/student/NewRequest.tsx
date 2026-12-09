@@ -7,7 +7,8 @@ import { useStudent } from '@/lib/auth'
 import { useBlocks, useCreateRequest, useMyRequests } from '@/lib/queries'
 import { defaultFreeTime, FreeTimePicker, toFreeTime, type FreeTimeValue } from '@/components/FreeTimePicker'
 import { Button, Chip, ErrorNote, Page, Textarea } from '@/components/ui'
-import { formatFreeTime } from '@/lib/utils'
+import { formatFreeTime, shortId } from '@/lib/utils'
+import { isOpen } from '@/lib/types'
 import { blockName } from './Home'
 
 export default function NewRequest() {
@@ -21,7 +22,7 @@ export default function NewRequest() {
   const [free, setFree] = useState<FreeTimeValue>(() => defaultFreeTime())
   const [error, setError] = useState('')
 
-  const open = mine.data?.find((r) => r.status !== 'DONE')
+  const open = mine.data?.find((r) => isOpen(r.status))
 
   const toggle = (a: string) => {
     setError('')
@@ -60,7 +61,7 @@ export default function NewRequest() {
         <div className="space-y-4">
           <ErrorNote message={`Room ${user.roomNo} already has an open request (#${open.id}). You can raise a new one after it's done.`} />
           <Button size="lg" variant="secondary" onClick={() => navigate(`/student/requests/${open.id}`)}>
-            View request #{open.id}
+            View request #{shortId(open.id)}
           </Button>
         </div>
       ) : (

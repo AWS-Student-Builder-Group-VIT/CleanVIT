@@ -64,6 +64,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signOut = useCallback(() => {
+    const token = readToken()
+    if (token) void api.logout(token)
     writeToken(null)
     qc.clear()
     setSession(null)

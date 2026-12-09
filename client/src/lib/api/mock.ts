@@ -1,4 +1,4 @@
-import type { CleaningRequest, Feedback, FreeTime, RequestStatus, Session, Student, Supervisor } from '@/lib/types'
+import { isOpen, type CleaningRequest, type Feedback, type FreeTime, type RequestStatus, type Session, type Student, type Supervisor } from '@/lib/types'
 import { isVitEmail, localDate, VIT_EMAIL_DOMAIN } from '@/lib/utils'
 import { SEED_BLOCKS, SEED_STUDENTS, SEED_SUPERVISORS } from './seed'
 import { ApiError, type Api } from './types'
@@ -6,7 +6,7 @@ import { ApiError, type Api } from './types'
 // A fake backend that lives in localStorage, so the app works before Sohum's API is ready.
 // It follows the same rules the real backend must enforce (block access, one open request per room).
 
-const KEY = 'cleanvit-mock-db-v2'
+const KEY = 'cleanvit-mock-db-v3'
 export const MOCK_DB_KEY = KEY
 
 interface Db {
@@ -27,7 +27,7 @@ const daysAgo = (d: number, h: number, m = 0) => {
 function seed(): Db {
   const s = (id: string) => SEED_STUDENTS.find((x) => x.id === id)!
   const req = (
-    id: number,
+    id: string,
     sid: string,
     status: RequestStatus,
     createdAt: string,
@@ -36,20 +36,20 @@ function seed(): Db {
     areas: string[],
     note = '',
     freeTime: FreeTime | null = null,
-  ) => ({ id, studentId: sid, studentName: s(sid).name, blockId: s(sid).blockId, roomNo: s(sid).roomNo, areas, note, freeTime, status, createdAt, assignedAt, doneAt })
+  ) => ({ id, studentId: sid, studentName: s(sid).name, blockId: s(sid).blockId!, roomNo: s(sid).roomNo!, areas, note, freeTime, status, createdAt, assignedAt, doneAt, closeReason: null })
   return {
     students: SEED_STUDENTS.map((x) => ({ ...x })),
     requests: [
-      req(1031, 'stu-priya', 'DONE', daysAgo(3, 9, 30), daysAgo(3, 10, 5), daysAgo(3, 11, 0), ['Full room']),
-      req(1036, 'stu-sneha', 'DONE', daysAgo(1, 16, 10), daysAgo(1, 16, 40), daysAgo(1, 17, 45), ['Floor', 'Dustbin']),
-      req(1039, 'stu-sneha', 'ASSIGNED', minsAgo(85), minsAgo(60), null, ['Bathroom'], 'Please bring a new dustbin bag', { date: localDate(), from: '10:00', to: '18:00' }),
-      req(1040, 'stu-priya', 'PENDING', minsAgo(35), null, null, ['Full room'], 'Leaving the key with the warden', { date: localDate(), from: '14:00', to: '16:00' }),
-      req(1041, 'stu-arjun', 'PENDING', minsAgo(12), null, null, ['Floor'], '', { date: localDate(1), from: '08:00', to: '10:00' }),
-      req(1038, 'stu-kabir', 'PENDING', minsAgo(20), null, null, ['Full room']),
+      req('1031', 'stu-priya', 'DONE', daysAgo(3, 9, 30), daysAgo(3, 10, 5), daysAgo(3, 11, 0), ['Full room']),
+      req('1036', 'stu-sneha', 'DONE', daysAgo(1, 16, 10), daysAgo(1, 16, 40), daysAgo(1, 17, 45), ['Floor', 'Dustbin']),
+      req('1039', 'stu-sneha', 'ASSIGNED', minsAgo(85), minsAgo(60), null, ['Bathroom'], 'Please bring a new dustbin bag', { date: localDate(), from: '10:00', to: '18:00' }),
+      req('1040', 'stu-priya', 'PENDING', minsAgo(35), null, null, ['Full room'], 'Leaving the key with the warden', { date: localDate(), from: '14:00', to: '16:00' }),
+      req('1041', 'stu-arjun', 'PENDING', minsAgo(12), null, null, ['Floor'], '', { date: localDate(1), from: '08:00', to: '10:00' }),
+      req('1038', 'stu-kabir', 'PENDING', minsAgo(20), null, null, ['Full room']),
     ],
     feedback: [
-      { id: 'f1', requestId: 1036, authorRole: 'student', authorName: 'Sneha Rao', message: 'Thanks, quick work today.', createdAt: daysAgo(1, 17, 50) },
-      { id: 'f2', requestId: 1039, authorRole: 'supervisor', authorName: 'A-block supervisor', message: 'Ravi will come by around 11.', createdAt: minsAgo(58) },
+      { id: 'f1', requestId: '1036', authorRole: 'student', authorName: 'Sneha Rao', message: 'Thanks, quick work today.', createdAt: daysAgo(1, 17, 50) },
+      { id: 'f2', requestId: '1039', authorRole: 'supervisor', authorName: 'A-block supervisor', message: 'Ravi will come by around 11.', createdAt: minsAgo(58) },
     ],
     nextId: 1042,
   }
@@ -102,7 +102,8 @@ function whoami(db: Db, token: string): Who {
 
 const withCount = (db: Db, r: Db['requests'][number]): CleaningRequest => ({
   ...r,
-  freeTime: r.freeTime ?? null, // requests saved before this field existed
+  freeTime: r.freeTime ?? null,
+  closeReason: r.closeReason ?? null,
   feedbackCount: db.feedback.filter((f) => f.requestId === r.id).length,
 })
 
@@ -124,7 +125,7 @@ export const mockApi: Api = {
     if (!user) {
       const guess = clean.split('@')[0].replace(/[0-9]+$/, '').split(/[._]/).filter(Boolean)
       const display = name?.trim() || guess.map((p) => p[0].toUpperCase() + p.slice(1)).join(' ') || 'Student'
-      user = { id: `stu-${Date.now().toString(36)}`, name: display, email: clean, blockId: null, roomNo: null }
+      user = { id: `stu-${Date.now().toString(36)}`, name: display, email: clean, blockId: null, roomNo: null, profileStatus: null }
       db.students.push(user)
       save(db)
     }
@@ -146,6 +147,8 @@ export const mockApi: Api = {
     return { token, ...who } as Session
   },
 
+  async logout() {},
+
   async getBlocks() {
     return SEED_BLOCKS
   },
@@ -160,6 +163,7 @@ export const mockApi: Api = {
     const s = db.students.find((x) => x.id === who.user.id)!
     s.blockId = blockId
     s.roomNo = roomNo.trim().toUpperCase()
+    s.profileStatus = 'VERIFIED'
     save(db)
     return s
   },
@@ -178,10 +182,10 @@ export const mockApi: Api = {
       if (freeTime.from >= freeTime.to) throw new ApiError('The end time must be after the start time.')
       if (new Date(`${freeTime.date}T${freeTime.to}`).getTime() <= Date.now()) throw new ApiError('That time has already passed. Pick a later one.')
     }
-    const open = db.requests.find((r) => r.blockId === s.blockId && r.roomNo === s.roomNo && r.status !== 'DONE')
+    const open = db.requests.find((r) => r.blockId === s.blockId && r.roomNo === s.roomNo && isOpen(r.status))
     if (open) throw new ApiError(`Room ${s.roomNo} already has an open request (#${open.id}).`, 409)
     const r = {
-      id: db.nextId++,
+      id: String(db.nextId++),
       studentId: s.id,
       studentName: s.name,
       blockId: s.blockId,
@@ -193,6 +197,7 @@ export const mockApi: Api = {
       createdAt: new Date().toISOString(),
       assignedAt: null,
       doneAt: null,
+      closeReason: null,
     }
     db.requests.push(r)
     save(db)
@@ -228,15 +233,49 @@ export const mockApi: Api = {
     return withCount(db, r)
   },
 
-  async supervisorRequests(token, status) {
+  async supervisorRequests(token) {
     await wait(150)
     const db = load()
     const who = whoami(db, token)
     if (who.role !== 'supervisor') throw new ApiError('Supervisors only.', 403)
+    // Same order as the backend: pending first (oldest first), then everything else newest first.
     return db.requests
-      .filter((r) => r.blockId === who.user.blockId && (!status || r.status === status))
-      .sort(status === 'PENDING' ? (a, b) => a.createdAt.localeCompare(b.createdAt) : newest)
+      .filter((r) => r.blockId === who.user.blockId)
+      .sort((a, b) => {
+        const ap = a.status === 'PENDING' ? 0 : 1
+        const bp = b.status === 'PENDING' ? 0 : 1
+        if (ap !== bp) return ap - bp
+        return ap === 0 ? a.createdAt.localeCompare(b.createdAt) : newest(a, b)
+      })
       .map((r) => withCount(db, r))
+  },
+
+  async cancelRequest(token, id) {
+    await wait()
+    const db = load()
+    const who = whoami(db, token)
+    const r = db.requests.find((x) => x.id === id)
+    if (!r || who.role !== 'student' || r.studentId !== who.user.id) throw new ApiError('Request not found.', 404)
+    if (r.status !== 'PENDING') throw new ApiError('You can only cancel before a housekeeper is assigned.', 409)
+    r.status = 'CANCELLED'
+    r.doneAt = new Date().toISOString()
+    save(db)
+    return withCount(db, r)
+  },
+
+  async couldNotComplete(token, id, reason) {
+    await wait()
+    const db = load()
+    const who = whoami(db, token)
+    const r = db.requests.find((x) => x.id === id)
+    if (who.role !== 'supervisor' || !r || r.blockId !== who.user.blockId) throw new ApiError('Request not found.', 404)
+    if (r.status !== 'ASSIGNED') throw new ApiError('Only assigned requests can be marked as not cleaned.', 409)
+    if (!reason.trim()) throw new ApiError('Say why it could not be cleaned.')
+    r.status = 'NOT_DONE'
+    r.doneAt = new Date().toISOString()
+    r.closeReason = reason.trim().slice(0, 300)
+    save(db)
+    return withCount(db, r)
   },
 
   async assignRequest(token, id) {

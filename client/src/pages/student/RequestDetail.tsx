@@ -2,18 +2,20 @@ import { ArrowLeft, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { useConfirmRequest, useRequest } from '@/lib/queries'
+import { useCancelRequest, useConfirmRequest, useRequest } from '@/lib/queries'
 import { FeedbackThread } from '@/components/FeedbackThread'
 import { BeInRoomNote } from '@/components/FreeTime'
-import { formatFreeTime } from '@/lib/utils'
+import { formatFreeTime, shortId } from '@/lib/utils'
 import { StatusTracker, Timeline } from '@/components/StatusTracker'
 import { Button, Card, ErrorNote, Page, Sheet, Spinner, StatusPill } from '@/components/ui'
 
 export default function RequestDetail() {
-  const id = Number(useParams().id)
+  const id = useParams().id ?? ''
   const { data: r, isLoading, error } = useRequest(id)
   const confirm = useConfirmRequest()
+  const cancel = useCancelRequest()
   const [asking, setAsking] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
 
   return (
     <Page className="px-5 pt-safe">
@@ -21,7 +23,7 @@ export default function RequestDetail() {
         <Link to="/student" aria-label="Back" className="grid size-11 place-items-center rounded-full bg-white ring-1 ring-line">
           <ArrowLeft className="size-5" />
         </Link>
-        <h1 className="flex-1 text-2xl font-extrabold tracking-tight">Request #{id}</h1>
+        <h1 className="flex-1 text-2xl font-extrabold tracking-tight">Request #{shortId(id)}</h1>
         {r && <StatusPill status={r.status} />}
       </header>
 
@@ -37,6 +39,11 @@ export default function RequestDetail() {
             <Button size="lg" className="h-14" onClick={() => setAsking(true)}>
               <Sparkles className="size-5" aria-hidden />
               Mark cleaning done
+            </Button>
+          )}
+          {r.status === 'PENDING' && (
+            <Button size="lg" variant="ghost" className="text-muted" onClick={() => setCancelling(true)}>
+              Cancel this request
             </Button>
           )}
           <Card>
@@ -66,7 +73,7 @@ export default function RequestDetail() {
 
       <Sheet open={asking} onClose={() => setAsking(false)}>
         <h2 className="text-2xl font-extrabold">Is your room clean?</h2>
-        <p className="mt-2 text-muted">This closes request #{id} and tells your supervisor it's done.</p>
+        <p className="mt-2 text-muted">This closes request #{shortId(id)} and tells your supervisor it's done.</p>
         <div className="mt-6 space-y-3">
           <Button
             size="lg"
@@ -87,6 +94,32 @@ export default function RequestDetail() {
           </Button>
           <Button size="lg" variant="secondary" onClick={() => setAsking(false)}>
             Not yet
+          </Button>
+        </div>
+      </Sheet>
+
+      <Sheet open={cancelling} onClose={() => setCancelling(false)}>
+        <h2 className="text-2xl font-extrabold">Cancel this request?</h2>
+        <p className="mt-2 text-muted">Your supervisor won't send a housekeeper. You can make a new request any time.</p>
+        <div className="mt-6 space-y-3">
+          <Button
+            size="lg"
+            className="h-14"
+            loading={cancel.isPending}
+            onClick={() =>
+              cancel.mutate(id, {
+                onSuccess: () => {
+                  setCancelling(false)
+                  toast.success('Request cancelled')
+                },
+                onError: (e) => toast.error(e.message),
+              })
+            }
+          >
+            Yes, cancel it
+          </Button>
+          <Button size="lg" variant="secondary" onClick={() => setCancelling(false)}>
+            Keep it
           </Button>
         </div>
       </Sheet>

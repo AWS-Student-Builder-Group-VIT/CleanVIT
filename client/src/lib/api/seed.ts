@@ -1,4 +1,4 @@
-import type { Block } from '@/lib/types'
+import type { Block, Student } from '@/lib/types'
 
 // Demo data for the in-browser mock API only. The real backend uses Yash's seed script
 // and stores bcrypt hashes, never plain passwords.
@@ -20,11 +20,11 @@ export const SEED_SUPERVISORS = SEED_BLOCKS.map((b) => ({
   password: DEMO_SUPERVISOR_PASSWORD,
 }))
 
-export const SEED_STUDENTS = [
-  { id: 'stu-priya', name: 'Priya Kumar', email: 'priya.kumar2022@vitstudent.ac.in', blockId: 'A', roomNo: '418' },
-  { id: 'stu-arjun', name: 'Arjun Mehta', email: 'arjun.mehta2023@vitstudent.ac.in', blockId: 'A', roomNo: '105' },
-  { id: 'stu-sneha', name: 'Sneha Rao', email: 'sneha.rao2022@vitstudent.ac.in', blockId: 'A', roomNo: '312' },
-  { id: 'stu-kabir', name: 'Kabir Singh', email: 'kabir.singh2024@vitstudent.ac.in', blockId: 'B', roomNo: '207' },
+export const SEED_STUDENTS: Student[] = [
+  { id: 'stu-priya', name: 'Priya Kumar', email: 'priya.kumar2022@vitstudent.ac.in', blockId: 'A', roomNo: '418', profileStatus: 'VERIFIED' },
+  { id: 'stu-arjun', name: 'Arjun Mehta', email: 'arjun.mehta2023@vitstudent.ac.in', blockId: 'A', roomNo: '105', profileStatus: 'VERIFIED' },
+  { id: 'stu-sneha', name: 'Sneha Rao', email: 'sneha.rao2022@vitstudent.ac.in', blockId: 'A', roomNo: '312', profileStatus: 'VERIFIED' },
+  { id: 'stu-kabir', name: 'Kabir Singh', email: 'kabir.singh2024@vitstudent.ac.in', blockId: 'B', roomNo: '207', profileStatus: 'VERIFIED' },
 ]
 
 export const CLEANING_AREAS = ['Full room', 'Floor', 'Bathroom', 'Dustbin']

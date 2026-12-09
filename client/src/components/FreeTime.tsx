@@ -1,12 +1,12 @@
 import { Clock, DoorOpen } from 'lucide-react'
 import { useNow } from '@/lib/queries'
-import type { CleaningRequest } from '@/lib/types'
+import { isOpen, type CleaningRequest } from '@/lib/types'
 import { cn, formatFreeTime, freeTimeState } from '@/lib/utils'
 
 /** Small "Today, 2 – 4 PM" label with a state: free now, later, or time passed. */
 export function FreeTimeBadge({ request, className }: { request: CleaningRequest; className?: string }) {
   const now = useNow(60_000)
-  const state = request.status === 'DONE' ? 'later' : freeTimeState(request.freeTime, now)
+  const state = !isOpen(request.status) ? 'later' : freeTimeState(request.freeTime, now)
   return (
     <span
       className={cn(
@@ -26,7 +26,7 @@ export function FreeTimeBadge({ request, className }: { request: CleaningRequest
 /** Reminder for the student: be in the room at the time they picked. */
 export function BeInRoomNote({ request }: { request: CleaningRequest }) {
   const now = useNow(60_000)
-  if (request.status === 'DONE') return null
+  if (!isOpen(request.status)) return null
   const state = freeTimeState(request.freeTime, now)
   return (
     <div className="flex gap-3 rounded-3xl bg-white p-4 ring-1 ring-line">

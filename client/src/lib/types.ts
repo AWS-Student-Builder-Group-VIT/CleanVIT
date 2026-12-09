@@ -2,7 +2,20 @@
 
 export type Role = 'student' | 'supervisor'
 
-export type RequestStatus = 'PENDING' | 'ASSIGNED' | 'DONE'
+/**
+ * PENDING → ASSIGNED → DONE is the normal path. The backend can also close a request as
+ * CANCELLED (student, while pending), NOT_DONE (supervisor: could not complete) or
+ * UNCONFIRMED (auto-closed when the student never confirmed).
+ */
+export type RequestStatus = 'PENDING' | 'ASSIGNED' | 'DONE' | 'CANCELLED' | 'NOT_DONE' | 'UNCONFIRMED'
+
+/** The three supervisor tabs. "DONE" lists every closed request. */
+export type TabStatus = 'PENDING' | 'ASSIGNED' | 'DONE'
+
+export const isOpen = (s: RequestStatus) => s === 'PENDING' || s === 'ASSIGNED'
+export const tabOf = (s: RequestStatus): TabStatus => (isOpen(s) ? (s as TabStatus) : 'DONE')
+
+export type ProfileStatus = 'VERIFIED' | 'PENDING_APPROVAL' | 'REJECTED'
 
 export interface Block {
   id: string
@@ -12,9 +25,12 @@ export interface Block {
 export interface Student {
   id: string
   name: string
-  email: string
+  /** Not returned by the real backend's /me. */
+  email: string | null
   blockId: string | null
   roomNo: string | null
+  /** Room approval. The mock always verifies; the backend may wait for an admin. */
+  profileStatus: ProfileStatus | null
 }
 
 export interface Supervisor {
@@ -36,9 +52,10 @@ export interface FreeTime {
 }
 
 export interface CleaningRequest {
-  id: number
+  id: string
   studentId: string
-  studentName: string
+  /** The backend does not send names; the UI falls back to the room number. */
+  studentName: string | null
   blockId: string
   roomNo: string
   areas: string[]
@@ -48,15 +65,18 @@ export interface CleaningRequest {
   status: RequestStatus
   createdAt: string
   assignedAt: string | null
+  /** When it was closed (confirmed clean, cancelled, could not complete...). */
   doneAt: string | null
+  /** Supervisor's reason when it could not be completed. */
+  closeReason: string | null
   feedbackCount: number
 }
 
 export interface Feedback {
   id: string
-  requestId: number
+  requestId: string
   authorRole: Role
-  authorName: string
+  authorName: string | null
   message: string
   createdAt: string
 }

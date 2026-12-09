@@ -78,13 +78,31 @@ const statusStyle: Record<RequestStatus, string> = {
   PENDING: 'bg-red-50 text-red-700 ring-red-200',
   ASSIGNED: 'bg-amber-50 text-amber-800 ring-amber-200',
   DONE: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+  CANCELLED: 'bg-stone-100 text-stone-600 ring-stone-200',
+  NOT_DONE: 'bg-stone-100 text-stone-700 ring-stone-300',
+  UNCONFIRMED: 'bg-stone-100 text-stone-600 ring-stone-200',
 }
-export const statusLabel: Record<RequestStatus, string> = { PENDING: 'Pending', ASSIGNED: 'Assigned', DONE: 'Done' }
+const statusDot: Record<RequestStatus, string> = {
+  PENDING: 'bg-red-500',
+  ASSIGNED: 'bg-amber-500',
+  DONE: 'bg-emerald-500',
+  CANCELLED: 'bg-stone-400',
+  NOT_DONE: 'bg-stone-500',
+  UNCONFIRMED: 'bg-stone-400',
+}
+export const statusLabel: Record<RequestStatus, string> = {
+  PENDING: 'Pending',
+  ASSIGNED: 'Assigned',
+  DONE: 'Done',
+  CANCELLED: 'Cancelled',
+  NOT_DONE: "Couldn't clean",
+  UNCONFIRMED: 'Not confirmed',
+}
 
 export function StatusPill({ status, className }: { status: RequestStatus; className?: string }) {
   return (
     <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1', statusStyle[status], className)}>
-      <span className={cn('size-1.5 rounded-full', status === 'PENDING' ? 'bg-red-500' : status === 'ASSIGNED' ? 'bg-amber-500' : 'bg-emerald-500')} />
+      <span className={cn('size-1.5 rounded-full', statusDot[status])} />
       {statusLabel[status]}
     </span>
   )
