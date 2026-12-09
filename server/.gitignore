@@ -6,3 +6,5 @@ coverage/
 *.log
 
 BACKEND_SPEC_FOR_ANTIGRAVITY*.md
+ASSUMPTIONS.md
+API_CHANGES.md
