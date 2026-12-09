@@ -62,7 +62,7 @@ export function SupervisorLayout() {
 
   return (
     <div className="min-h-dvh bg-sand md:grid md:grid-cols-[260px_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-white p-5 md:flex">
+      <aside className="sticky top-[var(--demo-bar,0px)] hidden h-[calc(100dvh-var(--demo-bar,0px))] flex-col border-r border-line bg-white p-5 md:flex">
         <div className="mb-8 flex items-center gap-3">
           <Logo className="size-9" />
           <div>

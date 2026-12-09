@@ -4,6 +4,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '@/lib/api'
 import { DEMO_SUPERVISOR_PASSWORD, SEED_STUDENTS, SEED_SUPERVISORS } from '@/lib/api/seed'
 import { useAuth } from '@/lib/auth'
+import { demoLogin } from '@/lib/demo'
 import { isVitEmail, VIT_EMAIL_DOMAIN } from '@/lib/utils'
 import { GOOGLE_CLIENT_ID, GoogleSignIn } from '@/components/GoogleSignIn'
 import { Partners } from '@/components/Partners'
@@ -91,12 +92,7 @@ export default function Login() {
     setBusy(true)
     setError('')
     try {
-      if (who === 'student') {
-        const s = SEED_STUDENTS[0]
-        signIn(await api.loginStudent(s.email ?? '', s.name))
-      } else {
-        signIn(await api.loginSupervisor(SEED_SUPERVISORS[0].username, DEMO_SUPERVISOR_PASSWORD))
-      }
+      signIn(await demoLogin(who))
     } catch (err) {
       setError((err as Error).message)
     } finally {

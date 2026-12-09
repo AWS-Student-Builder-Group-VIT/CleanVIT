@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
+import { DemoBar } from '@/components/DemoBar'
 import { StudentLayout, SupervisorLayout } from '@/components/layouts'
 import { Logo } from '@/components/ui'
 import Login from '@/pages/Login'
@@ -47,6 +48,8 @@ export default function App() {
   if (loading) return <Splash />
 
   return (
+    <>
+    <DemoBar />
     <Routes>
       <Route path="/" element={<Home0 />} />
       <Route path="/login" element={session ? <Home0 /> : <Login />} />
@@ -77,5 +80,6 @@ export default function App() {
       </Route>
       <Route path="*" element={<Home0 />} />
     </Routes>
+    </>
   )
 }
