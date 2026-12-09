@@ -16,6 +16,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
     "db:reset-demo": "tsx prisma/reset-demo.ts",
+    "db:check-isolation": "tsx prisma/check-isolation.ts",
     "openapi:export": "tsx scripts/export-openapi.ts"
   },
   "dependencies": {
