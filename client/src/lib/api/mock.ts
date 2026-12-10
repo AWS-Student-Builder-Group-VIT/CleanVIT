@@ -6,7 +6,7 @@ import { ApiError, type Api } from './types'
 // A fake backend that lives in localStorage, so the app works before Sohum's API is ready.
 // It follows the same rules the real backend must enforce (block access, one open request per room).
 
-const KEY = 'cleanvit-mock-db-v4'
+const KEY = 'cleanvit-mock-db-v5'
 export const MOCK_DB_KEY = KEY
 
 interface Db {
@@ -40,15 +40,15 @@ function seed(): Db {
   return {
     students: SEED_STUDENTS.map((x) => ({ ...x })),
     requests: [
-      req('1031', 'stu-priya', 'DONE', daysAgo(3, 9, 30), daysAgo(3, 10, 5), daysAgo(3, 11, 0), ['Full room']),
-      req('1036', 'stu-sneha', 'DONE', daysAgo(1, 16, 10), daysAgo(1, 16, 40), daysAgo(1, 17, 45), ['Full room', 'Washroom (right wing)']),
-      req('1039', 'stu-sneha', 'ASSIGNED', minsAgo(85), minsAgo(60), null, ['Washroom (left wing)'], 'The tap is leaking too', { date: localDate(), from: '10:00', to: '18:00' }),
-      req('1040', 'stu-priya', 'PENDING', minsAgo(35), null, null, ['Full room'], 'Leaving the key with the warden', { date: localDate(), from: '14:00', to: '16:00' }),
+      req('1031', 'stu-rahul', 'DONE', daysAgo(3, 9, 30), daysAgo(3, 10, 5), daysAgo(3, 11, 0), ['Full room']),
+      req('1036', 'stu-sahil', 'DONE', daysAgo(1, 16, 10), daysAgo(1, 16, 40), daysAgo(1, 17, 45), ['Full room', 'Washroom (right wing)']),
+      req('1039', 'stu-sahil', 'ASSIGNED', minsAgo(85), minsAgo(60), null, ['Washroom (left wing)'], 'The tap is leaking too', { date: localDate(), from: '10:00', to: '18:00' }),
+      req('1040', 'stu-rahul', 'PENDING', minsAgo(35), null, null, ['Full room'], 'Leaving the key with the warden', { date: localDate(), from: '14:00', to: '16:00' }),
       req('1041', 'stu-arjun', 'PENDING', minsAgo(12), null, null, ['Washroom (right wing)'], '', { date: localDate(1), from: '08:00', to: '10:00' }),
       req('1038', 'stu-kabir', 'PENDING', minsAgo(20), null, null, ['Full room']),
     ],
     feedback: [
-      { id: 'f1', requestId: '1036', authorRole: 'student', authorName: 'Sneha Rao', message: 'Thanks, quick work today.', createdAt: daysAgo(1, 17, 50) },
+      { id: 'f1', requestId: '1036', authorRole: 'student', authorName: 'Sahil Rao', message: 'Thanks, quick work today.', createdAt: daysAgo(1, 17, 50) },
       { id: 'f2', requestId: '1039', authorRole: 'supervisor', authorName: 'A-block supervisor', message: 'Ravi will come by around 11.', createdAt: minsAgo(58) },
     ],
     nextId: 1042,

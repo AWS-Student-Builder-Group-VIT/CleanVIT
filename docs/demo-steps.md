@@ -8,8 +8,8 @@ About 5 minutes. One person drives the app, one person talks.
    - **Demo mode (no server):** open https://cleanvit-six.vercel.app on **one laptop, in two tabs of the same browser**. Demo data lives in that browser, so a phone and a laptop will *not* see each other's changes.
    - **Real server (if Sohum's server and Yash's database are online):** the student can be on a phone and the supervisor on the laptop.
 2. **Reset the data.** Tap the **Student** demo, then Profile → **Reset demo data**. The sample requests are timed from when they were created, so without a reset they show "waiting 2 days".
-3. **Tab 1 = student:** tap **Student** (Priya, A-418). **Tab 2 = supervisor:** tap **Supervisor** (A-block).
-4. Priya starts with an open request. Cancel it in tab 1 (Details and feedback → **Cancel this request**) so you can show a new one.
+3. **Tab 1 = student:** tap **Student** (Rahul, A-418). **Tab 2 = supervisor:** tap **Supervisor** (A-block).
+4. Rahul starts with an open request. Cancel it in tab 1 (Details and feedback → **Cancel this request**) so you can show a new one.
 5. **Optional:** install the app on a phone (Android Chrome ⋮ → Install app; iPhone Safari Share → Add to Home Screen) to show it opens like a real app.
 
 ## The story
