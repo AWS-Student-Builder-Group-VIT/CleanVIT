@@ -115,7 +115,10 @@ export default function Login() {
   }
 
   return (
-    <Page className="relative mx-auto flex min-h-dvh max-w-md flex-col overflow-hidden px-6 pt-safe pb-safe">
+    // The outer box clips the circles to the screen; the column itself doesn't clip, so on a
+    // laptop the circles spill past the column instead of being cut off at its edge.
+    <div className="min-h-dvh overflow-x-clip">
+    <Page className="relative mx-auto flex min-h-dvh max-w-md flex-col px-6 pt-safe pb-safe">
       <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-coral-100/70" />
       <div aria-hidden className="pointer-events-none absolute -right-6 top-40 size-24 rounded-full bg-coral-200/60" />
 
@@ -227,5 +230,6 @@ export default function Login() {
         <Partners className="mt-10" />
       </div>
     </Page>
+    </div>
   )
 }
