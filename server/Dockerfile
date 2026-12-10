@@ -23,13 +23,15 @@ RUN addgroup -S cleanvit && adduser -S cleanvit -G cleanvit
 RUN corepack enable && corepack prepare pnpm@latest --activate
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN pnpm install --prod --frozen-lockfile --dangerously-allow-all-builds && pnpm store prune
 
+# Reuse the builder's packages: they already include the generated Prisma
+# client. A fresh --prod install would leave out the prisma CLI (a dev
+# dependency), so "prisma generate" could not run here.
+COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/prisma ./prisma
-COPY --from=builder /app/node_modules/.pnpm/@prisma+client* ./node_modules/.pnpm/
 
-RUN pnpm prisma generate && chown -R cleanvit:cleanvit /app
+RUN chown -R cleanvit:cleanvit /app
 
 USER cleanvit
 EXPOSE 3000
