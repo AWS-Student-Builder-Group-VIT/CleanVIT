@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { api } from '@/lib/api'
 import type { Session, Student } from '@/lib/types'
 
-const TOKEN_KEY = 'cleanvit-token'
+export const TOKEN_KEY = 'cleanvit-token'
 
 interface AuthValue {
   session: Session | null

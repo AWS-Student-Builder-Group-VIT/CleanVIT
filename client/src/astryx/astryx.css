@@ -1,0 +1,41 @@
+@import '@astryxdesign/theme-neutral/fonts.css';
+@import '@astryxdesign/core/reset.css';
+@import '@astryxdesign/core/astryx.css';
+@import '@astryxdesign/theme-neutral/theme.css';
+
+/* CleanVIT coral on top of Astryx's neutral theme: only its own tokens are changed. */
+@layer brand {
+  [data-astryx-theme] {
+    --color-accent: #e2561f;
+    --color-accent-muted: #fdeee6;
+    --color-text-accent: #c2410c;
+    --color-icon-accent: #e2561f;
+    --color-on-accent: #ffffff;
+  }
+}
+
+html, body, #root { min-height: 100%; }
+body { background: #faf6f3; }
+
+.page {
+  position: relative;
+  max-width: 28rem;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 3rem 1.5rem 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  overflow: hidden;
+}
+.blob { position: absolute; border-radius: 9999px; pointer-events: none; }
+.blob.big { right: -6rem; top: -6rem; width: 18rem; height: 18rem; background: #fdeee6; }
+.blob.small { right: -1.5rem; top: 10rem; width: 6rem; height: 6rem; background: #fbd9c9; }
+.page > :not(.blob) { position: relative; }
+.logo { height: 4rem; width: auto; max-width: 100%; align-self: flex-start; }
+.sorted { color: var(--color-accent); }
+.demo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.page > .tag {
+  position: fixed; left: 50%; bottom: 0.75rem; transform: translateX(-50%);
+  background: #1f1a17; color: #fff; font: 600 12px/1 system-ui; padding: 0.5rem 0.75rem; border-radius: 9999px; z-index: 10;
+}
