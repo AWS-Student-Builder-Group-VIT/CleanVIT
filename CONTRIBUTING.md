@@ -197,7 +197,7 @@ Some files are shared, and two people changing them at once causes conflicts or 
 | `server/prisma/schema.prisma` | **Only Yash changes it.** Need a new column? Ask Yash. |
 | `server/prisma/migrations/` | Only Yash creates migrations. Never edit a migration that's already merged; make a new one. |
 | `package-lock.json` | Don't edit by hand. If it conflicts, take `main`'s version, then run `npm install` again. |
-| `client/vercel.json` | Ask the team before changing it. It controls the live app (cleanvit-six.vercel.app). |
+| `client/vercel.json` | Ask the team before changing it. It controls the live app (cleanvit-real.vercel.app). |
 | `.env.example` | Update it whenever you add a new environment variable, with a dummy value. |
 | The API list (routes, request and response shapes) | Sohum owns it. Changing an endpoint? Tell Yashraj **before** you change the code. |
 
