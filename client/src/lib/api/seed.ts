@@ -33,4 +33,8 @@ export const SEED_STUDENTS: Student[] = [
   { id: 'stu-kabir', name: 'Kabir Singh', email: 'kabir.singh2024@vitstudent.ac.in', blockId: 'B', roomNo: '207', profileStatus: 'VERIFIED' },
 ]
 
-export const CLEANING_AREAS = ['Full room', 'Floor', 'Bathroom', 'Dustbin']
+// Each floor has two wings, each with its own shared washroom, so a washroom request says which.
+export const WINGS = ['Left', 'Right'] as const
+export type Wing = (typeof WINGS)[number]
+export const FULL_ROOM = 'Full room'
+export const washroomArea = (wing: Wing) => `Washroom (${wing.toLowerCase()} wing)`
