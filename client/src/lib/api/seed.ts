@@ -8,6 +8,12 @@ export const SEED_BLOCKS: Block[] = [
   { id: 'B', name: 'B-block' },
   { id: 'C', name: 'C-block' },
   { id: 'D', name: 'D-block' },
+  { id: 'G', name: 'G-block' },
+  { id: 'J', name: 'J-block' },
+  { id: 'M', name: 'M-block' },
+  { id: 'Q', name: 'Q-block' },
+  { id: 'R', name: 'R-block' },
+  { id: 'T', name: 'T-block' },
 ]
 
 export const DEMO_SUPERVISOR_PASSWORD = 'clean123'
