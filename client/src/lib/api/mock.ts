@@ -134,7 +134,7 @@ export const mockApi: Api = {
 
   async loginSupervisor(username, password) {
     await wait()
-    const sup = SEED_SUPERVISORS.find((s) => s.username === username.trim().toLowerCase())
+    const sup = SEED_SUPERVISORS.find((s) => s.username.toLowerCase() === username.trim().toLowerCase())
     if (!sup || sup.password !== password) throw new ApiError('Wrong username or password.', 401)
     const { password: _pw, ...user } = sup
     void _pw

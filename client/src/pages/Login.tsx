@@ -206,14 +206,14 @@ export default function Login() {
               <label className="block text-sm font-semibold" htmlFor="username">
                 Username
               </label>
-              <Input id="username" autoComplete="username" autoCapitalize="none" placeholder={api.mode === 'mock' ? 'a-block' : 'supA'} value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
+              <Input id="username" autoComplete="username" autoCapitalize="none" placeholder="supA" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
               <label className="block text-sm font-semibold" htmlFor="password">
                 Password
               </label>
               <Input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
               {api.mode === 'mock' && (
                 <p className="rounded-2xl bg-coral-50 px-4 py-3 text-sm text-coral-800">
-                  Demo accounts: your block + "-block" (a-block, b-block … t-block) · password {DEMO_SUPERVISOR_PASSWORD}
+                  Demo accounts: "sup" + your block (supA, supB … supT) · password {DEMO_SUPERVISOR_PASSWORD}
                 </p>
               )}
               {error && <ErrorNote message={error} />}

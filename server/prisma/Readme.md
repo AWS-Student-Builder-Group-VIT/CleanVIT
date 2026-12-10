@@ -6,7 +6,7 @@ PostgreSQL 16 + Prisma. Owner: Yash.
 |---|---|
 | `schema.prisma` | Tables and relations |
 | `migrations/` | SQL that creates the tables (never edit a merged migration) |
-| `demoData.ts` | The sample data: 3 blocks, 150 rooms, 10 students, 10 requests, feedback |
+| `demoData.ts` | The sample data: 10 blocks, 500 rooms, 17 students, 17 requests, feedback |
 | `seed.ts` | `pnpm db:seed` - adds the sample data (safe to run twice) |
 | `reset-demo.ts` | `pnpm db:reset-demo` - wipes everything, then adds the sample data again |
 | `check-isolation.ts` | `pnpm db:check-isolation` - proves one block cannot see another block's data |
@@ -16,7 +16,7 @@ PostgreSQL 16 + Prisma. Owner: Yash.
 ```powershell
 pnpm db:deploy           # create the tables (first time, or after pulling a migration)
 pnpm db:reset-demo       # put the demo data back to a clean state (about 2 seconds)
-pnpm db:check-isolation  # 36 checks; must end with "0 failed"
+pnpm db:check-isolation  # every block against every other; must end with "0 failed"
 ```
 
 `db:reset-demo` and `db:check-isolation` refuse to run when `NODE_ENV=production`.
@@ -28,8 +28,8 @@ prints the host name first so you can see which one it is.
 | Who | Login |
 |---|---|
 | Admin | `admin` / `AdminDevPass123!` |
-| Supervisors | `supA`, `supB`, `supC` / `SupDevPass123!` |
-| Students | `aarav.2024@vitstudent.ac.in` (Block A 101), `kabir.2024@...` (Block B 101), `ishaan.2024@...` (Block C 101), and 7 more |
+| Supervisors | `supA`, `supB`, `supC`, `supD`, `supG`, `supJ`, `supM`, `supQ`, `supR`, `supT` / `SupDevPass123!` |
+| Students | `aarav.2024@vitstudent.ac.in` (Block A 101), `kabir.2024@...` (Block B 101), `ishaan.2024@...` (Block C 101), and 14 more (one in each of D, G, J, M, Q, R, T) |
 
 ## Using the online (Neon) database
 
