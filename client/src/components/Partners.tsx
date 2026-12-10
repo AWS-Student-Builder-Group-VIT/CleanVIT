@@ -4,8 +4,7 @@ import { cn } from '@/lib/utils'
 // Partner logos live in public/partners/. Until a file is added, its name shows as text.
 const PARTNERS = [
   { src: '/partners/aws.png', name: 'AWS' },
-  { src: '/partners/aws-student-builder-group.png', name: 'AWS Student Builder Group' },
-  { src: '/partners/vit.png', name: 'VIT Vellore' },
+  { src: '/partners/aws-student-builder-group.png', name: 'AWS Student Builder Group VIT' },
 ]
 
 function PartnerLogo({ src, name, size }: { src: string; name: string; size: 'sm' | 'md' }) {
@@ -16,7 +15,7 @@ function PartnerLogo({ src, name, size }: { src: string; name: string; size: 'sm
   return <img src={src} alt={name} onError={() => setMissing(true)} className={cn('w-auto object-contain', size === 'sm' ? 'h-5' : 'h-7')} />
 }
 
-/** "In partnership with" strip: AWS, AWS Student Builder Group and VIT Vellore. */
+/** "In partnership with" strip: AWS and AWS Student Builder Group VIT. */
 export function Partners({ size = 'md', className }: { size?: 'sm' | 'md'; className?: string }) {
   return (
     <div className={cn('flex flex-col items-center gap-2', className)}>
