@@ -124,12 +124,12 @@ export function AstryxLogin() {
 
       {mode === 'supervisor' && (
         <VStack gap={3}>
-          <TextInput label="Username" autoComplete="username" placeholder="a-block" value={username} onChange={setUsername} hasAutoFocus />
+          <TextInput label="Username" autoComplete="username" placeholder="supA" value={username} onChange={setUsername} hasAutoFocus />
           <TextInput label="Password" type="password" autoComplete="current-password" value={password} onChange={setPassword} />
           <Banner
             status="info"
             title="Demo accounts"
-            description={`Your block + "-block" (a-block, b-block … t-block) · password ${DEMO_SUPERVISOR_PASSWORD}`}
+            description={`"sup" + your block (supA, supB … supT) · password ${DEMO_SUPERVISOR_PASSWORD}`}
           />
           {error && <Banner status="error" title={error} />}
           <Button

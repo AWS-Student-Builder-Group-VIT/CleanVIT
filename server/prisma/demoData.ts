@@ -6,7 +6,7 @@ import { hashPassword } from '../src/lib/password.js';
 /*  Demo logins (development / demo only - NEVER used in production)           */
 /* -------------------------------------------------------------------------- */
 
-export const BLOCK_NAMES = ['A', 'B', 'C'] as const;
+export const BLOCK_NAMES = ['A', 'B', 'C', 'D', 'G', 'J', 'M', 'Q', 'R', 'T'] as const;
 export type BlockName = (typeof BLOCK_NAMES)[number];
 
 export const DEMO_ADMIN_USERNAME = 'admin';
@@ -18,7 +18,7 @@ export function supervisorUsername(block: BlockName): string {
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Sample students (10 students across 3 blocks)                              */
+/*  Sample students (16 students across 10 blocks)                             */
 /* -------------------------------------------------------------------------- */
 
 interface DemoStudent {
@@ -49,6 +49,14 @@ const DEMO_STUDENTS: DemoStudent[] = [
   { name: 'Arjun Iyer', emailLocal: 'arjun.2024', regNo: '24BCE0008', block: 'C', room: '102' },
   { name: 'Neel Gupta', emailLocal: 'neel.2024', regNo: '24BCE0009', block: 'C', room: '103' },
   { name: 'Dev Malhotra', emailLocal: 'dev.2024', regNo: '24BCE0010', block: 'C', room: '104' },
+  // Blocks D, G, J, M, Q, R, T: one student each, so every block has data to show
+  { name: 'Meera Pillai', emailLocal: 'meera.2024', regNo: '24BCE0011', block: 'D', room: '201' },
+  { name: 'Tanvi Joshi', emailLocal: 'tanvi.2024', regNo: '24BCE0012', block: 'G', room: '305' },
+  { name: 'Karan Bhatia', emailLocal: 'karan.2024', regNo: '24BCE0013', block: 'J', room: '110' },
+  { name: 'Riya Desai', emailLocal: 'riya.2024', regNo: '24BCE0014', block: 'M', room: '402' },
+  { name: 'Aryan Chawla', emailLocal: 'aryan.2024', regNo: '24BCE0015', block: 'Q', room: '207' },
+  { name: 'Nisha Reddy', emailLocal: 'nisha.2024', regNo: '24BCE0016', block: 'R', room: '303' },
+  { name: 'Yuvraj Sethi', emailLocal: 'yuvraj.2024', regNo: '24BCE0017', block: 'T', room: '108' },
 ];
 
 /* -------------------------------------------------------------------------- */
@@ -56,6 +64,10 @@ const DEMO_STUDENTS: DemoStudent[] = [
 /*                                                                            */
 /*  Block A: 1 pending, 1 assigned   Block B: 1 pending, 0 assigned            */
 /*  Block C: 2 pending, 1 assigned                                             */
+/*  Blocks D, G, J, M, Q, R, T: 1 request each                                 */
+/*                                                                            */
+/*  The app keeps what to clean in the first line of the note, e.g.            */
+/*  "Cleaning: Full room, Washroom (left wing)". Each floor has two wings.     */
 /*  (counts differ on purpose, so a leak between blocks is easy to spot)       */
 /* -------------------------------------------------------------------------- */
 
@@ -188,6 +200,68 @@ const DEMO_REQUESTS: DemoRequest[] = [
     studentRegNo: '24BCE0010',
     status: 'PENDING',
     createdMinutesAgo: 5,
+  },
+  // ---------------- Blocks D, G, J, M, Q, R, T ----------------
+  {
+    block: 'D',
+    room: '201',
+    studentRegNo: '24BCE0011',
+    status: 'PENDING',
+    note: 'Cleaning: Full room',
+    createdMinutesAgo: 25,
+  },
+  {
+    block: 'G',
+    room: '305',
+    studentRegNo: '24BCE0012',
+    status: 'PENDING',
+    note: 'Cleaning: Washroom (left wing)',
+    createdMinutesAgo: 40,
+  },
+  {
+    block: 'J',
+    room: '110',
+    studentRegNo: '24BCE0013',
+    status: 'ASSIGNED',
+    note: 'Cleaning: Full room, Washroom (right wing)',
+    assignedNote: 'Housekeeper Mahesh assigned',
+    createdMinutesAgo: 100,
+    assignedMinutesAgo: 70,
+  },
+  {
+    block: 'M',
+    room: '402',
+    studentRegNo: '24BCE0014',
+    status: 'PENDING',
+    note: 'Cleaning: Washroom (right wing)',
+    createdMinutesAgo: 10,
+  },
+  {
+    block: 'Q',
+    room: '207',
+    studentRegNo: '24BCE0015',
+    status: 'CLEANING_DONE',
+    note: 'Cleaning: Full room',
+    assignedNote: 'Housekeeper Mahesh assigned',
+    createdMinutesAgo: 240,
+    assignedMinutesAgo: 200,
+    closedMinutesAgo: 150,
+  },
+  {
+    block: 'R',
+    room: '303',
+    studentRegNo: '24BCE0016',
+    status: 'PENDING',
+    note: 'Cleaning: Full room, Washroom (left wing)',
+    createdMinutesAgo: 35,
+  },
+  {
+    block: 'T',
+    room: '108',
+    studentRegNo: '24BCE0017',
+    status: 'PENDING',
+    note: 'Cleaning: Washroom (left wing)',
+    createdMinutesAgo: 8,
   },
 ];
 

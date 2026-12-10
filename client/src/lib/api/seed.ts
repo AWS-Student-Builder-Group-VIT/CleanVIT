@@ -20,7 +20,7 @@ export const DEMO_SUPERVISOR_PASSWORD = 'clean123'
 
 export const SEED_SUPERVISORS = SEED_BLOCKS.map((b) => ({
   id: `sup-${b.id.toLowerCase()}`,
-  username: `${b.id.toLowerCase()}-block`,
+  username: `sup${b.id}`, // same as the real database: supA, supB …
   name: `${b.name} supervisor`,
   blockId: b.id,
   password: DEMO_SUPERVISOR_PASSWORD,
