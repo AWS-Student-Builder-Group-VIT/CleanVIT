@@ -182,6 +182,22 @@ async function loadSession() {
   return current
 }
 
+/** Right after a successful sign-in, a 401 from /me means the browser didn't keep the sign-in cookie. */
+async function loadSessionAfterLogin() {
+  try {
+    return await loadSession()
+  } catch (err) {
+    if ((err as ApiError).status === 401) {
+      throw new ApiError(
+        "You signed in, but your browser didn't keep the sign-in. Allow cookies for this site (iPhone: Settings → Safari → turn off Block All Cookies), then try again.",
+        401,
+        'COOKIE_BLOCKED',
+      )
+    }
+    throw err
+  }
+}
+
 const toFeedback = (f: ApiFeedback): Feedback => ({
   id: f.id,
   requestId: f.requestId,
@@ -206,12 +222,18 @@ export const httpApi: Api = {
     } else {
       await call('/auth/google', { method: 'POST', body: { idToken: credential, client: 'web' } })
     }
-    return loadSession()
+    return loadSessionAfterLogin()
   },
 
   async loginSupervisor(username, password) {
-    await call('/auth/staff/login', { method: 'POST', body: { username: username.trim(), password } })
-    return loadSession()
+    try {
+      await call('/auth/staff/login', { method: 'POST', body: { username: username.trim(), password } })
+    } catch (err) {
+      // The server says "Invalid username or password" (also while an account is briefly locked).
+      if ((err as ApiError).status === 401) throw new ApiError('Wrong username or password. Usernames are case-sensitive, e.g. supA.', 401, 'BAD_LOGIN')
+      throw err
+    }
+    return loadSessionAfterLogin()
   },
 
   getSession: () => loadSession(),
