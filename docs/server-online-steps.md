@@ -60,5 +60,4 @@ Then test the whole flow: the student requests, the supervisor (`supA`) assigns,
 
 ## Notes
 
-- **Old root `vercel.json`:** the `vercel.json` at the repo root points to `server/src/index.js`, which doesn't exist. Delete it, or ignore it. The app is deployed from `client/`.
 - **The `sohum` branch (Express rewrite):** it doesn't match the app. It has different endpoints, and no cancel, "couldn't clean" or time slots. Use `main`'s server unless the team decides otherwise.
