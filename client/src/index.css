@@ -51,8 +51,9 @@
 .pb-safe {
   padding-bottom: max(env(safe-area-inset-bottom), 0px);
 }
+/* --safe-top is 0 while the demo strip is showing: the strip already covers the notch. */
 .pt-safe {
-  padding-top: max(env(safe-area-inset-top), 0px);
+  padding-top: var(--safe-top, max(env(safe-area-inset-top), 0px));
 }
 
 /* Astryx parts in CleanVIT's font and coral. Left outside any layer on purpose:

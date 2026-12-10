@@ -14,6 +14,8 @@ export function DemoBar() {
   // Lets the supervisor sidebar (sticky, full height) sit below the bar.
   useEffect(() => {
     document.documentElement.style.setProperty('--demo-bar', show ? 'calc(2.5rem + env(safe-area-inset-top))' : '0px')
+    if (show) document.documentElement.style.setProperty('--safe-top', '0px')
+    else document.documentElement.style.removeProperty('--safe-top')
   }, [show])
   if (api.mode !== 'mock' || !session) return null
 
@@ -31,7 +33,7 @@ export function DemoBar() {
   }
 
   return (
-    <div className="sticky top-0 z-50 box-content flex h-10 items-center pt-safe gap-2 bg-coral-500 px-3 text-[13px] text-white">
+    <div className="sticky top-0 z-50 box-content flex h-10 items-center pt-[env(safe-area-inset-top)] gap-2 bg-coral-500 px-3 text-[13px] text-white">
       <span className="flex-1 truncate py-1.5 font-semibold">Demo mode</span>
       <button type="button" onClick={switchRole} disabled={busy} className="flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold hover:bg-white/15 disabled:opacity-60">
         <ArrowLeftRight className="size-3.5" aria-hidden />
