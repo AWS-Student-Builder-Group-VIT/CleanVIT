@@ -27,9 +27,9 @@ export const SEED_SUPERVISORS = SEED_BLOCKS.map((b) => ({
 }))
 
 export const SEED_STUDENTS: Student[] = [
-  { id: 'stu-priya', name: 'Priya Kumar', email: 'priya.kumar2022@vitstudent.ac.in', blockId: 'A', roomNo: '418', profileStatus: 'VERIFIED' },
+  { id: 'stu-rahul', name: 'Rahul Kumar', email: 'rahul.kumar2022@vitstudent.ac.in', blockId: 'A', roomNo: '418', profileStatus: 'VERIFIED' },
   { id: 'stu-arjun', name: 'Arjun Mehta', email: 'arjun.mehta2023@vitstudent.ac.in', blockId: 'A', roomNo: '105', profileStatus: 'VERIFIED' },
-  { id: 'stu-sneha', name: 'Sneha Rao', email: 'sneha.rao2022@vitstudent.ac.in', blockId: 'A', roomNo: '312', profileStatus: 'VERIFIED' },
+  { id: 'stu-sahil', name: 'Sahil Rao', email: 'sahil.rao2022@vitstudent.ac.in', blockId: 'A', roomNo: '312', profileStatus: 'VERIFIED' },
   { id: 'stu-kabir', name: 'Kabir Singh', email: 'kabir.singh2024@vitstudent.ac.in', blockId: 'B', roomNo: '207', profileStatus: 'VERIFIED' },
 ]
 

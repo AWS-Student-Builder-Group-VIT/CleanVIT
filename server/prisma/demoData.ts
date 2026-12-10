@@ -50,12 +50,12 @@ const DEMO_STUDENTS: DemoStudent[] = [
   { name: 'Neel Gupta', emailLocal: 'neel.2024', regNo: '24BCE0009', block: 'C', room: '103' },
   { name: 'Dev Malhotra', emailLocal: 'dev.2024', regNo: '24BCE0010', block: 'C', room: '104' },
   // Blocks D, G, J, M, Q, R, T: one student each, so every block has data to show
-  { name: 'Meera Pillai', emailLocal: 'meera.2024', regNo: '24BCE0011', block: 'D', room: '201' },
-  { name: 'Tanvi Joshi', emailLocal: 'tanvi.2024', regNo: '24BCE0012', block: 'G', room: '305' },
+  { name: 'Manav Pillai', emailLocal: 'manav.2024', regNo: '24BCE0011', block: 'D', room: '201' },
+  { name: 'Tushar Joshi', emailLocal: 'tushar.2024', regNo: '24BCE0012', block: 'G', room: '305' },
   { name: 'Karan Bhatia', emailLocal: 'karan.2024', regNo: '24BCE0013', block: 'J', room: '110' },
-  { name: 'Riya Desai', emailLocal: 'riya.2024', regNo: '24BCE0014', block: 'M', room: '402' },
+  { name: 'Rohit Desai', emailLocal: 'rohit.2024', regNo: '24BCE0014', block: 'M', room: '402' },
   { name: 'Aryan Chawla', emailLocal: 'aryan.2024', regNo: '24BCE0015', block: 'Q', room: '207' },
-  { name: 'Nisha Reddy', emailLocal: 'nisha.2024', regNo: '24BCE0016', block: 'R', room: '303' },
+  { name: 'Nikhil Reddy', emailLocal: 'nikhil.2024', regNo: '24BCE0016', block: 'R', room: '303' },
   { name: 'Yuvraj Sethi', emailLocal: 'yuvraj.2024', regNo: '24BCE0017', block: 'T', room: '108' },
 ];
 
