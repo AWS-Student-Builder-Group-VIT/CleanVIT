@@ -4,6 +4,10 @@ import { useNow } from '@/lib/queries'
 import type { FreeTime } from '@/lib/types'
 import { cn, formatRange, localDate } from '@/lib/utils'
 import { Chip } from './ui'
+import { Theme } from '@astryxdesign/core/theme'
+import { TimeInput } from '@astryxdesign/core/TimeInput'
+import type { ISOTimeString } from '@astryxdesign/core/utils'
+import { neutralTheme } from '@astryxdesign/theme-neutral/built'
 
 // Housekeeping works roughly 8 AM to 6 PM, so slots cover that day.
 export const SLOTS = [
@@ -134,28 +138,30 @@ export function FreeTimePicker({ value, onChange }: { value: FreeTimeValue; onCh
             </div>
 
             {value.slot === 'custom' && (
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <label className="text-xs font-semibold text-muted">
-                  From
-                  <input
-                    type="time"
-                    step={900}
-                    value={value.customFrom}
-                    onChange={(e) => onChange({ ...value, customFrom: e.target.value })}
-                    className="mt-1 h-12 w-full rounded-2xl bg-white px-3 text-base font-semibold text-ink ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-coral-400"
+              <Theme theme={neutralTheme} mode="light">
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <TimeInput
+                    label="From"
+                    hourFormat="12h"
+                    increment={15}
+                    min={'08:00' as ISOTimeString}
+                    max={'18:00' as ISOTimeString}
+                    placeholder="Start"
+                    value={(value.customFrom || undefined) as ISOTimeString | undefined}
+                    onChange={(t) => onChange({ ...value, customFrom: t ?? '' })}
                   />
-                </label>
-                <label className="text-xs font-semibold text-muted">
-                  To
-                  <input
-                    type="time"
-                    step={900}
-                    value={value.customTo}
-                    onChange={(e) => onChange({ ...value, customTo: e.target.value })}
-                    className="mt-1 h-12 w-full rounded-2xl bg-white px-3 text-base font-semibold text-ink ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-coral-400"
+                  <TimeInput
+                    label="To"
+                    hourFormat="12h"
+                    increment={15}
+                    min={(value.customFrom || '08:00') as ISOTimeString}
+                    max={'18:00' as ISOTimeString}
+                    placeholder="End"
+                    value={(value.customTo || undefined) as ISOTimeString | undefined}
+                    onChange={(t) => onChange({ ...value, customTo: t ?? '' })}
                   />
-                </label>
-              </div>
+                </div>
+              </Theme>
             )}
           </motion.div>
         )}

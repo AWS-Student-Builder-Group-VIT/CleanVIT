@@ -1,4 +1,10 @@
+/* Astryx (trial): its documented layer order for apps that already use Tailwind.
+   Tailwind utilities stay on top, so only Astryx's own parts take its styles. */
+@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;
+
 @import "tailwindcss";
+@import "@astryxdesign/core/astryx.css";
+@import "@astryxdesign/theme-neutral/theme.css";
 
 @theme {
   --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
@@ -47,4 +53,16 @@
 }
 .pt-safe {
   padding-top: max(env(safe-area-inset-top), 0px);
+}
+
+/* Astryx parts in CleanVIT's font and coral. Left outside any layer on purpose:
+   Astryx's wrapper marks the whole page, and these must beat its own settings. */
+html[data-astryx-theme], [data-astryx-theme] {
+    --font-family-body: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+    --font-family-heading: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+    --color-accent: #d85a30;
+    --color-accent-muted: #fdf3ee;
+    --color-text-accent: #993c1d;
+    --color-icon-accent: #d85a30;
+    --color-on-accent: #ffffff;
 }
