@@ -177,7 +177,7 @@ export function Spinner({ className }: { className?: string }) {
 }
 
 export function Logo({ className }: { className?: string }) {
-  return <img src="/pwa-192x192.png" alt="" className={cn('size-10', className)} />
+  return <img src="/pwa-192x192.png" alt="" className={cn('size-10 rounded-[22%] shadow-sm ring-1 ring-line', className)} />
 }
 
 export function ErrorNote({ message }: { message: string }) {
