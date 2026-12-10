@@ -2,7 +2,7 @@
 
 **Your room, sorted.** Hostel room cleaning requests for VIT, without the WhatsApp threads.
 
-**Live app: https://cleanvit-six.vercel.app**
+**Live app: https://cleanvit-real.vercel.app**
 
 In partnership with **AWS Student Builder Group VIT**.
 

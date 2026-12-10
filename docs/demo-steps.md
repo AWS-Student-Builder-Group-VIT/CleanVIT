@@ -5,7 +5,7 @@ About 5 minutes. One person drives the app, one person talks.
 ## Before the demo (10 minutes early)
 
 1. **Pick the setup.**
-   - **Demo mode (no server):** open https://cleanvit-six.vercel.app on **one laptop, in two tabs of the same browser**. Demo data lives in that browser, so a phone and a laptop will *not* see each other's changes.
+   - **Demo mode (no server):** run the client locally (`npm run dev` in `client/`, no `VITE_API_URL`) and open it on **one laptop, in two tabs of the same browser**. Demo data lives in that browser, so a phone and a laptop will *not* see each other's changes.
    - **Real server (if Sohum's server and Yash's database are online):** the student can be on a phone and the supervisor on the laptop.
 2. **Reset the data.** Tap the **Student** demo, then Profile → **Reset demo data**. The sample requests are timed from when they were created, so without a reset they show "waiting 2 days".
 3. **Tab 1 = student:** tap **Student** (Rahul, A-418). **Tab 2 = supervisor:** tap **Supervisor** (A-block).
