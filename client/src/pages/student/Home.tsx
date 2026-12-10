@@ -12,7 +12,7 @@ import { StatusTracker } from '@/components/StatusTracker'
 import { Button, Card, Page, Sheet, Spinner, StatusPill } from '@/components/ui'
 
 export function blockName(blocks: { id: string; name: string }[] | undefined, id: string | null) {
-  return blocks?.find((b) => b.id === id)?.name ?? (id ? `${id}-block` : '')
+  return blocks?.find((b) => b.id === id)?.name ?? (id && /^[A-Z0-9]{1,3}$/i.test(id) ? `${id}-block` : '')
 }
 
 export function RequestRow({ r }: { r: CleaningRequest }) {
@@ -24,7 +24,7 @@ export function RequestRow({ r }: { r: CleaningRequest }) {
           <span className="text-sm text-muted">#{shortId(r.id)}</span>
         </div>
         <p className="truncate text-sm text-muted">
-          {r.areas.join(', ')} · {formatTime(r.createdAt)}
+          {r.areas.join(', ') || 'Cleaning'} · {formatTime(r.createdAt)}
           {r.doneAt && ` → ${formatTime(r.doneAt)}`}
         </p>
       </div>

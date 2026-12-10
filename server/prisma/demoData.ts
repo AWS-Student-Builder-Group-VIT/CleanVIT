@@ -49,14 +49,15 @@ const DEMO_STUDENTS: DemoStudent[] = [
   { name: 'Arjun Iyer', emailLocal: 'arjun.2024', regNo: '24BCE0008', block: 'C', room: '102' },
   { name: 'Neel Gupta', emailLocal: 'neel.2024', regNo: '24BCE0009', block: 'C', room: '103' },
   { name: 'Dev Malhotra', emailLocal: 'dev.2024', regNo: '24BCE0010', block: 'C', room: '104' },
-  // Blocks D, G, J, M, Q, R, T: one student each, so every block has data to show
-  { name: 'Manav Pillai', emailLocal: 'manav.2024', regNo: '24BCE0011', block: 'D', room: '201' },
-  { name: 'Tushar Joshi', emailLocal: 'tushar.2024', regNo: '24BCE0012', block: 'G', room: '305' },
-  { name: 'Karan Bhatia', emailLocal: 'karan.2024', regNo: '24BCE0013', block: 'J', room: '110' },
-  { name: 'Rohit Desai', emailLocal: 'rohit.2024', regNo: '24BCE0014', block: 'M', room: '402' },
-  { name: 'Aryan Chawla', emailLocal: 'aryan.2024', regNo: '24BCE0015', block: 'Q', room: '207' },
-  { name: 'Nikhil Reddy', emailLocal: 'nikhil.2024', regNo: '24BCE0016', block: 'R', room: '303' },
-  { name: 'Yuvraj Sethi', emailLocal: 'yuvraj.2024', regNo: '24BCE0017', block: 'T', room: '108' },
+  // Blocks D, G, J, M, Q, R, T: one student each in room 101, so every block has data
+  // to show and the isolation check's room-101 search finds something in every block
+  { name: 'Manav Pillai', emailLocal: 'manav.2024', regNo: '24BCE0011', block: 'D', room: '101' },
+  { name: 'Tushar Joshi', emailLocal: 'tushar.2024', regNo: '24BCE0012', block: 'G', room: '101' },
+  { name: 'Karan Bhatia', emailLocal: 'karan.2024', regNo: '24BCE0013', block: 'J', room: '101' },
+  { name: 'Rohit Desai', emailLocal: 'rohit.2024', regNo: '24BCE0014', block: 'M', room: '101' },
+  { name: 'Aryan Chawla', emailLocal: 'aryan.2024', regNo: '24BCE0015', block: 'Q', room: '101' },
+  { name: 'Nikhil Reddy', emailLocal: 'nikhil.2024', regNo: '24BCE0016', block: 'R', room: '101' },
+  { name: 'Yuvraj Sethi', emailLocal: 'yuvraj.2024', regNo: '24BCE0017', block: 'T', room: '101' },
 ];
 
 /* -------------------------------------------------------------------------- */
@@ -204,7 +205,7 @@ const DEMO_REQUESTS: DemoRequest[] = [
   // ---------------- Blocks D, G, J, M, Q, R, T ----------------
   {
     block: 'D',
-    room: '201',
+    room: '101',
     studentRegNo: '24BCE0011',
     status: 'PENDING',
     note: 'Cleaning: Full room',
@@ -212,7 +213,7 @@ const DEMO_REQUESTS: DemoRequest[] = [
   },
   {
     block: 'G',
-    room: '305',
+    room: '101',
     studentRegNo: '24BCE0012',
     status: 'PENDING',
     note: 'Cleaning: Washroom (left wing)',
@@ -220,7 +221,7 @@ const DEMO_REQUESTS: DemoRequest[] = [
   },
   {
     block: 'J',
-    room: '110',
+    room: '101',
     studentRegNo: '24BCE0013',
     status: 'ASSIGNED',
     note: 'Cleaning: Full room, Washroom (right wing)',
@@ -230,7 +231,7 @@ const DEMO_REQUESTS: DemoRequest[] = [
   },
   {
     block: 'M',
-    room: '402',
+    room: '101',
     studentRegNo: '24BCE0014',
     status: 'PENDING',
     note: 'Cleaning: Washroom (right wing)',
@@ -238,7 +239,7 @@ const DEMO_REQUESTS: DemoRequest[] = [
   },
   {
     block: 'Q',
-    room: '207',
+    room: '101',
     studentRegNo: '24BCE0015',
     status: 'CLEANING_DONE',
     note: 'Cleaning: Full room',
@@ -249,7 +250,7 @@ const DEMO_REQUESTS: DemoRequest[] = [
   },
   {
     block: 'R',
-    room: '303',
+    room: '101',
     studentRegNo: '24BCE0016',
     status: 'PENDING',
     note: 'Cleaning: Full room, Washroom (left wing)',
@@ -257,7 +258,7 @@ const DEMO_REQUESTS: DemoRequest[] = [
   },
   {
     block: 'T',
-    room: '108',
+    room: '101',
     studentRegNo: '24BCE0017',
     status: 'PENDING',
     note: 'Cleaning: Washroom (left wing)',

@@ -44,7 +44,7 @@ export default function RequestView() {
               <div className="grid size-16 place-items-center rounded-2xl bg-coral-50 text-2xl font-extrabold text-coral-800">{r.roomNo}</div>
               <div className="min-w-0">
                 <div className="text-lg font-bold">{r.studentName ?? `Room ${r.roomNo}`}</div>
-                <div className="text-sm text-muted">{r.areas.join(', ')}</div>
+                <div className="text-sm text-muted">{r.areas.join(', ') || 'Cleaning'}</div>
                 {r.status === 'PENDING' && <div className="text-sm font-semibold text-red-600">Waiting {waitingLabel(r.createdAt, now)}</div>}
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-muted">
                   Student is free <FreeTimeBadge request={r} />
