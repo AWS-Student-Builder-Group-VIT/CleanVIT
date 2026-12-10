@@ -2,12 +2,12 @@ import { ArrowLeft, DoorOpen } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { CLEANING_AREAS } from '@/lib/api/seed'
+import { FULL_ROOM, washroomArea, WINGS, type Wing } from '@/lib/api/seed'
 import { useStudent } from '@/lib/auth'
 import { useBlocks, useCreateRequest, useMyRequests } from '@/lib/queries'
 import { defaultFreeTime, FreeTimePicker, toFreeTime, type FreeTimeValue } from '@/components/FreeTimePicker'
 import { Button, Chip, ErrorNote, Page, Textarea } from '@/components/ui'
-import { formatFreeTime, shortId } from '@/lib/utils'
+import { cn, formatFreeTime, shortId } from '@/lib/utils'
 import { isOpen } from '@/lib/types'
 import { blockName } from './Home'
 
@@ -17,20 +17,20 @@ export default function NewRequest() {
   const mine = useMyRequests()
   const create = useCreateRequest()
   const navigate = useNavigate()
-  const [areas, setAreas] = useState<string[]>(['Full room'])
+  const [fullRoom, setFullRoom] = useState(true)
+  const [washroom, setWashroom] = useState(false)
+  const [wing, setWing] = useState<Wing | null>(null)
+  const areas = [...(fullRoom ? [FULL_ROOM] : []), ...(washroom && wing ? [washroomArea(wing)] : [])]
   const [note, setNote] = useState('')
   const [free, setFree] = useState<FreeTimeValue>(() => defaultFreeTime())
   const [error, setError] = useState('')
 
   const open = mine.data?.find((r) => isOpen(r.status))
 
-  const toggle = (a: string) => {
-    setError('')
-    setAreas((cur) => (cur.includes(a) ? cur.filter((x) => x !== a) : [...cur, a]))
-  }
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
+    if (washroom && !wing) return setError('Pick which washroom: left wing or right wing.')
     if (areas.length === 0) return setError('Pick at least one thing to clean.')
     const ft = toFreeTime(free)
     if ('error' in ft) return setError(ft.error)
@@ -82,12 +82,36 @@ export default function NewRequest() {
           <fieldset>
             <legend className="mb-3 text-sm font-semibold">What needs cleaning?</legend>
             <div className="flex flex-wrap gap-2">
-              {CLEANING_AREAS.map((a) => (
-                <Chip key={a} selected={areas.includes(a)} onClick={() => toggle(a)}>
-                  {a}
-                </Chip>
-              ))}
+              <Chip selected={fullRoom} onClick={() => (setError(''), setFullRoom(!fullRoom))}>
+                {FULL_ROOM}
+              </Chip>
+              <Chip selected={washroom} onClick={() => (setError(''), setWashroom(!washroom))}>
+                Washroom
+              </Chip>
             </div>
+            {washroom && (
+              <div className="mt-4">
+                <p id="wing-label" className="mb-2 text-sm font-semibold">
+                  Which washroom on your floor?
+                </p>
+                <div role="group" aria-labelledby="wing-label" className="grid grid-cols-2 gap-2">
+                  {WINGS.map((w) => (
+                    <button
+                      key={w}
+                      type="button"
+                      aria-pressed={wing === w}
+                      onClick={() => (setError(''), setWing(w))}
+                      className={cn(
+                        'h-12 rounded-2xl text-sm font-bold transition active:scale-95',
+                        wing === w ? 'bg-coral-500 text-white' : 'bg-white text-ink ring-1 ring-line hover:ring-coral-300',
+                      )}
+                    >
+                      {w} wing
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </fieldset>
 
           <FreeTimePicker

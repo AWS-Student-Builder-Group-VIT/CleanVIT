@@ -96,7 +96,7 @@ const STATUS: Record<ApiStatus, RequestStatus> = {
 }
 
 // The backend has no "areas" field and stores one preferred start time. The app keeps both
-// by writing a readable first line into the note: "Cleaning: Floor, Bathroom | free until 16:00".
+// by writing a readable first line into the note: "Cleaning: Full room, Washroom (left wing) | free until 16:00".
 const AREAS_PREFIX = 'Cleaning: '
 const UNTIL = ' | free until '
 const NOTE_MAX = 300

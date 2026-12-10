@@ -51,11 +51,15 @@ function Row({ r, now }: { r: CleaningRequest; now: number }) {
               </span>
             )}
           </div>
-          <p className="truncate text-sm text-muted">
-            {r.areas.join(', ') || 'Cleaning'}
-            {r.note && ` · "${r.note}"`}
-            {r.closeReason && ` · ${r.closeReason}`}
-          </p>
+          {/* What to clean (and which wing's washroom) always shows in full; the note may be cut. */}
+          <p className="text-sm font-semibold text-ink/80">{r.areas.join(', ') || 'Cleaning'}</p>
+          {(r.note || r.closeReason) && (
+            <p className="truncate text-sm text-muted">
+              {r.note && `"${r.note}"`}
+              {r.note && r.closeReason && ' · '}
+              {r.closeReason}
+            </p>
+          )}
           {isOpen(r.status) && <FreeTimeBadge request={r} className="mt-1.5" />}
         </div>
       </Link>

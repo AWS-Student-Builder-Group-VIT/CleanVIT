@@ -19,7 +19,7 @@ About 5 minutes. One person drives the app, one person talks.
 **2. Student requests cleaning (tab 1).**
 - Show the login screen: VIT Google sign-in and the supervisor login.
 - Home → **Request room cleaning**.
-- Pick **Bathroom** and **Floor**.
+- Pick **Full room** and **Washroom**, then which washroom: **Left wing** or **Right wing** (each floor has two).
 - Under "When are you free?" point out the **"Please be in your room"** note. Pick **Today** and a slot, or **Other time** and type a range.
 - Add a note, e.g. "Key is with the warden", then **Send request**.
 - Home now shows **Pending**, step 1 of 3, and the "Be in room" reminder.

@@ -23,7 +23,22 @@ if (api.mode === 'mock') {
   })
 }
 
-registerSW({ immediate: true })
+// The app keeps a saved copy so it works offline. Look for a newer version when it opens,
+// every minute, and whenever it comes back to the screen; 'autoUpdate' then reloads the
+// page onto the new version by itself.
+registerSW({
+  immediate: true,
+  onRegisteredSW(_url, registration) {
+    if (!registration) return
+    const check = () => {
+      if (navigator.onLine) void registration.update().catch(() => {})
+    }
+    setInterval(check, 60_000)
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') check()
+    })
+  },
+})
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

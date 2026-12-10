@@ -47,7 +47,7 @@ Statuses map as `CLEANING_DONE` → Done, `COULD_NOT_COMPLETE` → "Couldn't cle
 
 **Gaps in the backend for now** (the app works around them):
 
-- **Cleaning areas and free-until time.** There is no field for them, so the app writes a first line into the note, for example `Cleaning: Floor, Bathroom | free until 16:00`, and reads it back. The free-from time goes in `preferredTime`. Proper `areas` and `preferredUntil` fields would remove this.
+- **Cleaning areas and free-until time.** There is no field for them, so the app writes a first line into the note, for example `Cleaning: Full room, Washroom (left wing) | free until 16:00`, and reads it back. The free-from time goes in `preferredTime`. Proper `areas` and `preferredUntil` fields would remove this.
 - **Student names.** Request rows have no student name, so supervisors see "Room 223".
 - **Room approval.** If `AUTO_APPROVE_MANUAL_PROFILES=false`, students see "Room waiting for approval" until an admin approves.
 
