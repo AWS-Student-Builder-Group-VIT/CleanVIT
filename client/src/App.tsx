@@ -5,6 +5,7 @@ import { DemoBar } from '@/components/DemoBar'
 import { StudentLayout, SupervisorLayout } from '@/components/layouts'
 import { Logo } from '@/components/ui'
 import Login from '@/pages/Login'
+import Privacy from '@/pages/Privacy'
 import History from '@/pages/student/History'
 import Home from '@/pages/student/Home'
 import NewRequest from '@/pages/student/NewRequest'
@@ -52,6 +53,7 @@ export default function App() {
     <DemoBar />
     <Routes>
       <Route path="/" element={<Home0 />} />
+      <Route path="/privacy" element={<Privacy />} />
       <Route path="/login" element={session ? <Home0 /> : <Login />} />
       <Route
         path="/student"

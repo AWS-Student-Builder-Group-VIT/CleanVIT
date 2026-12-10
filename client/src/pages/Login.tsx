@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { ArrowLeft, ClipboardList, GraduationCap, Lock } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type FormEvent, type ReactNode } from 'react'
@@ -227,6 +228,10 @@ export default function Login() {
             </motion.form>
           )}
         </AnimatePresence>
+
+        <p className="mt-8 text-center text-xs text-muted">
+          <Link to="/privacy" className="underline">Privacy policy</Link>
+        </p>
         <Partners className="mt-10" />
       </div>
     </Page>
