@@ -1,4 +1,5 @@
 import { motion } from 'motion/react'
+import { useTranslation } from 'react-i18next'
 import { isOpen, type CleaningRequest, type RequestStatus } from '@/lib/types'
 import { cn, formatTime } from '@/lib/utils'
 import { statusLabel } from './ui'
@@ -16,6 +17,7 @@ const copy: Record<RequestStatus, string> = {
 
 /** The big coral status block: current status, three animated bars, and when it changed. */
 export function StatusTracker({ request, compact }: { request: CleaningRequest; compact?: boolean }) {
+  const { t } = useTranslation()
   // Closed without cleaning (cancelled etc.): show how far it got before it stopped.
   const step = request.status === 'DONE' ? 2 : request.status === 'ASSIGNED' || (!isOpen(request.status) && request.assignedAt) ? 1 : 0
   const since = !isOpen(request.status) ? request.doneAt : request.status === 'ASSIGNED' ? request.assignedAt : request.createdAt
@@ -28,10 +30,10 @@ export function StatusTracker({ request, compact }: { request: CleaningRequest; 
         animate={{ opacity: 1, y: 0 }}
         className={cn('font-bold tracking-tight', compact ? 'text-2xl' : 'text-3xl')}
       >
-        {statusLabel[request.status]}
+        {t(`status.${request.status}`, { defaultValue: statusLabel[request.status] })}
       </motion.div>
-      <p className="mt-1 text-sm text-coral-800">{copy[request.status]}</p>
-      {request.closeReason && <p className="mt-1 text-sm font-semibold text-coral-900">Reason: {request.closeReason}</p>}
+      <p className="mt-1 text-sm text-coral-800">{t(`status.copy_${request.status}`, { defaultValue: copy[request.status] })}</p>
+      {request.closeReason && <p className="mt-1 text-sm font-semibold text-coral-900">{t('supervisor.reasonLabel')}: {request.closeReason}</p>}
       <div className="mt-4 flex gap-1.5" aria-label={`Step ${step + 1} of 3`}>
         {STEPS.map((s, i) => (
           <div key={s} className="h-2 flex-1 overflow-hidden rounded-full bg-coral-200/70">

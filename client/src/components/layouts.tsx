@@ -1,20 +1,22 @@
 import { ArrowLeftRight, CheckCircle2, History, Home, Inbox, LogOut, UserCheck, UserRound } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet, useSearchParams } from 'react-router-dom'
 import { useAuth, useSupervisor } from '@/lib/auth'
 import { useBlockRequests } from '@/lib/queries'
 import { tabOf, type TabStatus } from '@/lib/types'
 import { cn, OPEN_SUPERVISOR_KEY } from '@/lib/utils'
+import { LanguageSwitcher } from './LanguageSwitcher'
 import { Partners } from './Partners'
 import { Logo } from './ui'
 
-const studentTabs = [
-  { to: '/student', label: 'Home', icon: Home, end: true },
-  { to: '/student/history', label: 'History', icon: History, end: false },
-  { to: '/student/profile', label: 'Profile', icon: UserRound, end: false },
-]
-
 /** Phone-width column with a bottom tab bar. On a laptop it stays centred. */
 export function StudentLayout() {
+  const { t } = useTranslation()
+  const studentTabs = [
+    { to: '/student', label: 'Home', icon: Home, end: true },
+    { to: '/student/history', label: t('student.history'), icon: History, end: false },
+    { to: '/student/profile', label: t('student.profile'), icon: UserRound, end: false },
+  ]
   return (
     <div className="mx-auto min-h-dvh max-w-lg bg-sand pb-28">
       <Outlet />
@@ -107,7 +109,8 @@ export function SupervisorLayout() {
             </NavLink>
           ))}
         </nav>
-        <Partners size="sm" className="mt-auto mb-4 rounded-2xl bg-sand p-3" />
+        <Partners size="sm" className="mt-auto mb-3 rounded-2xl bg-sand p-3" />
+        <LanguageSwitcher className="mb-3 self-start" />
         <button onClick={switchBlock} className="flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold text-muted hover:bg-sand hover:text-ink">
           <ArrowLeftRight className="size-5" aria-hidden />
           Switch block

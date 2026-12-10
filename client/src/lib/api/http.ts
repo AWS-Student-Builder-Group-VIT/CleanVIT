@@ -1,14 +1,29 @@
+import { Capacitor } from '@capacitor/core'
+import i18n from '@/i18n'
 import type { Block, CleaningRequest, Feedback, FreeTime, NewRequestInput, RequestStatus, Session, Student } from '@/lib/types'
 import { ApiError, type Api } from './types'
 
 // Talks to Sohum's Fastify backend (/server in the repo). Shapes follow server/openapi.json.
 //
-// Web sign-in uses the backend's httpOnly session cookie, so every call sends
-// `credentials: 'include'` and the "token" the app stores is just a marker.
-// The backend must list this app's origin in CORS_ORIGINS.
+// Web sign-in uses the backend's httpOnly session cookie, while Capacitor Android
+// sends `Authorization: Bearer <token>` stored in localStorage.
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? ''
 const COOKIE_TOKEN = 'cookie'
+const TOKEN_KEY = 'cleanvit-token'
+const IS_NATIVE = Capacitor.isNativePlatform()
+
+function getStoredToken(): string | null {
+  if (typeof window === 'undefined') return null
+  const val = window.localStorage.getItem(TOKEN_KEY)
+  return val && val !== COOKIE_TOKEN ? val : null
+}
+
+function setStoredToken(token: string | null) {
+  if (typeof window === 'undefined') return
+  if (token) window.localStorage.setItem(TOKEN_KEY, token)
+  else window.localStorage.removeItem(TOKEN_KEY)
+}
 
 // ---------- backend shapes ----------
 
@@ -52,33 +67,40 @@ type Page<T> = { items: T[] }
 
 // ---------- fetch ----------
 
-/** Friendlier words for the backend's error codes. */
-const MESSAGES: Record<string, string> = {
-  PROFILE_NOT_VERIFIED: 'Your room is waiting for the hostel office to approve it. You can request cleaning once it is approved.',
-  PROFILE_LOCKED: 'Your room is already approved. Ask the hostel office to change it.',
-  ROOM_CHANGE_PENDING: 'You already asked to change rooms. Wait for the hostel office to approve it.',
-  ACCOUNT_DISABLED: 'This account has been turned off. Contact the hostel office.',
-  INVALID_ROLE: 'Google sign-in is only for students. Supervisors use their username.',
-  UNAUTHORIZED: 'Your session has ended. Sign in again.',
+function translateError(code: string | undefined, fallback?: string): string {
+  if (code && i18n.exists(`errors.${code}`)) {
+    return i18n.t(`errors.${code}`)
+  }
+  return fallback || 'Something went wrong. Try again.'
 }
 
 async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const method = init.method ?? 'GET'
+  const token = getStoredToken()
+  const headers: Record<string, string> = {}
+  if (token) headers['Authorization'] = `Bearer ${token}`
+  if (method !== 'GET') headers['Content-Type'] = 'application/json'
+
   let res: Response
   try {
     res = await fetch(BASE + path, {
       method,
-      credentials: 'include',
+      ...(IS_NATIVE ? {} : { credentials: 'include' as const }),
+      ...(Object.keys(headers).length ? { headers } : {}),
       // Fastify rejects an empty JSON body, so POSTs always send at least {}.
-      ...(method === 'GET' ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(init.body ?? {}) }),
+      ...(method === 'GET' ? {} : { body: JSON.stringify(init.body ?? {}) }),
     })
   } catch {
-    throw new ApiError("Can't reach the server. Check your internet and try again.", 0, 'NETWORK')
+    throw new ApiError(i18n.t('errors.NETWORK'), 0, 'NETWORK')
   }
   const data = res.status === 204 ? null : await res.json().catch(() => null)
   if (!res.ok) {
     const code: string | undefined = data?.error?.code
-    const message = (code && MESSAGES[code]) || data?.error?.message || (res.status === 429 ? 'Too many tries. Wait a minute and try again.' : 'Something went wrong. Try again.')
+    const message = translateError(
+      code,
+      data?.error?.message ||
+        (res.status === 429 ? 'Too many tries. Wait a minute and try again.' : undefined),
+    )
     throw new ApiError(message, res.status, code)
   }
   return data as T
@@ -218,16 +240,32 @@ export const httpApi: Api = {
     // An email only works against a local backend with DEV_LOGIN_ENABLED=true (seeded students).
     if (credential.includes('@')) {
       if (!DEV_LOGIN) throw new ApiError('Use the Google button to sign in.', 400)
-      await call('/dev/login', { method: 'POST', body: { email: credential.trim().toLowerCase() } })
+      const res = await call<{ token?: string }>('/dev/login', {
+        method: 'POST',
+        body: { email: credential.trim().toLowerCase() },
+      })
+      if (IS_NATIVE && res?.token) setStoredToken(res.token)
     } else {
-      await call('/auth/google', { method: 'POST', body: { idToken: credential, client: 'web' } })
+      const res = await call<{ token?: string }>('/auth/google', {
+        method: 'POST',
+        body: { idToken: credential, client: IS_NATIVE ? 'android' : 'web' },
+      })
+      if (res?.token) setStoredToken(res.token)
     }
     return loadSessionAfterLogin()
   },
 
   async loginSupervisor(username, password) {
     try {
-      await call('/auth/staff/login', { method: 'POST', body: { username: username.trim(), password } })
+      const res = await call<{ token?: string }>('/auth/staff/login', {
+        method: 'POST',
+        body: {
+          username: username.trim(),
+          password,
+          client: IS_NATIVE ? 'android' : 'web',
+        },
+      })
+      if (res?.token) setStoredToken(res.token)
     } catch (err) {
       // The server says "Invalid username or password" (also while an account is briefly locked).
       if ((err as ApiError).status === 401) throw new ApiError('Wrong username or password. Usernames are case-sensitive, e.g. supA.', 401, 'BAD_LOGIN')
@@ -241,6 +279,7 @@ export const httpApi: Api = {
   async logout() {
     current = null
     await call('/auth/logout', { method: 'POST' }).catch(() => undefined)
+    setStoredToken(null)
   },
 
   async getBlocks() {

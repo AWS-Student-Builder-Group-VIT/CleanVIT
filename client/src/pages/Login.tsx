@@ -2,12 +2,14 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, ClipboardList, GraduationCap, Lock } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { api } from '@/lib/api'
 import { DEMO_SUPERVISOR_PASSWORD, SEED_BLOCKS, SEED_STUDENTS } from '@/lib/api/seed'
 import { useAuth } from '@/lib/auth'
 import { demoLogin } from '@/lib/demo'
 import { cn, COMMON_SUPERVISOR_ID, isVitEmail, LAST_BLOCK_KEY, OPEN_SUPERVISOR_KEY, VIT_EMAIL_DOMAIN } from '@/lib/utils'
 import { GOOGLE_CLIENT_ID, GoogleSignIn } from '@/components/GoogleSignIn'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { Partners } from '@/components/Partners'
 import { Button, ErrorNote, Input, Page } from '@/components/ui'
 
@@ -69,6 +71,7 @@ function lastBlock(): string {
 }
 
 export default function Login() {
+  const { t } = useTranslation()
   const { signIn } = useAuth()
   const [mode, setMode] = useState<Mode>(initialMode)
   const [block, setBlock] = useState(lastBlock)
@@ -157,29 +160,33 @@ export default function Login() {
       <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-coral-100/70" />
       <div aria-hidden className="pointer-events-none absolute -right-6 top-40 size-24 rounded-full bg-coral-200/60" />
 
-      <div className="relative mt-12">
+      <div className="relative mt-6 flex items-center justify-end">
+        <LanguageSwitcher />
+      </div>
+
+      <div className="relative mt-6">
         <img src="/logo-full.png" alt="CleanVIT: your room, sorted" className="h-16 w-auto max-w-full" />
       </div>
 
-      <div className="relative mt-auto pb-8 pt-16">
+      <div className="relative mt-auto pb-8 pt-12">
         <h1 className="text-[44px] font-extrabold leading-[1.02] tracking-tight">
-          Your room,
+          {t('login.headlineTop')}
           <br />
-          <span className="text-coral-500">sorted.</span>
+          <span className="text-coral-500">{t('login.headlineAccent')}</span>
         </h1>
-        <p className="mt-4 max-w-xs text-[17px] text-muted">Request hostel room cleaning, track it live, and confirm when it's done. No more WhatsApp threads.</p>
+        <p className="mt-4 max-w-xs text-[17px] text-muted">{t('login.subtitle')}</p>
 
         <AnimatePresence mode="wait">
           {mode === 'start' && (
             <motion.div key="start" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-10 space-y-3">
               <Button size="lg" variant="secondary" className="h-14 text-[15px]" onClick={() => go('student')}>
                 <GoogleMark />
-                Continue with VIT Google
+                {t('login.continueGoogle')}
               </Button>
-              <p className="text-center text-xs text-muted">Only @{VIT_EMAIL_DOMAIN} accounts</p>
+              <p className="text-center text-xs text-muted">{t('login.onlyVit', { domain: VIT_EMAIL_DOMAIN })}</p>
               <Button size="lg" variant="ghost" onClick={() => go('supervisor')}>
                 <Lock className="size-4" aria-hidden />
-                I'm a block supervisor
+                {t('login.imSupervisor')}
               </Button>
               {api.mode === 'mock' && (
                 <div className="mt-4 rounded-3xl border border-coral-100 bg-white/70 p-3">
@@ -262,11 +269,11 @@ export default function Login() {
                 </div>
               </fieldset>
               <label className="block text-sm font-semibold" htmlFor="username">
-                Username
+                {t('login.username')}
               </label>
               <Input id="username" autoComplete="username" autoCapitalize="none" placeholder={COMMON_SUPERVISOR_ID} value={username} onChange={(e) => setUsername(e.target.value)} />
               <label className="block text-sm font-semibold" htmlFor="password">
-                Password
+                {t('login.password')}
               </label>
               <Input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
               {api.mode === 'mock' && (
@@ -276,11 +283,11 @@ export default function Login() {
               )}
               {error && <ErrorNote message={error} />}
               <Button size="lg" type="submit" loading={busy} className="h-14">
-                {block && username.trim().toLowerCase() === COMMON_SUPERVISOR_ID ? `Sign in to ${block}-block` : 'Sign in'}
+                {block && username.trim().toLowerCase() === COMMON_SUPERVISOR_ID ? `Sign in to ${block}-block` : t('login.signIn')}
               </Button>
               <Button size="lg" variant="ghost" type="button" onClick={() => go('start')}>
                 <ArrowLeft className="size-4" aria-hidden />
-                Back
+                {t('common.back')}
               </Button>
             </motion.form>
           )}

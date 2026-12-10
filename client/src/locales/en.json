@@ -1,0 +1,86 @@
+{
+  "langName": "English",
+  "common": {
+    "appName": "CleanVIT",
+    "back": "Back",
+    "save": "Save",
+    "cancel": "Cancel",
+    "signOut": "Sign out",
+    "loading": "Loading",
+    "you": "You",
+    "student": "Student",
+    "supervisor": "Supervisor",
+    "room": "Room {{number}}",
+    "requestNumber": "Request #{{id}}"
+  },
+  "login": {
+    "headlineTop": "Your room,",
+    "headlineAccent": "sorted.",
+    "subtitle": "Request hostel room cleaning, track it live, and confirm when it's done. No more WhatsApp threads.",
+    "continueGoogle": "Continue with VIT Google",
+    "onlyVit": "Only @{{domain}} accounts",
+    "imSupervisor": "I'm a block supervisor",
+    "username": "Username",
+    "password": "Password",
+    "signIn": "Sign in",
+    "continue": "Continue"
+  },
+  "status": {
+    "PENDING": "Pending",
+    "ASSIGNED": "Assigned",
+    "DONE": "Done",
+    "CANCELLED": "Cancelled",
+    "NOT_DONE": "Couldn't clean",
+    "UNCONFIRMED": "Not confirmed",
+    "copy_PENDING": "Waiting for your supervisor to assign a housekeeper",
+    "copy_ASSIGNED": "A housekeeper is on the way",
+    "copy_DONE": "Your room is clean",
+    "copy_CANCELLED": "You cancelled this request",
+    "copy_NOT_DONE": "The housekeeper couldn't clean your room this time",
+    "copy_UNCONFIRMED": "Closed because it was never marked done"
+  },
+  "areas": {
+    "Full room": "Full room",
+    "Floor": "Floor",
+    "Bathroom": "Bathroom",
+    "Dustbin": "Dustbin"
+  },
+  "student": {
+    "requestCleaning": "Request room cleaning",
+    "markDone": "Mark cleaning done",
+    "detailsFeedback": "Details and feedback",
+    "confirmTitle": "Is your room clean?",
+    "confirmYes": "Yes, it's clean",
+    "confirmNo": "Not yet, tell the supervisor",
+    "cancelRequest": "Cancel this request",
+    "whatNeedsCleaning": "What needs cleaning?",
+    "whenFree": "When are you free?",
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "anytime": "Anytime",
+    "otherTime": "Other time",
+    "noteLabel": "Note for the supervisor",
+    "sendRequest": "Send request",
+    "history": "Your history",
+    "profile": "Profile",
+    "language": "Language"
+  },
+  "supervisor": {
+    "tabPending": "Pending",
+    "tabAssigned": "Assigned",
+    "tabDone": "Closed",
+    "markAssigned": "Mark assigned",
+    "couldNotClean": "Couldn't clean it",
+    "closeRequest": "Close request",
+    "reasonLabel": "Reason"
+  },
+  "errors": {
+    "PROFILE_NOT_VERIFIED": "Your room is waiting for the hostel office to approve it.",
+    "PROFILE_LOCKED": "Your room is already approved. Ask the hostel office to change it.",
+    "ROOM_CHANGE_PENDING": "You already asked to change rooms. Wait for approval.",
+    "ACCOUNT_DISABLED": "This account has been turned off. Contact the hostel office.",
+    "INVALID_ROLE": "Google sign-in is only for students. Supervisors use their username.",
+    "UNAUTHORIZED": "Your session has ended. Sign in again.",
+    "NETWORK": "Can't reach the server. Check your internet and try again."
+  }
+}

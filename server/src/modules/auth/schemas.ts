@@ -26,6 +26,7 @@ export const googleLoginResponseSchema = z.object({
 export const staffLoginBodySchema = z.object({
   username: z.string().min(1).max(100),
   password: z.string().min(1).max(200),
+  client: z.enum(['web', 'android']).default('web'),
 });
 
 export const staffLoginResponseSchema = z.object({
@@ -36,6 +37,7 @@ export const staffLoginResponseSchema = z.object({
     mustChangePassword: z.boolean(),
     blockId: z.string().uuid().nullable(),
   }),
+  token: z.string().optional(),
 });
 
 export const changePasswordBodySchema = z.object({

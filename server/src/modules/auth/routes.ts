@@ -129,7 +129,7 @@ export function registerAuthRoutes(
       },
     },
     async (request, reply) => {
-      const { username, password } = request.body;
+      const { username, password, client } = request.body;
       const now = new Date();
 
       const user = await prisma.user.findUnique({
@@ -184,13 +184,15 @@ export function registerAuthRoutes(
         userAgent: request.headers['user-agent'],
       });
 
-      reply.setCookie(env.COOKIE_NAME, token, {
-        httpOnly: true,
-        secure: env.COOKIE_SECURE,
-        sameSite: 'lax',
-        path: '/',
-        expires: expiresAt,
-      });
+      if (client === 'web') {
+        reply.setCookie(env.COOKIE_NAME, token, {
+          httpOnly: true,
+          secure: env.COOKIE_SECURE,
+          sameSite: 'lax',
+          path: '/',
+          expires: expiresAt,
+        });
+      }
 
       return {
         user: {
@@ -200,6 +202,7 @@ export function registerAuthRoutes(
           mustChangePassword: user.mustChangePassword,
           blockId: user.blockId,
         },
+        ...(client === 'android' ? { token } : {}),
       };
     },
   );

@@ -1,16 +1,19 @@
-import { Download, LogOut, MapPin, RotateCcw } from 'lucide-react'
+import { Download, Globe, LogOut, MapPin, RotateCcw } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { api, type ApiError } from '@/lib/api'
 import { resetMockDb } from '@/lib/api/mock'
 import { useAuth, useStudent } from '@/lib/auth'
 import { useInstallPrompt } from '@/lib/install'
 import { useBlocks } from '@/lib/queries'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { Partners } from '@/components/Partners'
 import { Button, Card, Chip, ErrorNote, Input, Page } from '@/components/ui'
 import { blockName } from './Home'
 
 export default function Profile() {
+  const { t } = useTranslation()
   const { token, user } = useStudent()
   const { setStudent, signOut } = useAuth()
   const blocks = useBlocks()
@@ -74,10 +77,10 @@ export default function Profile() {
             {error && <ErrorNote message={error} />}
             <div className="flex gap-2">
               <Button type="submit" loading={busy}>
-                Save
+                {t('common.save')}
               </Button>
               <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
             </div>
           </form>
@@ -97,6 +100,16 @@ export default function Profile() {
         )}
       </Card>
 
+      <Card className="mt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <Globe className="size-4 text-coral-500" aria-hidden />
+            {t('student.language')}
+          </div>
+          <LanguageSwitcher />
+        </div>
+      </Card>
+
       <div className="mt-6 space-y-3">
         {canInstall && (
           <Button size="lg" variant="soft" onClick={() => install().then((ok) => ok && toast.success('CleanVIT installed'))}>
@@ -111,7 +124,7 @@ export default function Profile() {
         )}
         <Button size="lg" variant="secondary" onClick={signOut}>
           <LogOut className="size-5" aria-hidden />
-          Sign out
+          {t('common.signOut')}
         </Button>
         {api.mode === 'mock' && (
           <Button

@@ -1,0 +1,86 @@
+{
+  "langName": "हिन्दी",
+  "common": {
+    "appName": "CleanVIT",
+    "back": "पीछे",
+    "save": "सहेजें",
+    "cancel": "रद्द करें",
+    "signOut": "साइन आउट",
+    "loading": "लोड हो रहा है",
+    "you": "आप",
+    "student": "छात्र",
+    "supervisor": "सुपरवाइज़र",
+    "room": "कमरा {{number}}",
+    "requestNumber": "अनुरोध #{{id}}"
+  },
+  "login": {
+    "headlineTop": "आपका कमरा,",
+    "headlineAccent": "साफ़-सुथरा।",
+    "subtitle": "हॉस्टल के कमरे की सफ़ाई का अनुरोध करें, लाइव स्थिति देखें, और पूरा होने पर पुष्टि करें।",
+    "continueGoogle": "VIT Google से जारी रखें",
+    "onlyVit": "केवल @{{domain}} खाते",
+    "imSupervisor": "मैं ब्लॉक सुपरवाइज़र हूँ",
+    "username": "यूज़रनेम",
+    "password": "पासवर्ड",
+    "signIn": "साइन इन करें",
+    "continue": "जारी रखें"
+  },
+  "status": {
+    "PENDING": "लंबित",
+    "ASSIGNED": "सौंपा गया",
+    "DONE": "पूर्ण",
+    "CANCELLED": "रद्द",
+    "NOT_DONE": "सफ़ाई नहीं हो सकी",
+    "UNCONFIRMED": "पुष्टि नहीं हुई",
+    "copy_PENDING": "सुपरवाइज़र द्वारा सफ़ाई कर्मी नियुक्त करने की प्रतीक्षा है",
+    "copy_ASSIGNED": "सफ़ाई कर्मी आ रहे हैं",
+    "copy_DONE": "आपका कमरा साफ़ है",
+    "copy_CANCELLED": "आपने यह अनुरोध रद्द कर दिया है",
+    "copy_NOT_DONE": "इस बार आपके कमरे की सफ़ाई नहीं हो सकी",
+    "copy_UNCONFIRMED": "पुष्टि न होने के कारण बंद कर दिया गया"
+  },
+  "areas": {
+    "Full room": "पूरा कमरा",
+    "Floor": "फ़र्श",
+    "Bathroom": "बाथरूम",
+    "Dustbin": "कूड़ेदान"
+  },
+  "student": {
+    "requestCleaning": "कमरे की सफ़ाई का अनुरोध करें",
+    "markDone": "सफ़ाई पूर्ण चिह्नित करें",
+    "detailsFeedback": "विवरण और प्रतिक्रिया",
+    "confirmTitle": "क्या आपका कमरा साफ़ है?",
+    "confirmYes": "हाँ, कमरा साफ़ है",
+    "confirmNo": "अभी नहीं, सुपरवाइज़र को बताएं",
+    "cancelRequest": "यह अनुरोध रद्द करें",
+    "whatNeedsCleaning": "क्या साफ़ करना है?",
+    "whenFree": "आप कब उपलब्ध हैं?",
+    "today": "आज",
+    "tomorrow": "कल",
+    "anytime": "किसी भी समय",
+    "otherTime": "अन्य समय",
+    "noteLabel": "सुपरवाइज़र के लिए नोट",
+    "sendRequest": "अनुरोध भेजें",
+    "history": "आपका इतिहास",
+    "profile": "प्रोफ़ाइल",
+    "language": "भाषा"
+  },
+  "supervisor": {
+    "tabPending": "लंबित",
+    "tabAssigned": "सौंपा गया",
+    "tabDone": "बंद",
+    "markAssigned": "सौंपा गया चिह्नित करें",
+    "couldNotClean": "सफ़ाई नहीं हो सकी",
+    "closeRequest": "अनुरोध बंद करें",
+    "reasonLabel": "कारण"
+  },
+  "errors": {
+    "PROFILE_NOT_VERIFIED": "आपका कमरा हॉस्टल कार्यालय की स्वीकृति की प्रतीक्षा कर रहा है।",
+    "PROFILE_LOCKED": "आपका कमरा पहले से स्वीकृत है। बदलने के लिए हॉस्टल कार्यालय से संपर्क करें।",
+    "ROOM_CHANGE_PENDING": "कमरा बदलने का अनुरोध पहले से लंबित है।",
+    "ACCOUNT_DISABLED": "यह खाता बंद कर दिया गया है। हॉस्टल कार्यालय से संपर्क करें।",
+    "INVALID_ROLE": "Google साइन-इन केवल छात्रों के लिए है। सुपरवाइज़र अपना यूज़रनेम उपयोग करें।",
+    "UNAUTHORIZED": "आपका सत्र समाप्त हो गया है। पुनः साइन इन करें।",
+    "NETWORK": "सर्वर से संपर्क नहीं हो पा रहा है। इंटरनेट जांचें और पुनः प्रयास करें।"
+  }
+}

@@ -1,5 +1,17 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
+import i18n from '@/i18n'
+
+const LOCALE_MAP: Record<string, string> = {
+  en: 'en-IN',
+  ta: 'ta-IN',
+  hi: 'hi-IN',
+}
+
+function activeLocale(): string {
+  const code = i18n.language?.slice(0, 2) || 'en'
+  return LOCALE_MAP[code] ?? 'en-IN'
+}
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -13,7 +25,7 @@ export function isVitEmail(email: string) {
 
 export function formatTime(iso: string | null) {
   if (!iso) return '—'
-  return new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
+  return new Date(iso).toLocaleTimeString(activeLocale(), { hour: 'numeric', minute: '2-digit' })
 }
 
 export function formatDay(iso: string) {
@@ -21,9 +33,9 @@ export function formatDay(iso: string) {
   const today = new Date()
   const yesterday = new Date()
   yesterday.setDate(today.getDate() - 1)
-  if (d.toDateString() === today.toDateString()) return 'Today'
+  if (d.toDateString() === today.toDateString()) return i18n.t('student.today')
   if (d.toDateString() === yesterday.toDateString()) return 'Yesterday'
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+  return d.toLocaleDateString(activeLocale(), { day: 'numeric', month: 'short' })
 }
 
 export function minutesSince(iso: string, now = Date.now()) {
@@ -63,8 +75,16 @@ export function formatRange(from: string, to: string) {
 }
 
 export function formatFreeTime(ft: { date: string; from: string; to: string } | null | undefined) {
-  if (!ft) return 'Anytime'
-  const day = ft.date === localDate() ? 'Today' : ft.date === localDate(1) ? 'Tomorrow' : new Date(ft.date + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+  if (!ft) return i18n.t('student.anytime')
+  const day =
+    ft.date === localDate()
+      ? i18n.t('student.today')
+      : ft.date === localDate(1)
+        ? i18n.t('student.tomorrow')
+        : new Date(ft.date + 'T00:00').toLocaleDateString(activeLocale(), {
+            day: 'numeric',
+            month: 'short',
+          })
   return `${day}, ${formatRange(ft.from, ft.to)}`
 }
 

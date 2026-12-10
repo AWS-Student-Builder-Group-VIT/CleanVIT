@@ -1,5 +1,6 @@
 import { ArrowLeft, DoorOpen } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { FULL_ROOM, washroomArea, WINGS, type Wing } from '@/lib/api/seed'
@@ -12,6 +13,7 @@ import { isOpen } from '@/lib/types'
 import { blockName } from './Home'
 
 export default function NewRequest() {
+  const { t } = useTranslation()
   const { user } = useStudent()
   const blocks = useBlocks()
   const mine = useMyRequests()
@@ -80,10 +82,10 @@ export default function NewRequest() {
           </div>
 
           <fieldset>
-            <legend className="mb-3 text-sm font-semibold">What needs cleaning?</legend>
+            <legend className="mb-3 text-sm font-semibold">{t('student.whatNeedsCleaning')}</legend>
             <div className="flex flex-wrap gap-2">
               <Chip selected={fullRoom} onClick={() => (setError(''), setFullRoom(!fullRoom))}>
-                {FULL_ROOM}
+                {t(`areas.${FULL_ROOM}`, { defaultValue: FULL_ROOM })}
               </Chip>
               <Chip selected={washroom} onClick={() => (setError(''), setWashroom(!washroom))}>
                 Washroom
@@ -124,7 +126,7 @@ export default function NewRequest() {
 
           <div>
             <label htmlFor="note" className="mb-3 block text-sm font-semibold">
-              Note for the supervisor <span className="font-normal text-muted">(optional)</span>
+              {t('student.noteLabel')} <span className="font-normal text-muted">(optional)</span>
             </label>
             <Textarea id="note" maxLength={200} placeholder="I'm in the room after 2 PM" value={note} onChange={(e) => setNote(e.target.value)} />
             <p className="mt-1 text-right text-xs text-muted">{note.length}/200</p>
@@ -132,7 +134,7 @@ export default function NewRequest() {
 
           {error && <ErrorNote message={error} />}
           <Button size="lg" type="submit" className="h-14" loading={create.isPending}>
-            Send request
+            {t('student.sendRequest')}
           </Button>
         </form>
       )}

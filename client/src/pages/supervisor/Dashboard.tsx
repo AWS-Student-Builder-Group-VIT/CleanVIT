@@ -1,5 +1,6 @@
 import { ArrowLeftRight, ChevronRight, LogOut, MessageCircle, RefreshCw } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
+import { useTranslation } from 'react-i18next'
 import { Link, useOutletContext } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth, useSupervisor } from '@/lib/auth'
@@ -8,6 +9,7 @@ import { isOpen, tabOf, type CleaningRequest, type TabStatus } from '@/lib/types
 import { cn, formatDay, formatTime, minutesSince, waitingLabel } from '@/lib/utils'
 import { supervisorTabs, useSupervisorTab, useSwitchBlock } from '@/components/layouts'
 import { FreeTimeBadge } from '@/components/FreeTime'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { Button, Logo, Page, Spinner, StatusPill } from '@/components/ui'
 
 const empty: Record<TabStatus, { title: string; body: string }> = {
@@ -17,6 +19,7 @@ const empty: Record<TabStatus, { title: string; body: string }> = {
 }
 
 function Row({ r, now }: { r: CleaningRequest; now: number }) {
+  const { t } = useTranslation()
   const assign = useAssignRequest()
   const late = r.status === 'PENDING' && minutesSince(r.createdAt, now) >= 30
 
@@ -76,7 +79,7 @@ function Row({ r, now }: { r: CleaningRequest; now: number }) {
       </div>
       {r.status === 'PENDING' ? (
         <Button size="sm" className="h-10 w-full xl:w-auto" loading={assign.isPending} onClick={doAssign}>
-          Mark assigned
+          {t('supervisor.markAssigned')}
         </Button>
       ) : (
         <Link to={`/supervisor/requests/${r.id}`} aria-label={`Open request ${r.id}`} className="hidden text-muted xl:block">
@@ -88,6 +91,7 @@ function Row({ r, now }: { r: CleaningRequest; now: number }) {
 }
 
 export default function Dashboard() {
+  const { t } = useTranslation()
   const { user } = useSupervisor()
   const { signOut } = useAuth()
   const switchBlock = useSwitchBlock()
@@ -120,8 +124,15 @@ export default function Dashboard() {
         </div>
       </header>
 
-      <div className="mt-6 grid grid-cols-3 gap-2 md:mt-10 md:max-w-xl">
-        {supervisorTabs.map(({ status, label }) => (
+      <div className="mt-4 flex justify-end md:hidden">
+        <LanguageSwitcher />
+      </div>
+
+      <div className="mt-4 grid grid-cols-3 gap-2 md:mt-10 md:max-w-xl">
+        {supervisorTabs.map(({ status, label }) => {
+          const tabKey =
+            status === 'PENDING' ? 'tabPending' : status === 'ASSIGNED' ? 'tabAssigned' : 'tabDone'
+          return (
           <Link
             key={status}
             to={`/supervisor?tab=${status.toLowerCase()}`}
@@ -132,9 +143,10 @@ export default function Dashboard() {
             )}
           >
             <div className="text-2xl font-extrabold tabular-nums md:text-3xl">{counts[status]}</div>
-            <div className="text-xs font-semibold md:text-sm">{label}</div>
+            <div className="text-xs font-semibold md:text-sm">{t(`supervisor.${tabKey}`, { defaultValue: label })}</div>
           </Link>
-        ))}
+          )
+        })}
       </div>
 
       <div className="mt-8 flex items-end justify-between gap-4">

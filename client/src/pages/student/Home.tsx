@@ -1,6 +1,7 @@
 import { ChevronRight, MessageCircle, Plus, Sparkles } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useStudent } from '@/lib/auth'
@@ -41,6 +42,7 @@ export function RequestRow({ r }: { r: CleaningRequest }) {
 }
 
 export default function Home() {
+  const { t } = useTranslation()
   const { user } = useStudent()
   const blocks = useBlocks()
   const { data, isLoading } = useMyRequests()
@@ -95,14 +97,14 @@ export default function Home() {
           {active.status === 'ASSIGNED' ? (
             <Button size="lg" className="h-14" onClick={() => setAsking(true)}>
               <Sparkles className="size-5" aria-hidden />
-              Mark cleaning done
+              {t('student.markDone')}
             </Button>
           ) : (
             <p className="px-2 text-center text-sm text-muted">You can mark it done once a housekeeper is assigned.</p>
           )}
           <Button size="lg" variant="secondary" onClick={() => navigate(`/student/requests/${active.id}`)}>
             <MessageCircle className="size-4" aria-hidden />
-            Details and feedback
+            {t('student.detailsFeedback')}
           </Button>
         </section>
       ) : (
@@ -125,7 +127,7 @@ export default function Home() {
             )}
             <Button size="lg" variant="secondary" className="relative mt-6 h-14 text-coral-700 ring-0" onClick={() => navigate('/student/new')}>
               <Plus className="size-5" aria-hidden />
-              Request room cleaning
+              {t('student.requestCleaning')}
             </Button>
             {justFinished && (
               <Link to={`/student/requests/${lastDone!.id}`} className="relative mt-3 block text-center text-sm font-semibold text-white underline-offset-4 hover:underline">
@@ -153,14 +155,14 @@ export default function Home() {
       )}
 
       <Sheet open={asking} onClose={() => setAsking(false)}>
-        <h2 className="text-2xl font-extrabold">Is your room clean?</h2>
+        <h2 className="text-2xl font-extrabold">{t('student.confirmTitle')}</h2>
         <p className="mt-2 text-muted">Check it first. This closes request #{active ? shortId(active.id) : ''} and tells your supervisor it's done.</p>
         <div className="mt-6 space-y-3">
           <Button size="lg" variant="success" className="h-14" loading={confirm.isPending} onClick={doConfirm}>
-            Yes, it's clean
+            {t('student.confirmYes')}
           </Button>
           <Button size="lg" variant="secondary" onClick={() => navigate(`/student/requests/${active?.id}#feedback`)}>
-            Not yet, tell the supervisor
+            {t('student.confirmNo')}
           </Button>
         </div>
       </Sheet>

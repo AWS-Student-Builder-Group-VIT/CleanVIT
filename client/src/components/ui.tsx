@@ -2,6 +2,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { Loader2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { forwardRef, useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { RequestStatus } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -100,10 +101,11 @@ export const statusLabel: Record<RequestStatus, string> = {
 }
 
 export function StatusPill({ status, className }: { status: RequestStatus; className?: string }) {
+  const { t } = useTranslation()
   return (
     <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1', statusStyle[status], className)}>
       <span className={cn('size-1.5 rounded-full', statusDot[status])} />
-      {statusLabel[status]}
+      {t(`status.${status}`, { defaultValue: statusLabel[status] })}
     </span>
   )
 }
@@ -115,7 +117,7 @@ export function Chip({ selected, onClick, children }: { selected: boolean; onCli
       onClick={onClick}
       aria-pressed={selected}
       className={cn(
-        'h-10 rounded-full px-4 text-sm font-semibold transition active:scale-95',
+        'min-h-10 rounded-full px-4 py-1.5 text-sm font-semibold whitespace-normal text-center transition active:scale-95',
         selected ? 'bg-coral-500 text-white' : 'bg-white text-muted ring-1 ring-line hover:text-ink',
       )}
     >

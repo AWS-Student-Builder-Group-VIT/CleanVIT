@@ -232,6 +232,14 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200
+                  },
+                  "client": {
+                    "type": "string",
+                    "enum": [
+                      "web",
+                      "android"
+                    ],
+                    "default": "web"
                   }
                 },
                 "required": [
@@ -286,6 +294,9 @@
                         "blockId"
                       ],
                       "additionalProperties": false
+                    },
+                    "token": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -375,6 +386,91 @@
                   },
                   "required": [
                     "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dev/login": {
+      "post": {
+        "summary": "Development-only student login without Google",
+        "tags": [
+          "Dev"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                },
+                "required": [
+                  "email"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "STUDENT",
+                            "SUPERVISOR",
+                            "ADMIN"
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "role",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "profileStatus": {
+                      "type": "string",
+                      "enum": [
+                        "NONE",
+                        "PENDING_APPROVAL",
+                        "VERIFIED",
+                        "REJECTED"
+                      ]
+                    },
+                    "token": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "user",
+                    "profileStatus"
                   ],
                   "additionalProperties": false
                 }
