@@ -1,4 +1,4 @@
-import { ChevronRight, LogOut, MessageCircle, RefreshCw } from 'lucide-react'
+import { ArrowLeftRight, ChevronRight, LogOut, MessageCircle, RefreshCw } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -6,7 +6,7 @@ import { useAuth, useSupervisor } from '@/lib/auth'
 import { useAssignRequest, useBlockRequests, useNow } from '@/lib/queries'
 import { isOpen, tabOf, type CleaningRequest, type TabStatus } from '@/lib/types'
 import { cn, formatDay, formatTime, minutesSince, waitingLabel } from '@/lib/utils'
-import { supervisorTabs, useSupervisorTab } from '@/components/layouts'
+import { supervisorTabs, useSupervisorTab, useSwitchBlock } from '@/components/layouts'
 import { FreeTimeBadge } from '@/components/FreeTime'
 import { Button, Logo, Page, Spinner, StatusPill } from '@/components/ui'
 
@@ -90,6 +90,7 @@ function Row({ r, now }: { r: CleaningRequest; now: number }) {
 export default function Dashboard() {
   const { user } = useSupervisor()
   const { signOut } = useAuth()
+  const switchBlock = useSwitchBlock()
   const tab = useSupervisorTab()
   const counts = useOutletContext<Record<TabStatus, number>>()
   const all = useBlockRequests()
@@ -108,9 +109,15 @@ export default function Dashboard() {
             <div className="font-bold leading-tight">{user.name.replace(' supervisor', '')}</div>
           </div>
         </div>
-        <button onClick={signOut} aria-label="Sign out" className="grid size-11 place-items-center rounded-full bg-white text-muted ring-1 ring-line">
-          <LogOut className="size-5" />
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={switchBlock} className="flex h-11 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-semibold text-ink ring-1 ring-line">
+            <ArrowLeftRight className="size-4" aria-hidden />
+            Switch block
+          </button>
+          <button onClick={signOut} aria-label="Sign out" className="grid size-11 place-items-center rounded-full bg-white text-muted ring-1 ring-line">
+            <LogOut className="size-5" />
+          </button>
+        </div>
       </header>
 
       <div className="mt-6 grid grid-cols-3 gap-2 md:mt-10 md:max-w-xl">
