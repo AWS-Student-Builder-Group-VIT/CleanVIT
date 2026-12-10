@@ -294,9 +294,17 @@ export async function seedDemoData(
   prisma: PrismaClient,
   options: SeedOptions,
 ): Promise<SeedSummary> {
-  /* ---- 1. Blocks and rooms: 5 floors x 10 rooms per block (101..510) ---- */
+  /* ---- 1. Blocks and rooms: floors 1..18 x rooms 01..40 per block --------- */
+  /*  Covers numbers like 101, 1705 and 1840. Rooms are added in bulk (one    */
+  /*  query per block), so this stays fast against a remote database.         */
   const blockIds = new Map<BlockName, string>();
   const roomIds = new Map<string, string>(); // key: "A-101"
+  const ROOM_NUMBERS: string[] = [];
+  for (let floor = 1; floor <= 18; floor++) {
+    for (let num = 1; num <= 40; num++) {
+      ROOM_NUMBERS.push(`${floor}${String(num).padStart(2, '0')}`);
+    }
+  }
 
   for (const name of BLOCK_NAMES) {
     const block = await prisma.block.upsert({
@@ -306,17 +314,15 @@ export async function seedDemoData(
     });
     blockIds.set(name, block.id);
 
-    for (let floor = 1; floor <= 5; floor++) {
-      for (let num = 1; num <= 10; num++) {
-        const number = `${floor}${String(num).padStart(2, '0')}`;
-        const room = await prisma.room.upsert({
-          where: { blockId_number: { blockId: block.id, number } },
-          create: { blockId: block.id, number },
-          update: {},
-        });
-        roomIds.set(`${name}-${number}`, room.id);
-      }
-    }
+    await prisma.room.createMany({
+      data: ROOM_NUMBERS.map((number) => ({ blockId: block.id, number })),
+      skipDuplicates: true,
+    });
+    const rooms = await prisma.room.findMany({
+      where: { blockId: block.id },
+      select: { id: true, number: true },
+    });
+    for (const room of rooms) roomIds.set(`${name}-${room.number}`, room.id);
   }
 
   /* ---- 2. Admin + one supervisor per block ---- */
