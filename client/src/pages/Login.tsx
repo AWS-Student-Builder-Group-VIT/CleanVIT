@@ -2,7 +2,7 @@ import { ArrowLeft, ClipboardList, GraduationCap, Lock } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '@/lib/api'
-import { DEMO_SUPERVISOR_PASSWORD, SEED_STUDENTS, SEED_SUPERVISORS } from '@/lib/api/seed'
+import { DEMO_SUPERVISOR_PASSWORD, SEED_STUDENTS } from '@/lib/api/seed'
 import { useAuth } from '@/lib/auth'
 import { demoLogin } from '@/lib/demo'
 import { isVitEmail, VIT_EMAIL_DOMAIN } from '@/lib/utils'
@@ -213,7 +213,7 @@ export default function Login() {
               <Input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
               {api.mode === 'mock' && (
                 <p className="rounded-2xl bg-coral-50 px-4 py-3 text-sm text-coral-800">
-                  Demo accounts: {SEED_SUPERVISORS.map((s) => s.username).join(', ')} · password {DEMO_SUPERVISOR_PASSWORD}
+                  Demo accounts: your block + "-block" (a-block, b-block … t-block) · password {DEMO_SUPERVISOR_PASSWORD}
                 </p>
               )}
               {error && <ErrorNote message={error} />}

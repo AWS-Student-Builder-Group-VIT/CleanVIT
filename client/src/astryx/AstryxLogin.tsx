@@ -11,7 +11,7 @@ import { TextInput } from '@astryxdesign/core/TextInput'
 import { VStack } from '@astryxdesign/core/VStack'
 import { api } from '@/lib/api'
 import type { Session } from '@/lib/types'
-import { DEMO_SUPERVISOR_PASSWORD, SEED_SUPERVISORS } from '@/lib/api/seed'
+import { DEMO_SUPERVISOR_PASSWORD } from '@/lib/api/seed'
 import { TOKEN_KEY } from '@/lib/auth'
 import { demoLogin, DEMO_STUDENT, type DemoRole } from '@/lib/demo'
 import { isVitEmail, VIT_EMAIL_DOMAIN } from '@/lib/utils'
@@ -129,7 +129,7 @@ export function AstryxLogin() {
           <Banner
             status="info"
             title="Demo accounts"
-            description={`${SEED_SUPERVISORS.map((s) => s.username).join(', ')} · password ${DEMO_SUPERVISOR_PASSWORD}`}
+            description={`Your block + "-block" (a-block, b-block … t-block) · password ${DEMO_SUPERVISOR_PASSWORD}`}
           />
           {error && <Banner status="error" title={error} />}
           <Button
