@@ -3,10 +3,10 @@ import { ArrowLeft, ClipboardList, GraduationCap, Lock } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '@/lib/api'
-import { DEMO_SUPERVISOR_PASSWORD, SEED_STUDENTS } from '@/lib/api/seed'
+import { DEMO_SUPERVISOR_PASSWORD, SEED_BLOCKS, SEED_STUDENTS } from '@/lib/api/seed'
 import { useAuth } from '@/lib/auth'
 import { demoLogin } from '@/lib/demo'
-import { isVitEmail, VIT_EMAIL_DOMAIN } from '@/lib/utils'
+import { cn, COMMON_SUPERVISOR_ID, isVitEmail, LAST_BLOCK_KEY, OPEN_SUPERVISOR_KEY, VIT_EMAIL_DOMAIN } from '@/lib/utils'
 import { GOOGLE_CLIENT_ID, GoogleSignIn } from '@/components/GoogleSignIn'
 import { Partners } from '@/components/Partners'
 import { Button, ErrorNote, Input, Page } from '@/components/ui'
@@ -47,12 +47,34 @@ const DEV_LOGIN = import.meta.env.VITE_DEV_LOGIN === 'true'
 const showEmailForm = api.mode === 'mock' || DEV_LOGIN
 const showGoogle = api.mode === 'http' && !!GOOGLE_CLIENT_ID
 
+/** Opens on the supervisor form when the user came from "Switch block". Read once, then cleared. */
+function initialMode(): Mode {
+  try {
+    if (sessionStorage.getItem(OPEN_SUPERVISOR_KEY)) {
+      sessionStorage.removeItem(OPEN_SUPERVISOR_KEY)
+      return 'supervisor'
+    }
+  } catch {
+    /* storage blocked: just start normally */
+  }
+  return 'start'
+}
+
+function lastBlock(): string {
+  try {
+    return localStorage.getItem(LAST_BLOCK_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
 export default function Login() {
   const { signIn } = useAuth()
-  const [mode, setMode] = useState<Mode>('start')
+  const [mode, setMode] = useState<Mode>(initialMode)
+  const [block, setBlock] = useState(lastBlock)
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
-  const [username, setUsername] = useState('')
+  const [username, setUsername] = useState(COMMON_SUPERVISOR_ID)
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -104,10 +126,22 @@ export default function Login() {
   const supervisorSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!username.trim() || !password) return setError('Enter your username and password.')
+    // The common ID signs in to the picked block's own account (e.g. block D -> supD), so the
+    // server still keeps every block separate. A block's own ID (supA, supB …) also still works.
+    const common = username.trim().toLowerCase() === COMMON_SUPERVISOR_ID
+    if (common && !block) return setError('Pick your hostel block.')
+    const account = common ? `sup${block}` : username
     setBusy(true)
     setError('')
     try {
-      signIn(await api.loginSupervisor(username, password))
+      signIn(await api.loginSupervisor(account, password))
+      if (common) {
+        try {
+          localStorage.setItem(LAST_BLOCK_KEY, block)
+        } catch {
+          /* ignore */
+        }
+      }
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -204,22 +238,45 @@ export default function Login() {
 
           {mode === 'supervisor' && (
             <motion.form key="sup" onSubmit={supervisorSubmit} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-8 space-y-3">
+              <fieldset>
+                <legend className="mb-2 block text-sm font-semibold">Hostel block</legend>
+                <div className="grid grid-cols-5 gap-2">
+                  {SEED_BLOCKS.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      aria-pressed={block === b.id}
+                      aria-label={b.name}
+                      onClick={() => {
+                        setBlock(b.id)
+                        setError('')
+                      }}
+                      className={cn(
+                        'h-12 rounded-2xl text-[17px] font-bold transition active:scale-[0.97]',
+                        block === b.id ? 'bg-coral-500 text-white shadow-md shadow-coral-500/25' : 'bg-white text-ink ring-1 ring-line hover:bg-coral-50',
+                      )}
+                    >
+                      {b.id}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
               <label className="block text-sm font-semibold" htmlFor="username">
                 Username
               </label>
-              <Input id="username" autoComplete="username" autoCapitalize="none" placeholder="supA" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
+              <Input id="username" autoComplete="username" autoCapitalize="none" placeholder={COMMON_SUPERVISOR_ID} value={username} onChange={(e) => setUsername(e.target.value)} />
               <label className="block text-sm font-semibold" htmlFor="password">
                 Password
               </label>
               <Input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
               {api.mode === 'mock' && (
                 <p className="rounded-2xl bg-coral-50 px-4 py-3 text-sm text-coral-800">
-                  Demo accounts: "sup" + your block (supA, supB … supT) · password {DEMO_SUPERVISOR_PASSWORD}
+                  Demo: username "{COMMON_SUPERVISOR_ID}" · password {DEMO_SUPERVISOR_PASSWORD} · pick any block
                 </p>
               )}
               {error && <ErrorNote message={error} />}
               <Button size="lg" type="submit" loading={busy} className="h-14">
-                Sign in
+                {block && username.trim().toLowerCase() === COMMON_SUPERVISOR_ID ? `Sign in to ${block}-block` : 'Sign in'}
               </Button>
               <Button size="lg" variant="ghost" type="button" onClick={() => go('start')}>
                 <ArrowLeft className="size-4" aria-hidden />

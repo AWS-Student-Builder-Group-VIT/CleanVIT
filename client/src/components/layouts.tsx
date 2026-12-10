@@ -1,9 +1,9 @@
-import { CheckCircle2, History, Home, Inbox, LogOut, UserCheck, UserRound } from 'lucide-react'
+import { ArrowLeftRight, CheckCircle2, History, Home, Inbox, LogOut, UserCheck, UserRound } from 'lucide-react'
 import { NavLink, Outlet, useSearchParams } from 'react-router-dom'
 import { useAuth, useSupervisor } from '@/lib/auth'
 import { useBlockRequests } from '@/lib/queries'
 import { tabOf, type TabStatus } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, OPEN_SUPERVISOR_KEY } from '@/lib/utils'
 import { Partners } from './Partners'
 import { Logo } from './ui'
 
@@ -51,10 +51,24 @@ export function useSupervisorTab(): TabStatus {
   return t === 'ASSIGNED' || t === 'DONE' ? t : 'PENDING'
 }
 
+/** Signs out and reopens the supervisor sign-in, so they can pick another block (password asked again). */
+export function useSwitchBlock() {
+  const { signOut } = useAuth()
+  return () => {
+    try {
+      sessionStorage.setItem(OPEN_SUPERVISOR_KEY, '1')
+    } catch {
+      /* storage blocked: they land on the normal sign-in page instead */
+    }
+    signOut()
+  }
+}
+
 /** Sidebar on laptops; on phones the dashboard page shows its own tabs. */
 export function SupervisorLayout() {
   const { user } = useSupervisor()
   const { signOut } = useAuth()
+  const switchBlock = useSwitchBlock()
   const all = useBlockRequests()
   const counts: Record<TabStatus, number> = { PENDING: 0, ASSIGNED: 0, DONE: 0 }
   all.data?.forEach((r) => counts[tabOf(r.status)]++)
@@ -94,6 +108,10 @@ export function SupervisorLayout() {
           ))}
         </nav>
         <Partners size="sm" className="mt-auto mb-4 rounded-2xl bg-sand p-3" />
+        <button onClick={switchBlock} className="flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold text-muted hover:bg-sand hover:text-ink">
+          <ArrowLeftRight className="size-5" aria-hidden />
+          Switch block
+        </button>
         <button onClick={signOut} className="flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold text-muted hover:bg-sand hover:text-ink">
           <LogOut className="size-5" aria-hidden />
           Sign out

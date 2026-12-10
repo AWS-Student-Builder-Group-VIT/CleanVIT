@@ -91,3 +91,10 @@ export function firstName(name: string) {
 
 /** Short label for a request id: "1042" stays as is, a backend UUID shows its first 6 characters. */
 export const shortId = (id: string) => (id.length > 8 ? id.slice(0, 6).toUpperCase() : id)
+
+/** Common sign-in ID for every block supervisor; the block they pick decides which block they manage. */
+export const COMMON_SUPERVISOR_ID = 'supervisor'
+/** Set before signing out via "Switch block", so the sign-in page opens straight on the supervisor form. */
+export const OPEN_SUPERVISOR_KEY = 'cleanvit-open-supervisor'
+/** Last block a supervisor picked on this device (not sensitive), to preselect it next time. */
+export const LAST_BLOCK_KEY = 'cleanvit-last-block'
