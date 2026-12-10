@@ -51,7 +51,7 @@ export default function RequestDetail() {
             <div className="mt-4 border-t border-line pt-4 text-sm">
               <p>
                 <span className="text-muted">Cleaning: </span>
-                <span className="font-semibold">{r.areas.join(', ')}</span>
+                <span className="font-semibold">{r.areas.join(', ') || 'Not specified'}</span>
               </p>
               <p className="mt-1">
                 <span className="text-muted">You're free: </span>
