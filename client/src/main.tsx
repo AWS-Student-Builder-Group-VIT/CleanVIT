@@ -10,6 +10,7 @@ import App from './App'
 import { api } from './lib/api'
 import { MOCK_DB_KEY } from './lib/api/mock'
 import { AuthProvider } from './lib/auth'
+import { LanguageProvider } from './lib/i18n'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } },
@@ -45,7 +46,9 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AuthProvider>
-          <App />
+          <LanguageProvider>
+            <App />
+          </LanguageProvider>
           <Toaster
             position="top-center"
             toastOptions={{ style: { borderRadius: 20, fontFamily: 'inherit', fontWeight: 600 } }}

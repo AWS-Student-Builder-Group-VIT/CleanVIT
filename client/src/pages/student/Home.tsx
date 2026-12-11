@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useStudent } from '@/lib/auth'
+import { areasLabel, t } from '@/lib/i18n'
 import { useBlocks, useConfirmRequest, useMyRequests, useNow } from '@/lib/queries'
 import { isOpen, type CleaningRequest } from '@/lib/types'
 import { firstName, formatDay, formatTime, greeting, shortId } from '@/lib/utils'
@@ -12,7 +13,7 @@ import { StatusTracker } from '@/components/StatusTracker'
 import { Button, Card, Page, Sheet, Spinner, StatusPill } from '@/components/ui'
 
 export function blockName(blocks: { id: string; name: string }[] | undefined, id: string | null) {
-  return blocks?.find((b) => b.id === id)?.name ?? (id && /^[A-Z0-9]{1,3}$/i.test(id) ? `${id}-block` : '')
+  return blocks?.find((b) => b.id === id)?.name ?? (id && /^[A-Z0-9]{1,3}$/i.test(id) ? t('{block}-block', { block: id }) : '')
 }
 
 export function RequestRow({ r }: { r: CleaningRequest }) {
@@ -24,7 +25,7 @@ export function RequestRow({ r }: { r: CleaningRequest }) {
           <span className="text-sm text-muted">#{shortId(r.id)}</span>
         </div>
         <p className="truncate text-sm text-muted">
-          {r.areas.join(', ') || 'Cleaning'} · {formatTime(r.createdAt)}
+          {areasLabel(r.areas) || t('Cleaning')} · {formatTime(r.createdAt)}
           {r.doneAt && ` → ${formatTime(r.doneAt)}`}
         </p>
       </div>
@@ -59,7 +60,7 @@ export default function Home() {
     confirm.mutate(active.id, {
       onSuccess: () => {
         setAsking(false)
-        toast.success(`Room ${user.roomNo} marked clean`)
+        toast.success(t('Room {room} marked clean', { room: user.roomNo ?? '' }))
       },
       onError: (e) => toast.error(e.message),
     })
@@ -79,8 +80,8 @@ export default function Home() {
 
       {user.profileStatus === 'PENDING_APPROVAL' && (
         <Card className="mb-4 bg-amber-50 ring-amber-200">
-          <p className="font-bold text-amber-900">Room waiting for approval</p>
-          <p className="mt-1 text-sm text-amber-800">The hostel office is checking that you live in room {user.roomNo}. You can request cleaning once they approve it.</p>
+          <p className="font-bold text-amber-900">{t('Room waiting for approval')}</p>
+          <p className="mt-1 text-sm text-amber-800">{t('The hostel office is checking that you live in room {room}. You can request cleaning once they approve it.', { room: user.roomNo ?? '' })}</p>
         </Card>
       )}
 
@@ -95,14 +96,14 @@ export default function Home() {
           {active.status === 'ASSIGNED' ? (
             <Button size="lg" className="h-14" onClick={() => setAsking(true)}>
               <Sparkles className="size-5" aria-hidden />
-              Mark cleaning done
+              {t('Mark cleaning done')}
             </Button>
           ) : (
-            <p className="px-2 text-center text-sm text-muted">You can mark it done once a housekeeper is assigned.</p>
+            <p className="px-2 text-center text-sm text-muted">{t('You can mark it done once a housekeeper is assigned.')}</p>
           )}
           <Button size="lg" variant="secondary" onClick={() => navigate(`/student/requests/${active.id}`)}>
             <MessageCircle className="size-4" aria-hidden />
-            Details and feedback
+            {t('Details and feedback')}
           </Button>
         </section>
       ) : (
@@ -112,24 +113,24 @@ export default function Home() {
             <div aria-hidden className="absolute -bottom-12 right-10 size-28 rounded-full bg-white/10" />
             {justFinished ? (
               <>
-                <p className="text-sm font-semibold text-coral-100">All done</p>
-                <h2 className="mt-1 text-[28px] font-extrabold leading-tight">Room {user.roomNo} is clean.</h2>
-                <p className="mt-1 text-coral-100">Confirmed at {formatTime(lastDone!.doneAt)}. Tell us how it went.</p>
+                <p className="text-sm font-semibold text-coral-100">{t('All done')}</p>
+                <h2 className="mt-1 text-[28px] font-extrabold leading-tight">{t('Room {room} is clean.', { room: user.roomNo ?? '' })}</h2>
+                <p className="mt-1 text-coral-100">{t('Confirmed at {time}. Tell us how it went.', { time: formatTime(lastDone!.doneAt) })}</p>
               </>
             ) : (
               <>
-                <p className="text-sm font-semibold text-coral-100">No open request</p>
-                <h2 className="mt-1 text-[28px] font-extrabold leading-tight">Room needs a clean?</h2>
-                <p className="mt-1 text-coral-100">Your block supervisor sees it straight away.</p>
+                <p className="text-sm font-semibold text-coral-100">{t('No open request')}</p>
+                <h2 className="mt-1 text-[28px] font-extrabold leading-tight">{t('Room needs a clean?')}</h2>
+                <p className="mt-1 text-coral-100">{t('Your block supervisor sees it straight away.')}</p>
               </>
             )}
             <Button size="lg" variant="secondary" className="relative mt-6 h-14 text-coral-700 ring-0" onClick={() => navigate('/student/new')}>
               <Plus className="size-5" aria-hidden />
-              Request room cleaning
+              {t('Request room cleaning')}
             </Button>
             {justFinished && (
               <Link to={`/student/requests/${lastDone!.id}`} className="relative mt-3 block text-center text-sm font-semibold text-white underline-offset-4 hover:underline">
-                Leave feedback
+                {t('Leave feedback')}
               </Link>
             )}
           </Card>
@@ -139,9 +140,9 @@ export default function Home() {
       {recent.length > 0 && (
         <section className="mt-8">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-lg font-bold">Recent</h2>
+            <h2 className="text-lg font-bold">{t('Recent')}</h2>
             <Link to="/student/history" className="text-sm font-semibold text-coral-600">
-              See all
+              {t('See all')}
             </Link>
           </div>
           <div className="space-y-2">
@@ -153,14 +154,14 @@ export default function Home() {
       )}
 
       <Sheet open={asking} onClose={() => setAsking(false)}>
-        <h2 className="text-2xl font-extrabold">Is your room clean?</h2>
-        <p className="mt-2 text-muted">Check it first. This closes request #{active ? shortId(active.id) : ''} and tells your supervisor it's done.</p>
+        <h2 className="text-2xl font-extrabold">{t('Is your room clean?')}</h2>
+        <p className="mt-2 text-muted">{t("Check it first. This closes request #{id} and tells your supervisor it's done.", { id: active ? shortId(active.id) : '' })}</p>
         <div className="mt-6 space-y-3">
           <Button size="lg" variant="success" className="h-14" loading={confirm.isPending} onClick={doConfirm}>
-            Yes, it's clean
+            {t("Yes, it's clean")}
           </Button>
           <Button size="lg" variant="secondary" onClick={() => navigate(`/student/requests/${active?.id}#feedback`)}>
-            Not yet, tell the supervisor
+            {t('Not yet, tell the supervisor')}
           </Button>
         </div>
       </Sheet>

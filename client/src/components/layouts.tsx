@@ -3,7 +3,9 @@ import { NavLink, Outlet, useSearchParams } from 'react-router-dom'
 import { useAuth, useSupervisor } from '@/lib/auth'
 import { useBlockRequests } from '@/lib/queries'
 import { tabOf, type TabStatus } from '@/lib/types'
+import { t } from '@/lib/i18n'
 import { cn, OPEN_SUPERVISOR_KEY } from '@/lib/utils'
+import { LanguagePicker } from './LanguagePicker'
 import { Partners } from './Partners'
 import { Logo } from './ui'
 
@@ -18,7 +20,7 @@ export function StudentLayout() {
   return (
     <div className="mx-auto min-h-dvh max-w-lg bg-sand pb-28">
       <Outlet />
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/90 backdrop-blur pb-safe" aria-label="Main">
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/90 backdrop-blur pb-safe" aria-label={t('Main')}>
         <div className="mx-auto flex max-w-lg">
           {studentTabs.map(({ to, label, icon: Icon, end }) => (
             <NavLink
@@ -30,7 +32,7 @@ export function StudentLayout() {
               }
             >
               <Icon className="size-[22px]" aria-hidden />
-              {label}
+              {t(label)}
             </NavLink>
           ))}
         </div>
@@ -47,8 +49,8 @@ export const supervisorTabs: { status: TabStatus; label: string; icon: typeof In
 
 export function useSupervisorTab(): TabStatus {
   const [params] = useSearchParams()
-  const t = params.get('tab')?.toUpperCase()
-  return t === 'ASSIGNED' || t === 'DONE' ? t : 'PENDING'
+  const tab = params.get('tab')?.toUpperCase()
+  return tab === 'ASSIGNED' || tab === 'DONE' ? tab : 'PENDING'
 }
 
 /** Signs out and reopens the supervisor sign-in, so they can pick another block (password asked again). */
@@ -84,7 +86,7 @@ export function SupervisorLayout() {
             <div className="text-xs font-medium text-muted">{user.name}</div>
           </div>
         </div>
-        <nav className="flex flex-col gap-1" aria-label="Requests">
+        <nav className="flex flex-col gap-1" aria-label={t('Requests')}>
           {supervisorTabs.map(({ status, label, icon: Icon }) => (
             <NavLink
               key={status}
@@ -95,7 +97,7 @@ export function SupervisorLayout() {
               )}
             >
               <Icon className="size-5" aria-hidden />
-              <span className="flex-1">{label}</span>
+              <span className="flex-1">{t(label)}</span>
               <span
                 className={cn(
                   'min-w-7 rounded-full px-2 py-0.5 text-center text-xs tabular-nums',
@@ -107,14 +109,15 @@ export function SupervisorLayout() {
             </NavLink>
           ))}
         </nav>
-        <Partners size="sm" className="mt-auto mb-4 rounded-2xl bg-sand p-3" />
+        <LanguagePicker className="mt-auto mb-4" />
+        <Partners size="sm" className="mb-4 rounded-2xl bg-sand p-3" />
         <button onClick={switchBlock} className="flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold text-muted hover:bg-sand hover:text-ink">
           <ArrowLeftRight className="size-5" aria-hidden />
-          Switch block
+          {t('Switch block')}
         </button>
         <button onClick={signOut} className="flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold text-muted hover:bg-sand hover:text-ink">
           <LogOut className="size-5" aria-hidden />
-          Sign out
+          {t('Sign out')}
         </button>
       </aside>
       <Outlet context={counts} />

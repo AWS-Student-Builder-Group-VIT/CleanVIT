@@ -1,6 +1,7 @@
 import { Clock, DoorOpen } from 'lucide-react'
 import { useNow } from '@/lib/queries'
 import { isOpen, type CleaningRequest } from '@/lib/types'
+import { t } from '@/lib/i18n'
 import { cn, formatFreeTime, freeTimeState } from '@/lib/utils'
 
 /** Small "Today, 2 – 4 PM" label with a state: free now, later, or time passed. */
@@ -18,7 +19,7 @@ export function FreeTimeBadge({ request, className }: { request: CleaningRequest
       )}
     >
       <Clock className="size-3.5" aria-hidden />
-      {state === 'now' ? `Free now · ${formatFreeTime(request.freeTime).split(', ')[1]}` : formatFreeTime(request.freeTime)}
+      {state === 'now' ? t('Free now · {time}', { time: formatFreeTime(request.freeTime).split(', ')[1] }) : formatFreeTime(request.freeTime)}
     </span>
   )
 }
@@ -36,21 +37,22 @@ export function BeInRoomNote({ request }: { request: CleaningRequest }) {
       <div className="text-sm">
         {state === 'anytime' ? (
           <>
-            <p className="font-bold">Stay reachable today</p>
-            <p className="text-muted">You chose anytime, so the housekeeper may come between 8 AM and 6 PM. Be in room {request.roomNo} or tell your supervisor when you're out.</p>
+            <p className="font-bold">{t('Stay reachable today')}</p>
+            <p className="text-muted">{t("You chose anytime, so the housekeeper may come between 8 AM and 6 PM. Be in room {room} or tell your supervisor when you're out.", { room: request.roomNo })}</p>
           </>
         ) : state === 'past' ? (
           <>
-            <p className="font-bold">Your free time has passed</p>
-            <p className="text-muted">You picked {formatFreeTime(request.freeTime)}. Tell your supervisor below when you'll be in the room next.</p>
+            <p className="font-bold">{t('Your free time has passed')}</p>
+            <p className="text-muted">{t("You picked {time}. Tell your supervisor below when you'll be in the room next.", { time: formatFreeTime(request.freeTime) })}</p>
           </>
         ) : (
           <>
             <p className="font-bold">
-              Be in room {request.roomNo}: {formatFreeTime(request.freeTime)}
+              {t('Be in room {room}: {time}', { room: request.roomNo, time: formatFreeTime(request.freeTime) })}
             </p>
             <p className="text-muted">
-              {state === 'now' ? "That's now. " : ''}The housekeeper comes during this time. If no one is in the room, they may not be able to clean.
+              {state === 'now' ? t("That's now.") + ' ' : ''}
+              {t('The housekeeper comes during this time. If no one is in the room, they may not be able to clean.')}
             </p>
           </>
         )}

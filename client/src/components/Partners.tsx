@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
+import { t } from '@/lib/i18n'
 
 // Partner logos live in public/partners/. Until a file is added, its name shows as text.
 const PARTNERS = [
@@ -19,7 +20,7 @@ function PartnerLogo({ src, name, size }: { src: string; name: string; size: 'sm
 export function Partners({ size = 'md', className }: { size?: 'sm' | 'md'; className?: string }) {
   return (
     <div className={cn('flex flex-col items-center gap-2', className)}>
-      <p className="text-[11px] font-semibold text-muted">In partnership with</p>
+      <p className="text-[11px] font-semibold text-muted">{t('In partnership with')}</p>
       <div className={cn('flex flex-wrap items-center justify-center', size === 'sm' ? 'gap-3' : 'gap-5')}>
         {PARTNERS.map((p, i) => (
           <div key={p.name} className="flex items-center gap-3">

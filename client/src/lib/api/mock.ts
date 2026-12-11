@@ -1,6 +1,7 @@
 import { isOpen, type CleaningRequest, type Feedback, type FreeTime, type RequestStatus, type Session, type Student, type Supervisor } from '@/lib/types'
 import { isVitEmail, localDate, VIT_EMAIL_DOMAIN } from '@/lib/utils'
 import { SEED_BLOCKS, SEED_STUDENTS, SEED_SUPERVISORS } from './seed'
+import { t } from '@/lib/i18n'
 import { ApiError, type Api } from './types'
 
 // A fake backend that lives in localStorage, so the app works before Sohum's API is ready.
@@ -119,7 +120,7 @@ export const mockApi: Api = {
   async loginStudent(email, name) {
     await wait()
     const clean = email.trim().toLowerCase()
-    if (!isVitEmail(clean)) throw new ApiError(`Use your @${VIT_EMAIL_DOMAIN} account.`, 403)
+    if (!isVitEmail(clean)) throw new ApiError(t('Use your @{domain} account.', { domain: VIT_EMAIL_DOMAIN }), 403)
     const db = load()
     let user = db.students.find((s) => s.email === clean)
     if (!user) {
@@ -183,7 +184,7 @@ export const mockApi: Api = {
       if (new Date(`${freeTime.date}T${freeTime.to}`).getTime() <= Date.now()) throw new ApiError('That time has already passed. Pick a later one.')
     }
     const open = db.requests.find((r) => r.blockId === s.blockId && r.roomNo === s.roomNo && isOpen(r.status))
-    if (open) throw new ApiError(`Room ${s.roomNo} already has an open request (#${open.id}).`, 409)
+    if (open) throw new ApiError(t('Room {room} already has an open request (#{id}).', { room: s.roomNo ?? '', id: open.id }), 409)
     const r = {
       id: String(db.nextId++),
       studentId: s.id,

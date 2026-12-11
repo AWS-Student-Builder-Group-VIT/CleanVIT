@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { currentLang, t } from '@/lib/i18n'
 import { ErrorNote, Spinner } from './ui'
 
 // Google Identity Services button. Google hands back an ID token, which the backend checks
@@ -26,7 +27,7 @@ function loadScript() {
     s.onload = () => resolve()
     s.onerror = () => {
       loading = null
-      reject(new Error("Couldn't load Google sign-in. Check your internet and try again."))
+      reject(new Error(t("Couldn't load Google sign-in. Check your internet and try again.")))
     }
     document.head.appendChild(s)
   })
@@ -48,7 +49,7 @@ export function GoogleSignIn({ domain, onToken }: { domain: string; onToken: (id
       .then(() => {
         if (!live || !box.current || !window.google) return
         window.google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, hd: domain, ux_mode: 'popup', callback: (r) => latest.current(r.credential) })
-        window.google.accounts.id.renderButton(box.current, { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', width: 320 })
+        window.google.accounts.id.renderButton(box.current, { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', width: 320, locale: currentLang() })
         setReady(true)
       })
       .catch((e: Error) => live && setError(e.message))

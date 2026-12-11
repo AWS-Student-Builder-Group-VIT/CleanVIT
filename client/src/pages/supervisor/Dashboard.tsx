@@ -3,6 +3,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth, useSupervisor } from '@/lib/auth'
+import { areasLabel, t } from '@/lib/i18n'
+import { LanguagePicker } from '@/components/LanguagePicker'
 import { useAssignRequest, useBlockRequests, useNow } from '@/lib/queries'
 import { isOpen, tabOf, type CleaningRequest, type TabStatus } from '@/lib/types'
 import { cn, formatDay, formatTime, minutesSince, waitingLabel } from '@/lib/utils'
@@ -22,7 +24,7 @@ function Row({ r, now }: { r: CleaningRequest; now: number }) {
 
   const doAssign = () =>
     assign.mutate(r.id, {
-      onSuccess: () => toast.success(`Room ${r.roomNo} marked as assigned`),
+      onSuccess: () => toast.success(t('Room {room} marked as assigned', { room: r.roomNo })),
       onError: (e) => toast.error(e.message),
     })
 
@@ -42,7 +44,7 @@ function Row({ r, now }: { r: CleaningRequest; now: number }) {
         <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-coral-50 text-lg font-extrabold text-coral-800">{r.roomNo}</div>
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="truncate font-bold">{r.studentName ?? `Room ${r.roomNo}`}</span>
+            <span className="truncate font-bold">{r.studentName ?? t('Room {room}', { room: r.roomNo })}</span>
             {!isOpen(r.status) && r.status !== 'DONE' && <StatusPill status={r.status} />}
             {r.feedbackCount > 0 && (
               <span className="flex items-center gap-1 text-xs font-semibold text-muted">
@@ -52,7 +54,7 @@ function Row({ r, now }: { r: CleaningRequest; now: number }) {
             )}
           </div>
           {/* What to clean (and which wing's washroom) always shows in full; the note may be cut. */}
-          <p className="text-sm font-semibold text-ink/80">{r.areas.join(', ') || 'Cleaning'}</p>
+          <p className="text-sm font-semibold text-ink/80">{areasLabel(r.areas) || t('Cleaning')}</p>
           {(r.note || r.closeReason) && (
             <p className="truncate text-sm text-muted">
               {r.note && `"${r.note}"`}
@@ -65,9 +67,9 @@ function Row({ r, now }: { r: CleaningRequest; now: number }) {
       </Link>
       <div className="whitespace-nowrap text-right text-sm">
         {r.status === 'PENDING' && (
-          <span className={cn('font-semibold tabular-nums', late ? 'text-red-600' : 'text-muted')}>waiting {waitingLabel(r.createdAt, now)}</span>
+          <span className={cn('font-semibold tabular-nums', late ? 'text-red-600' : 'text-muted')}>{t('waiting {time}', { time: waitingLabel(r.createdAt, now) })}</span>
         )}
-        {r.status === 'ASSIGNED' && <span className="text-muted">assigned {formatTime(r.assignedAt)}</span>}
+        {r.status === 'ASSIGNED' && <span className="text-muted">{t('assigned {time}', { time: formatTime(r.assignedAt) })}</span>}
         {!isOpen(r.status) && r.doneAt && (
           <span className="text-muted">
             {formatDay(r.doneAt!)} · {formatTime(r.doneAt)}
@@ -76,10 +78,10 @@ function Row({ r, now }: { r: CleaningRequest; now: number }) {
       </div>
       {r.status === 'PENDING' ? (
         <Button size="sm" className="h-10 w-full xl:w-auto" loading={assign.isPending} onClick={doAssign}>
-          Mark assigned
+          {t('Mark assigned')}
         </Button>
       ) : (
-        <Link to={`/supervisor/requests/${r.id}`} aria-label={`Open request ${r.id}`} className="hidden text-muted xl:block">
+        <Link to={`/supervisor/requests/${r.id}`} aria-label={t('Open request {id}', { id: r.id })} className="hidden text-muted xl:block">
           <ChevronRight className="size-5" />
         </Link>
       )}
@@ -101,24 +103,25 @@ export default function Dashboard() {
   return (
     <Page className="min-w-0 px-5 pb-10 pt-safe md:px-10">
       {/* Phone header */}
-      <header className="flex items-center justify-between pt-6 md:hidden">
-        <div className="flex items-center gap-2.5">
-          <Logo className="size-9" />
-          <div>
-            <div className="text-xs font-medium text-muted">Supervisor</div>
-            <div className="font-bold leading-tight">{user.name.replace(' supervisor', '')}</div>
+      <header className="flex items-center justify-between gap-2 pt-6 md:hidden">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Logo className="size-9 shrink-0" />
+          <div className="min-w-0">
+            <div className="text-xs font-medium truncate text-muted">{t('Supervisor')}</div>
+            <div className="truncate font-bold leading-tight">{user.name.replace(' supervisor', '')}</div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button onClick={switchBlock} className="flex h-11 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-semibold text-ink ring-1 ring-line">
+        <div className="flex shrink-0 items-center gap-2">
+          <button onClick={switchBlock} className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-4 text-sm font-semibold text-ink ring-1 ring-line">
             <ArrowLeftRight className="size-4" aria-hidden />
-            Switch block
+            {t('Switch block')}
           </button>
-          <button onClick={signOut} aria-label="Sign out" className="grid size-11 place-items-center rounded-full bg-white text-muted ring-1 ring-line">
+          <button onClick={signOut} aria-label={t('Sign out')} className="grid size-11 place-items-center rounded-full bg-white text-muted ring-1 ring-line">
             <LogOut className="size-5" />
           </button>
         </div>
       </header>
+      <LanguagePicker className="mt-4 md:hidden" />
 
       <div className="mt-6 grid grid-cols-3 gap-2 md:mt-10 md:max-w-xl">
         {supervisorTabs.map(({ status, label }) => (
@@ -132,25 +135,25 @@ export default function Dashboard() {
             )}
           >
             <div className="text-2xl font-extrabold tabular-nums md:text-3xl">{counts[status]}</div>
-            <div className="text-xs font-semibold md:text-sm">{label}</div>
+            <div className="truncate text-xs font-semibold md:text-sm">{t(label)}</div>
           </Link>
         ))}
       </div>
 
       <div className="mt-8 flex items-end justify-between gap-4">
         <div>
-          <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{supervisorTabs.find((t) => t.status === tab)?.label} requests</h1>
+          <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{t(tab === 'PENDING' ? 'Pending requests' : tab === 'ASSIGNED' ? 'Assigned requests' : 'Closed requests')}</h1>
           <p className="text-sm text-muted">
-            {tab === 'PENDING' ? 'Oldest first. Call a housekeeper, then mark it assigned.' : tab === 'ASSIGNED' ? 'Waiting for the student to confirm.' : 'Cleaned, cancelled or closed. Newest first.'}
+            {t(tab === 'PENDING' ? 'Oldest first. Call a housekeeper, then mark it assigned.' : tab === 'ASSIGNED' ? 'Waiting for the student to confirm.' : 'Cleaned, cancelled or closed. Newest first.')}
           </p>
         </div>
         <button
           onClick={() => refetch()}
           className="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold text-muted hover:bg-white"
-          aria-label="Refresh"
+          aria-label={t('Refresh')}
         >
           <RefreshCw className={cn('size-3.5', isFetching && 'animate-spin')} aria-hidden />
-          <span className="hidden sm:inline">Updated {waitingLabel(new Date(dataUpdatedAt || now).toISOString(), now)}</span>
+          <span className="hidden sm:inline">{t('Updated {time}', { time: waitingLabel(new Date(dataUpdatedAt || now).toISOString(), now) })}</span>
         </button>
       </div>
 
@@ -167,8 +170,8 @@ export default function Dashboard() {
       ) : (
         <div className="mt-6 rounded-3xl bg-white p-10 text-center ring-1 ring-line">
           <StatusPill status={tab} />
-          <h2 className="mt-3 text-lg font-bold">{empty[tab].title}</h2>
-          <p className="mt-1 text-sm text-muted">{empty[tab].body}</p>
+          <h2 className="mt-3 text-lg font-bold">{t(empty[tab].title)}</h2>
+          <p className="mt-1 text-sm text-muted">{t(empty[tab].body)}</p>
         </div>
       )}
     </Page>

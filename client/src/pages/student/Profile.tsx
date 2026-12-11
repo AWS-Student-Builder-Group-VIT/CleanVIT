@@ -5,7 +5,9 @@ import { api, type ApiError } from '@/lib/api'
 import { resetMockDb } from '@/lib/api/mock'
 import { useAuth, useStudent } from '@/lib/auth'
 import { useInstallPrompt } from '@/lib/install'
+import { t } from '@/lib/i18n'
 import { useBlocks } from '@/lib/queries'
+import { LanguagePicker } from '@/components/LanguagePicker'
 import { Partners } from '@/components/Partners'
 import { Button, Card, Chip, ErrorNote, Input, Page } from '@/components/ui'
 import { blockName } from './Home'
@@ -28,7 +30,7 @@ export default function Profile() {
     try {
       setStudent(await api.updateProfile(token, { blockId, roomNo }))
       setEditing(false)
-      toast.success('Room updated')
+      toast.success(t('Room updated'))
     } catch (err) {
       // Changing an approved room goes to the hostel office instead of happening now.
       if ((err as ApiError).code === 'ROOM_CHANGE_SENT') {
@@ -68,16 +70,16 @@ export default function Profile() {
               ))}
             </div>
             <label htmlFor="room" className="block text-sm font-semibold">
-              Room number
+              {t('Room number')}
             </label>
             <Input id="room" inputMode="numeric" value={roomNo} maxLength={5} onChange={(e) => setRoomNo(e.target.value)} />
             {error && <ErrorNote message={error} />}
             <div className="flex gap-2">
               <Button type="submit" loading={busy}>
-                Save
+                {t('Save')}
               </Button>
               <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
-                Cancel
+                {t('Cancel')}
               </Button>
             </div>
           </form>
@@ -85,33 +87,38 @@ export default function Profile() {
           <div className="flex items-center gap-3">
             <MapPin className="size-5 text-coral-500" aria-hidden />
             <div className="flex-1">
-              <div className="text-xs font-semibold text-muted">Your room</div>
+              <div className="text-xs font-semibold text-muted">{t('Your room')}</div>
               <div className="font-bold">
                 {blockName(blocks.data, user.blockId)} · {user.roomNo}
               </div>
             </div>
             <Button size="sm" variant="soft" onClick={() => setEditing(true)}>
-              Change
+              {t('Change')}
             </Button>
           </div>
         )}
       </Card>
 
+      <Card className="mt-4">
+        <div className="mb-3 text-xs font-semibold text-muted">{t('Language')}</div>
+        <LanguagePicker />
+      </Card>
+
       <div className="mt-6 space-y-3">
         {canInstall && (
-          <Button size="lg" variant="soft" onClick={() => install().then((ok) => ok && toast.success('CleanVIT installed'))}>
+          <Button size="lg" variant="soft" onClick={() => install().then((ok) => ok && toast.success(t('CleanVIT installed')))}>
             <Download className="size-5" aria-hidden />
-            Install the app
+            {t('Install the app')}
           </Button>
         )}
         {!canInstall && !standalone && (
           <p className="rounded-3xl bg-white p-4 text-sm text-muted ring-1 ring-line">
-            Install CleanVIT: on iPhone tap Share, then Add to Home Screen. On Android use the browser menu, then Install app.
+            {t('Install CleanVIT: on iPhone tap Share, then Add to Home Screen. On Android use the browser menu, then Install app.')}
           </p>
         )}
         <Button size="lg" variant="secondary" onClick={signOut}>
           <LogOut className="size-5" aria-hidden />
-          Sign out
+          {t('Sign out')}
         </Button>
         {api.mode === 'mock' && (
           <Button
@@ -119,12 +126,12 @@ export default function Profile() {
             variant="ghost"
             onClick={() => {
               resetMockDb()
-              toast.success('Demo data reset')
+              toast.success(t('Demo data reset'))
               setTimeout(() => location.reload(), 400)
             }}
           >
             <RotateCcw className="size-4" aria-hidden />
-            Reset demo data
+            {t('Reset demo data')}
           </Button>
         )}
       </div>

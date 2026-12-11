@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { demoLogin } from '@/lib/demo'
+import { t } from '@/lib/i18n'
 
 // A thin strip on every screen in demo mode, so people can switch role or leave the demo
 // (the browser Back button can't return to the login screen while signed in).
@@ -34,14 +35,14 @@ export function DemoBar() {
 
   return (
     <div className="sticky top-0 z-50 box-content flex h-10 items-center pt-[env(safe-area-inset-top)] gap-2 bg-coral-500 px-3 text-[13px] text-white">
-      <span className="flex-1 truncate py-1.5 font-semibold">Demo mode</span>
+      <span className="flex-1 truncate py-1.5 font-semibold">{t('Demo mode')}</span>
       <button type="button" onClick={switchRole} disabled={busy} className="flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold hover:bg-white/15 disabled:opacity-60">
         <ArrowLeftRight className="size-3.5" aria-hidden />
-        {other === 'student' ? 'Student' : 'Supervisor'}
+        {other === 'student' ? t('Student') : t('Supervisor')}
       </button>
       <button type="button" onClick={signOut} className="flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-1 font-semibold hover:bg-white/30">
         <LogOut className="size-3.5" aria-hidden />
-        Exit demo
+        {t('Exit demo')}
       </button>
     </div>
   )

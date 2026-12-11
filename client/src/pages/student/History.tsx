@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import { t } from '@/lib/i18n'
 import { useMyRequests } from '@/lib/queries'
 import { Button, Page, Spinner } from '@/components/ui'
 import { RequestRow } from './Home'
@@ -11,8 +12,8 @@ export default function History() {
   return (
     <Page className="px-5 pt-safe">
       <header className="pb-6 pt-8">
-        <h1 className="text-[28px] font-extrabold tracking-tight">Your history</h1>
-        {data && data.length > 0 && <p className="text-muted">{done} cleaned since you joined</p>}
+        <h1 className="text-[28px] font-extrabold tracking-tight">{t('Your history')}</h1>
+        {data && data.length > 0 && <p className="text-muted">{t('{n} cleaned since you joined', { n: done })}</p>}
       </header>
       {isLoading ? (
         <Spinner />
@@ -24,10 +25,10 @@ export default function History() {
         </div>
       ) : (
         <div className="rounded-3xl bg-white p-8 text-center ring-1 ring-line">
-          <h2 className="text-lg font-bold">Your first request will show up here</h2>
-          <p className="mt-1 text-sm text-muted">Every request is kept with its times and feedback.</p>
+          <h2 className="text-lg font-bold">{t('Your first request will show up here')}</h2>
+          <p className="mt-1 text-sm text-muted">{t('Every request is kept with its times and feedback.')}</p>
           <Button className="mt-5" onClick={() => navigate('/student/new')}>
-            Request room cleaning
+            {t('Request room cleaning')}
           </Button>
         </div>
       )}

@@ -2,6 +2,7 @@ import { SendHorizontal } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
+import { t } from '@/lib/i18n'
 import { useFeedback, usePostFeedback } from '@/lib/queries'
 import type { Role } from '@/lib/types'
 import { cn, formatDay, formatTime } from '@/lib/utils'
@@ -22,11 +23,10 @@ export function FeedbackThread({ requestId, viewer }: { requestId: string; viewe
     })
   }
 
-  const other = viewer === 'student' ? 'your supervisor' : 'the student'
 
   return (
-    <section aria-label="Feedback">
-      <h2 className="mb-3 text-lg font-bold">Feedback</h2>
+    <section aria-label={t('Feedback')}>
+      <h2 className="mb-3 text-lg font-bold">{t('Feedback')}</h2>
       {isLoading ? (
         <Spinner className="py-4" />
       ) : data && data.length > 0 ? (
@@ -47,7 +47,7 @@ export function FeedbackThread({ requestId, viewer }: { requestId: string; viewe
                 >
                   <p>{f.message}</p>
                   <p className={cn('mt-0.5 text-xs', mine ? 'text-coral-100' : 'text-muted')}>
-                    {mine ? 'You' : (f.authorName ?? (f.authorRole === 'student' ? 'Student' : 'Supervisor'))} · {formatDay(f.createdAt)} {formatTime(f.createdAt)}
+                    {mine ? t('You') : (f.authorName ?? (f.authorRole === 'student' ? t('Student') : t('Supervisor')))} · {formatDay(f.createdAt)} {formatTime(f.createdAt)}
                   </p>
                 </motion.li>
               )
@@ -55,11 +55,11 @@ export function FeedbackThread({ requestId, viewer }: { requestId: string; viewe
           </AnimatePresence>
         </ul>
       ) : (
-        <p className="mb-4 text-sm text-muted">No messages yet. Anything you write here goes to {other}.</p>
+        <p className="mb-4 text-sm text-muted">{viewer === 'student' ? t('No messages yet. Anything you write here goes to your supervisor.') : t('No messages yet. Anything you write here goes to the student.')}</p>
       )}
       <form onSubmit={send} className="flex items-end gap-2">
         <label htmlFor={`fb-${requestId}`} className="sr-only">
-          Message
+          {t('Message')}
         </label>
         <textarea
           id={`fb-${requestId}`}
@@ -70,10 +70,10 @@ export function FeedbackThread({ requestId, viewer }: { requestId: string; viewe
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) send(e)
           }}
-          placeholder={viewer === 'student' ? 'The bathroom was missed' : 'Housekeeper will come at 2 PM'}
+          placeholder={viewer === 'student' ? t('The bathroom was missed') : t('Housekeeper will come at 2 PM')}
           className="max-h-32 min-h-12 flex-1 resize-none rounded-3xl bg-white px-4 py-3 text-base ring-1 ring-line placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-coral-400"
         />
-        <Button type="submit" size="icon" loading={post.isPending} aria-label="Send message">
+        <Button type="submit" size="icon" loading={post.isPending} aria-label={t('Send message')}>
           {!post.isPending && <SendHorizontal className="size-5" />}
         </Button>
       </form>
