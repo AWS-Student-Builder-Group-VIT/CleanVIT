@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n'
 import type { Block, CleaningRequest, Feedback, NewRequestInput, Session, Student } from '@/lib/types'
 
 /**
@@ -38,7 +39,8 @@ export class ApiError extends Error {
   status: number
   code?: string
   constructor(message: string, status = 400, code?: string) {
-    super(message)
+    // Shown to the user as is, so translate it (unknown server text stays in English).
+    super(t(message))
     this.status = status
     this.code = code
   }

@@ -1,4 +1,5 @@
 import type { Block, CleaningRequest, Feedback, FreeTime, NewRequestInput, RequestStatus, Session, Student } from '@/lib/types'
+import { t } from '@/lib/i18n'
 import { ApiError, type Api } from './types'
 
 // Talks to Sohum's Fastify backend (/server in the repo). Shapes follow server/openapi.json.
@@ -252,14 +253,14 @@ export const httpApi: Api = {
     const number = roomNo.trim().toUpperCase()
     const { items } = await call<Page<{ id: string; number: string }>>(`/blocks/${blockId}/rooms`)
     const room = items.find((r) => r.number.toUpperCase() === number)
-    if (!room) throw new ApiError(`Room ${number} isn't on this block's list. Check the number or pick another block.`, 404)
+    if (!room) throw new ApiError(t("Room {room} isn't on this block's list. Check the number or pick another block.", { room: number }), 404)
     try {
       await call('/me/profile', { method: 'PUT', body: { roomId: room.id } })
     } catch (err) {
       if ((err as ApiError).code !== 'PROFILE_LOCKED') throw err
       // An approved room can only change through the hostel office.
       await call('/me/room-change', { method: 'POST', body: { requestedRoomId: room.id } })
-      throw new ApiError(`Sent to the hostel office. Your room changes to ${number} once they approve it.`, 202, 'ROOM_CHANGE_SENT')
+      throw new ApiError(t('Sent to the hostel office. Your room changes to {room} once they approve it.', { room: number }), 202, 'ROOM_CHANGE_SENT')
     }
     const s = await loadSession()
     if (s.role !== 'student') throw new ApiError('Only students have a room.', 403)

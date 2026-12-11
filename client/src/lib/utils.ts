@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
+import { dateLocale, t } from './i18n'
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -13,7 +14,7 @@ export function isVitEmail(email: string) {
 
 export function formatTime(iso: string | null) {
   if (!iso) return '—'
-  return new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
+  return new Date(iso).toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })
 }
 
 export function formatDay(iso: string) {
@@ -21,9 +22,9 @@ export function formatDay(iso: string) {
   const today = new Date()
   const yesterday = new Date()
   yesterday.setDate(today.getDate() - 1)
-  if (d.toDateString() === today.toDateString()) return 'Today'
-  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday'
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+  if (d.toDateString() === today.toDateString()) return t('Today')
+  if (d.toDateString() === yesterday.toDateString()) return t('Yesterday')
+  return d.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })
 }
 
 export function minutesSince(iso: string, now = Date.now()) {
@@ -32,11 +33,11 @@ export function minutesSince(iso: string, now = Date.now()) {
 
 export function waitingLabel(iso: string, now = Date.now()) {
   const m = minutesSince(iso, now)
-  if (m < 1) return 'just now'
-  if (m < 60) return `${m} min`
+  if (m < 1) return t('just now')
+  if (m < 60) return t('{m} min', { m })
   const h = Math.floor(m / 60)
-  if (h < 24) return `${h} h ${m % 60} min`
-  return `${Math.floor(h / 24)} d`
+  if (h < 24) return t('{h} h {m} min', { h, m: m % 60 })
+  return t('{d} d', { d: Math.floor(h / 24) })
 }
 
 /** YYYY-MM-DD in the user's own time zone (not UTC). */
@@ -63,8 +64,8 @@ export function formatRange(from: string, to: string) {
 }
 
 export function formatFreeTime(ft: { date: string; from: string; to: string } | null | undefined) {
-  if (!ft) return 'Anytime'
-  const day = ft.date === localDate() ? 'Today' : ft.date === localDate(1) ? 'Tomorrow' : new Date(ft.date + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+  if (!ft) return t('Anytime')
+  const day = ft.date === localDate() ? t('Today') : ft.date === localDate(1) ? t('Tomorrow') : new Date(ft.date + 'T00:00').toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })
   return `${day}, ${formatRange(ft.from, ft.to)}`
 }
 
@@ -80,9 +81,9 @@ export function freeTimeState(ft: { date: string; from: string; to: string } | n
 
 export function greeting() {
   const h = new Date().getHours()
-  if (h < 12) return 'Good morning'
-  if (h < 17) return 'Good afternoon'
-  return 'Good evening'
+  if (h < 12) return t('Good morning')
+  if (h < 17) return t('Good afternoon')
+  return t('Good evening')
 }
 
 export function firstName(name: string) {

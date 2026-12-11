@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { forwardRef, useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import type { RequestStatus } from '@/lib/types'
+import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 const button = cva(
@@ -103,7 +104,7 @@ export function StatusPill({ status, className }: { status: RequestStatus; class
   return (
     <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1', statusStyle[status], className)}>
       <span className={cn('size-1.5 rounded-full', statusDot[status])} />
-      {statusLabel[status]}
+      {t(statusLabel[status])}
     </span>
   )
 }
@@ -149,7 +150,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
     <AnimatePresence>
       {open && (
         <motion.div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-          <button aria-label="Close" className="absolute inset-0 bg-ink/40" onClick={onClose} />
+          <button aria-label={t('Close')} className="absolute inset-0 bg-ink/40" onClick={onClose} />
           <motion.div
             role="dialog"
             aria-modal="true"
@@ -171,7 +172,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
 export function Spinner({ className }: { className?: string }) {
   return (
     <div className={cn('flex justify-center py-10 text-coral-500', className)}>
-      <Loader2 className="size-6 animate-spin" aria-label="Loading" />
+      <Loader2 className="size-6 animate-spin" aria-label={t('Loading')} />
     </div>
   )
 }

@@ -6,8 +6,10 @@ import { api } from '@/lib/api'
 import { DEMO_SUPERVISOR_PASSWORD, SEED_BLOCKS, SEED_STUDENTS } from '@/lib/api/seed'
 import { useAuth } from '@/lib/auth'
 import { demoLogin } from '@/lib/demo'
+import { t } from '@/lib/i18n'
 import { cn, COMMON_SUPERVISOR_ID, isVitEmail, LAST_BLOCK_KEY, OPEN_SUPERVISOR_KEY, VIT_EMAIL_DOMAIN } from '@/lib/utils'
 import { GOOGLE_CLIENT_ID, GoogleSignIn } from '@/components/GoogleSignIn'
+import { LanguagePicker } from '@/components/LanguagePicker'
 import { Partners } from '@/components/Partners'
 import { Button, ErrorNote, Input, Page } from '@/components/ui'
 
@@ -86,7 +88,7 @@ export default function Login() {
 
   const studentSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!isVitEmail(email)) return setError(`Use your @${VIT_EMAIL_DOMAIN} email.`)
+    if (!isVitEmail(email)) return setError(t('Use your @{domain} email.', { domain: VIT_EMAIL_DOMAIN }))
     setBusy(true)
     setError('')
     try {
@@ -125,11 +127,11 @@ export default function Login() {
 
   const supervisorSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!username.trim() || !password) return setError('Enter your username and password.')
+    if (!username.trim() || !password) return setError(t('Enter your username and password.'))
     // The common ID signs in to the picked block's own account (e.g. block D -> supD), so the
     // server still keeps every block separate. A block's own ID (supA, supB …) also still works.
     const common = username.trim().toLowerCase() === COMMON_SUPERVISOR_ID
-    if (common && !block) return setError('Pick your hostel block.')
+    if (common && !block) return setError(t('Pick your hostel block.'))
     const account = common ? `sup${block}` : username
     setBusy(true)
     setError('')
@@ -157,36 +159,37 @@ export default function Login() {
       <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-coral-100/70" />
       <div aria-hidden className="pointer-events-none absolute -right-6 top-40 size-24 rounded-full bg-coral-200/60" />
 
-      <div className="relative mt-12">
-        <img src="/logo-full.png" alt="CleanVIT: your room, sorted" className="h-16 w-auto max-w-full" />
+      <LanguagePicker className="relative mt-5 justify-end" />
+      <div className="relative mt-6">
+        <img src="/logo-full.png" alt={t('CleanVIT: your room, sorted')} className="h-16 w-auto max-w-full" />
       </div>
 
       <div className="relative mt-auto pb-8 pt-16">
         <h1 className="text-[44px] font-extrabold leading-[1.02] tracking-tight">
-          Your room,
+          {t('Your room,')}
           <br />
-          <span className="text-coral-500">sorted.</span>
+          <span className="text-coral-500">{t('sorted.')}</span>
         </h1>
-        <p className="mt-4 max-w-xs text-[17px] text-muted">Request hostel room cleaning, track it live, and confirm when it's done. No more WhatsApp threads.</p>
+        <p className="mt-4 max-w-xs text-[17px] text-muted">{t("Request hostel room cleaning, track it live, and confirm when it's done. No more WhatsApp threads.")}</p>
 
         <AnimatePresence mode="wait">
           {mode === 'start' && (
             <motion.div key="start" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-10 space-y-3">
               <Button size="lg" variant="secondary" className="h-14 text-[15px]" onClick={() => go('student')}>
                 <GoogleMark />
-                Continue with VIT Google
+                {t('Continue with VIT Google')}
               </Button>
-              <p className="text-center text-xs text-muted">Only @{VIT_EMAIL_DOMAIN} accounts</p>
+              <p className="text-center text-xs text-muted">{t('Only @{domain} accounts', { domain: VIT_EMAIL_DOMAIN })}</p>
               <Button size="lg" variant="ghost" onClick={() => go('supervisor')}>
                 <Lock className="size-4" aria-hidden />
-                I'm a block supervisor
+                {t("I'm a block supervisor")}
               </Button>
               {api.mode === 'mock' && (
                 <div className="mt-4 rounded-3xl border border-coral-100 bg-white/70 p-3">
-                  <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-coral-700">Try the demo · no sign-in</p>
+                  <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-coral-700">{t('Try the demo · no sign-in')}</p>
                   <div className="grid grid-cols-2 gap-2">
-                    <DemoButton icon={<GraduationCap className="size-4" aria-hidden />} title="Student" sub={`${SEED_STUDENTS[0].name.split(' ')[0]} · A-${SEED_STUDENTS[0].roomNo}`} disabled={busy} onClick={() => demoSignIn('student')} />
-                    <DemoButton icon={<ClipboardList className="size-4" aria-hidden />} title="Supervisor" sub="A-block" disabled={busy} onClick={() => demoSignIn('supervisor')} />
+                    <DemoButton icon={<GraduationCap className="size-4" aria-hidden />} title={t('Student')} sub={`${SEED_STUDENTS[0].name.split(' ')[0]} · A-${SEED_STUDENTS[0].roomNo}`} disabled={busy} onClick={() => demoSignIn('student')} />
+                    <DemoButton icon={<ClipboardList className="size-4" aria-hidden />} title={t('Supervisor')} sub={t('{block}-block', { block: 'A' })} disabled={busy} onClick={() => demoSignIn('supervisor')} />
                   </div>
                   {error && <ErrorNote message={error} />}
                 </div>
@@ -198,23 +201,23 @@ export default function Login() {
             <motion.form key="student" onSubmit={studentSubmit} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-8 space-y-3">
               {showGoogle && <GoogleSignIn domain={VIT_EMAIL_DOMAIN} onToken={googleSignIn} />}
               {api.mode === 'http' && !showGoogle && !DEV_LOGIN && (
-                <ErrorNote message="Google sign-in isn't set up yet. Add VITE_GOOGLE_CLIENT_ID to client/.env." />
+                <ErrorNote message={t("Google sign-in isn't set up yet. Add VITE_GOOGLE_CLIENT_ID to client/.env.")} />
               )}
               {showEmailForm && (
                 <>
                   <p className="rounded-2xl bg-coral-50 px-4 py-3 text-sm text-coral-800">
                     {api.mode === 'mock'
-                      ? `Demo mode: Google sign-in is simulated. Type any @${VIT_EMAIL_DOMAIN} email.`
-                      : 'Dev login: type the email of a student seeded in the backend.'}
+                      ? t('Demo mode: Google sign-in is simulated. Type any @{domain} email.', { domain: VIT_EMAIL_DOMAIN })
+                      : t('Dev login: type the email of a student seeded in the backend.')}
                   </p>
                   <label className="block text-sm font-semibold" htmlFor="email">
-                    VIT email
+                    {t('VIT email')}
                   </label>
                   <Input id="email" type="email" inputMode="email" autoComplete="email" placeholder={`rahul.sharma2023@${VIT_EMAIL_DOMAIN}`} value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
                   {api.mode === 'mock' && (
                     <>
                       <label className="block text-sm font-semibold" htmlFor="name">
-                        Your name
+                        {t('Your name')}
                       </label>
                       <Input id="name" autoComplete="name" placeholder="Rahul Sharma" value={name} onChange={(e) => setName(e.target.value)} />
                     </>
@@ -224,14 +227,14 @@ export default function Login() {
               {error && <ErrorNote message={error} />}
               {showEmailForm ? (
                 <Button size="lg" type="submit" loading={busy} className="h-14">
-                  Continue
+                  {t('Continue')}
                 </Button>
               ) : (
-                busy && <p className="text-center text-sm text-muted">Signing you in…</p>
+                busy && <p className="text-center text-sm text-muted">{t('Signing you in…')}</p>
               )}
               <Button size="lg" variant="ghost" type="button" onClick={() => go('start')}>
                 <ArrowLeft className="size-4" aria-hidden />
-                Back
+                {t('Back')}
               </Button>
             </motion.form>
           )}
@@ -239,7 +242,7 @@ export default function Login() {
           {mode === 'supervisor' && (
             <motion.form key="sup" onSubmit={supervisorSubmit} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-8 space-y-3">
               <fieldset>
-                <legend className="mb-2 block text-sm font-semibold">Hostel block</legend>
+                <legend className="mb-2 block text-sm font-semibold">{t('Hostel block')}</legend>
                 <div className="grid grid-cols-5 gap-2">
                   {SEED_BLOCKS.map((b) => (
                     <button
@@ -262,32 +265,32 @@ export default function Login() {
                 </div>
               </fieldset>
               <label className="block text-sm font-semibold" htmlFor="username">
-                Username
+                {t('Username')}
               </label>
               <Input id="username" autoComplete="username" autoCapitalize="none" placeholder={COMMON_SUPERVISOR_ID} value={username} onChange={(e) => setUsername(e.target.value)} />
               <label className="block text-sm font-semibold" htmlFor="password">
-                Password
+                {t('Password')}
               </label>
               <Input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
               {api.mode === 'mock' && (
                 <p className="rounded-2xl bg-coral-50 px-4 py-3 text-sm text-coral-800">
-                  Demo: username "{COMMON_SUPERVISOR_ID}" · password {DEMO_SUPERVISOR_PASSWORD} · pick any block
+                  {t('Demo: username "{user}" · password {password} · pick any block', { user: COMMON_SUPERVISOR_ID, password: DEMO_SUPERVISOR_PASSWORD })}
                 </p>
               )}
               {error && <ErrorNote message={error} />}
               <Button size="lg" type="submit" loading={busy} className="h-14">
-                {block && username.trim().toLowerCase() === COMMON_SUPERVISOR_ID ? `Sign in to ${block}-block` : 'Sign in'}
+                {block && username.trim().toLowerCase() === COMMON_SUPERVISOR_ID ? t('Sign in to {block}-block', { block }) : t('Sign in')}
               </Button>
               <Button size="lg" variant="ghost" type="button" onClick={() => go('start')}>
                 <ArrowLeft className="size-4" aria-hidden />
-                Back
+                {t('Back')}
               </Button>
             </motion.form>
           )}
         </AnimatePresence>
 
         <p className="mt-8 text-center text-xs text-muted">
-          <Link to="/privacy" className="underline">Privacy policy</Link>
+          <Link to="/privacy" className="underline">{t('Privacy policy')}</Link>
         </p>
         <Partners className="mt-10" />
       </div>
