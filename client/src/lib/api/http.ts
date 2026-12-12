@@ -100,24 +100,39 @@ const STATUS: Record<ApiStatus, RequestStatus> = {
   UNCONFIRMED: 'UNCONFIRMED',
 }
 
-// The backend has no "areas" field and stores one preferred start time. The app keeps both
-// by writing a readable first line into the note: "Cleaning: Full room, Washroom (left wing) | free until 16:00".
+// The backend has no "areas" field and stores one preferred start time. The app keeps the rest
+// in a readable first line of the note:
+//   "Cleaning: Full room, Washroom (left wing) | free until 16:00 | then 2026-12-13 10:00-12:00"
+// preferredTime is the first slot's start; "free until" is its end; "then" is the next day's slot.
 const AREAS_PREFIX = 'Cleaning: '
-const UNTIL = ' | free until '
+const UNTIL = 'free until '
+const THEN = 'then '
+const SEP = ' | '
 const NOTE_MAX = 300
 
-function encodeNote({ areas, note, freeTime }: NewRequestInput) {
-  const head = `${AREAS_PREFIX}${areas.join(', ')}${freeTime ? `${UNTIL}${freeTime.to}` : ''}`
+function encodeNote({ areas, note, freeTimes }: NewRequestInput) {
+  const [first, ...more] = freeTimes
+  const parts = [`${AREAS_PREFIX}${areas.join(', ')}`]
+  if (first) parts.push(`${UNTIL}${first.to}`)
+  for (const f of more) parts.push(`${THEN}${f.date} ${f.from}-${f.to}`)
+  const head = parts.join(SEP)
   const body = note.trim()
   return (body ? `${head}\n${body}` : head).slice(0, NOTE_MAX)
 }
 
-function decodeNote(raw: string | null): { areas: string[]; note: string; until: string | null } {
+function decodeNote(raw: string | null): { areas: string[]; note: string; until: string | null; more: FreeTime[] } {
   const text = raw ?? ''
-  if (!text.startsWith(AREAS_PREFIX)) return { areas: [], note: text, until: null }
+  if (!text.startsWith(AREAS_PREFIX)) return { areas: [], note: text, until: null, more: [] }
   const [head, ...rest] = text.split('\n')
-  const [areaPart, until] = head.slice(AREAS_PREFIX.length).split(UNTIL)
-  return { areas: areaPart.split(',').map((a) => a.trim()).filter(Boolean), note: rest.join('\n'), until: until?.trim() || null }
+  const [areaPart, ...tags] = head.slice(AREAS_PREFIX.length).split(SEP)
+  let until: string | null = null
+  const more: FreeTime[] = []
+  for (const tag of tags) {
+    if (tag.startsWith(UNTIL)) until = tag.slice(UNTIL.length).trim() || null
+    const m = tag.startsWith(THEN) && /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})-(\d{2}:\d{2})$/.exec(tag.slice(THEN.length).trim())
+    if (m) more.push({ date: m[1], from: m[2], to: m[3] })
+  }
+  return { areas: areaPart.split(',').map((a) => a.trim()).filter(Boolean), note: rest.join('\n'), until, more }
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -138,7 +153,8 @@ const blockLabel = (name: string) => (/^[A-Z0-9]{1,3}$/i.test(name) ? `${name.to
 let current: Session | null = null
 
 function toRequest(r: ApiRequest): CleaningRequest {
-  const { areas, note, until } = decodeNote(r.note)
+  const { areas, note, until, more } = decodeNote(r.note)
+  const first = toFreeTime(r.preferredTime, until)
   const student = current?.role === 'student' ? current.user : null
   return {
     id: r.id,
@@ -148,7 +164,7 @@ function toRequest(r: ApiRequest): CleaningRequest {
     roomNo: r.roomNumber ?? student?.roomNo ?? '',
     areas,
     note,
-    freeTime: toFreeTime(r.preferredTime, until),
+    freeTimes: first ? [first, ...more] : more,
     status: STATUS[r.status],
     createdAt: r.createdAt,
     assignedAt: r.assignedAt,
@@ -280,7 +296,8 @@ export const httpApi: Api = {
   },
 
   async createRequest(_token, input) {
-    const preferredTime = input.freeTime ? new Date(`${input.freeTime.date}T${input.freeTime.from}`).toISOString() : undefined
+    const first = input.freeTimes[0]
+    const preferredTime = first ? new Date(`${first.date}T${first.from}`).toISOString() : undefined
     const r = await call<ApiRequest>('/requests', { method: 'POST', body: { note: encodeNote(input), preferredTime } })
     return toRequest(r)
   },

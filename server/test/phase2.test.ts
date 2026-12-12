@@ -12,7 +12,7 @@ import {
 import { buildApp } from '../src/app.js';
 import type { GoogleTokenVerifier } from '../src/lib/google.js';
 import type { Notifier, NotificationEvent, NotificationPayload } from '../src/modules/notifications/notifier.js';
-import { runAutoClose } from '../src/modules/jobs/autoClose.js';
+import { autoCloseDeadline, runAutoClose, startOfIstDay } from '../src/modules/jobs/autoClose.js';
 
 describe('Phase 2: Feedback, Full Lifecycle, Admin, Imports, and Auto-Close', () => {
   let prisma: PrismaClient;
@@ -217,6 +217,16 @@ describe('Phase 2: Feedback, Full Lifecycle, Admin, Imports, and Auto-Close', ()
       headers: { authorization: s1Auth.authorization },
     });
     expect(reopenExpired.statusCode).toBe(409);
+  });
+
+  it('auto-close deadline is midnight IST at the end of the day after assignment', () => {
+    // 09:00 IST on 12 Dec = 03:30 UTC. Deadline: midnight IST starting 14 Dec = 18:30 UTC on 13 Dec.
+    expect(autoCloseDeadline(new Date('2026-12-12T03:30:00Z'), 2).toISOString()).toBe('2026-12-13T18:30:00.000Z');
+    // 23:50 IST on 12 Dec (18:20 UTC) is still 12 Dec in India: same deadline.
+    expect(autoCloseDeadline(new Date('2026-12-12T18:20:00Z'), 2).toISOString()).toBe('2026-12-13T18:30:00.000Z');
+    // 00:10 IST on 13 Dec (18:40 UTC on 12 Dec) is the next India day: one day later.
+    expect(autoCloseDeadline(new Date('2026-12-12T18:40:00Z'), 2).toISOString()).toBe('2026-12-14T18:30:00.000Z');
+    expect(startOfIstDay(new Date('2026-12-12T18:40:00Z')).toISOString()).toBe('2026-12-12T18:30:00.000Z');
   });
 
   it('auto-closes only stale ASSIGNED requests and records system event', async () => {

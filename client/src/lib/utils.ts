@@ -24,6 +24,9 @@ export function formatDay(iso: string) {
   yesterday.setDate(today.getDate() - 1)
   if (d.toDateString() === today.toDateString()) return t('Today')
   if (d.toDateString() === yesterday.toDateString()) return t('Yesterday')
+  const tomorrow = new Date()
+  tomorrow.setDate(today.getDate() + 1)
+  if (d.toDateString() === tomorrow.toDateString()) return t('Tomorrow')
   return d.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })
 }
 
@@ -67,6 +70,28 @@ export function formatFreeTime(ft: { date: string; from: string; to: string } | 
   if (!ft) return t('Anytime')
   const day = ft.date === localDate() ? t('Today') : ft.date === localDate(1) ? t('Tomorrow') : new Date(ft.date + 'T00:00').toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })
   return `${day}, ${formatRange(ft.from, ft.to)}`
+}
+
+/** All slots, e.g. "Today, 2 – 4 PM · Tomorrow, 10 AM – 12 PM". */
+export function formatFreeTimes(fts: { date: string; from: string; to: string }[]) {
+  return fts.length ? fts.map(formatFreeTime).join(' · ') : t('Anytime')
+}
+
+/** The slot that matters now: the first one that hasn't ended yet, else the last one. */
+export function activeFreeTime<T extends { date: string; to: string }>(fts: T[], now = Date.now()): T | null {
+  return fts.find((f) => new Date(`${f.date}T${f.to}`).getTime() > now) ?? fts[fts.length - 1] ?? null
+}
+
+/**
+ * When an assigned request closes by itself if the student never taps Done: the end of the
+ * day after it was assigned (today + tomorrow). The server uses the same rule (India time).
+ */
+export function autoCloseAt(assignedAt: string) {
+  const IST = (5 * 60 + 30) * 60_000 // India has no daylight saving
+  const DAY = 86_400_000
+  const ist = new Date(assignedAt).getTime() + IST
+  const startOfDay = ist - (ist % DAY) - IST
+  return startOfDay + 2 * DAY - 60_000 // 11:59 PM the next day
 }
 
 /** 'now' when the slot is happening, 'past' when it ended, otherwise 'later'. */

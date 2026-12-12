@@ -19,13 +19,21 @@ export const SLOTS = [
   { from: '16:00', to: '18:00' },
 ]
 
-export type Day = 'today' | 'tomorrow' | 'anytime'
-export interface FreeTimeValue {
-  day: Day
-  /** 'HH:MM-HH:MM' for a slot, 'custom' for own times, '' for none yet */
+export type Day = 'today' | 'tomorrow'
+
+/** One day's answer. slot: 'HH:MM-HH:MM', 'custom' (own times), 'none' (not in the room
+ *  today), 'anytime' (any time tomorrow, 8 AM – 6 PM) or '' (not answered yet). */
+export interface DayChoice {
   slot: string
   customFrom: string
   customTo: string
+}
+
+/** The student gives a time for today and for tomorrow, so if the housekeeper can't make it
+ *  today, the supervisor already knows when to send them tomorrow. */
+export interface FreeTimeValue {
+  today: DayChoice
+  tomorrow: DayChoice
 }
 
 const nowHHMM = (now: number) => {
@@ -40,36 +48,117 @@ export function openSlots(day: Day, now: number) {
   return SLOTS.filter((s) => s.to > hhmm)
 }
 
-export function defaultFreeTime(now = Date.now()): FreeTimeValue {
-  return { day: openSlots('today', now).length > 0 ? 'today' : 'tomorrow', slot: '', customFrom: '', customTo: '' }
+const empty = (): DayChoice => ({ slot: '', customFrom: '', customTo: '' })
+
+export function defaultFreeTime(): FreeTimeValue {
+  return { today: empty(), tomorrow: empty() }
 }
 
-/** Turns the picker state into the API value, or an error message to show. */
-export function toFreeTime(v: FreeTimeValue, now = Date.now()): { value: FreeTime | null } | { error: string } {
-  if (v.day === 'anytime') return { value: null }
-  const date = localDate(v.day === 'today' ? 0 : 1)
-  if (!v.slot) return { error: t('Pick a time you are free, or choose Anytime.') }
-  if (v.slot === 'custom') {
-    if (!v.customFrom || !v.customTo) return { error: t('Enter both a start and an end time.') }
-    if (v.customFrom >= v.customTo) return { error: t('The end time must be after the start time.') }
-    if (v.day === 'today' && v.customTo <= nowHHMM(now)) return { error: t('That time has already passed today.') }
-    return { value: { date, from: v.customFrom, to: v.customTo } }
+/** Turns the picker state into the slots to send, or an error message to show. */
+export function toFreeTimes(v: FreeTimeValue, now = Date.now()): { value: FreeTime[] } | { error: string } {
+  const out: FreeTime[] = []
+  const todayOpen = openSlots('today', now).length > 0
+  for (const day of ['today', 'tomorrow'] as const) {
+    const c = v[day]
+    if (day === 'today' && (!todayOpen || c.slot === 'none')) continue
+    const date = localDate(day === 'today' ? 0 : 1)
+    if (!c.slot) return { error: day === 'today' ? t('Pick when you are free today, or choose "Not in my room today".') : t('Pick when you are free tomorrow, or choose "Anytime tomorrow".') }
+    if (c.slot === 'anytime') {
+      out.push({ date, from: '08:00', to: '18:00' })
+    } else if (c.slot === 'custom') {
+      if (!c.customFrom || !c.customTo) return { error: t('Enter both a start and an end time.') }
+      if (c.customFrom >= c.customTo) return { error: t('The end time must be after the start time.') }
+      if (day === 'today' && c.customTo <= nowHHMM(now)) return { error: t('That time has already passed today.') }
+      out.push({ date, from: c.customFrom, to: c.customTo })
+    } else {
+      const [from, to] = c.slot.split('-')
+      out.push({ date, from, to })
+    }
   }
-  const [from, to] = v.slot.split('-')
-  return { value: { date, from, to } }
+  return { value: out }
+}
+
+function DayPicker({ day, value, onChange, now }: { day: Day; value: DayChoice; onChange: (v: DayChoice) => void; now: number }) {
+  const slots = openSlots(day, now)
+  const hhmm = nowHHMM(now)
+  const skip = day === 'today' ? { key: 'none', label: t('Not in my room today') } : { key: 'anytime', label: t('Anytime tomorrow') }
+  const tile = (selected: boolean) =>
+    cn(
+      'flex h-14 flex-col items-center justify-center rounded-2xl text-sm font-bold transition active:scale-95',
+      selected ? 'bg-coral-500 text-white' : 'bg-white text-ink ring-1 ring-line hover:ring-coral-300',
+    )
+
+  return (
+    <div className="rounded-3xl bg-sand/60 p-3 ring-1 ring-line" role="group" aria-label={day === 'today' ? t('Today') : t('Tomorrow')}>
+      <p className="px-1 pb-2 text-sm font-bold">{day === 'today' ? t('Today') : t('Tomorrow')}</p>
+      {slots.length === 0 ? (
+        <p className="px-1 pb-1 text-sm text-muted">{t("It's too late for a cleaning today. Pick a time for tomorrow.")}</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {slots.map((s) => {
+              const key = `${s.from}-${s.to}`
+              const isNow = day === 'today' && s.from <= hhmm
+              return (
+                <button key={key} type="button" aria-pressed={value.slot === key} onClick={() => onChange({ ...value, slot: key })} className={tile(value.slot === key)}>
+                  <span className="whitespace-nowrap">{formatRange(s.from, s.to)}</span>
+                  {isNow && <span className={cn('text-[11px] font-semibold', value.slot === key ? 'text-coral-100' : 'text-coral-600')}>{t('Free now')}</span>}
+                </button>
+              )
+            })}
+            <button
+              type="button"
+              aria-pressed={value.slot === 'custom'}
+              onClick={() => onChange({ ...value, slot: 'custom' })}
+              className={cn(tile(value.slot === 'custom'), value.slot !== 'custom' && 'text-muted ring-dashed')}
+            >
+              {t('Other time')}
+            </button>
+          </div>
+          <div className="pt-2">
+            <Chip selected={value.slot === skip.key} onClick={() => onChange({ ...value, slot: skip.key })}>
+              {skip.label}
+            </Chip>
+          </div>
+        </>
+      )}
+
+      <AnimatePresence initial={false}>
+        {value.slot === 'custom' && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+            <Theme theme={neutralTheme} mode="light">
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <TimeInput
+                  label={t('From')}
+                  hourFormat="12h"
+                  increment={15}
+                  min={'08:00' as ISOTimeString}
+                  max={'18:00' as ISOTimeString}
+                  placeholder={t('Start')}
+                  value={(value.customFrom || undefined) as ISOTimeString | undefined}
+                  onChange={(v) => onChange({ ...value, customFrom: v ?? '' })}
+                />
+                <TimeInput
+                  label={t('To')}
+                  hourFormat="12h"
+                  increment={15}
+                  min={(value.customFrom || '08:00') as ISOTimeString}
+                  max={'18:00' as ISOTimeString}
+                  placeholder={t('End')}
+                  value={(value.customTo || undefined) as ISOTimeString | undefined}
+                  onChange={(v) => onChange({ ...value, customTo: v ?? '' })}
+                />
+              </div>
+            </Theme>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
 }
 
 export function FreeTimePicker({ value, onChange }: { value: FreeTimeValue; onChange: (v: FreeTimeValue) => void }) {
   const now = useNow(60_000)
-  const slots = openSlots(value.day, now)
-  const hhmm = nowHHMM(now)
-  const todayOpen = openSlots('today', now).length > 0
-
-  const setDay = (day: Day) => {
-    const stillValid = value.slot === 'custom' || (openSlots(day, now).some((s) => `${s.from}-${s.to}` === value.slot) && day !== 'anytime')
-    onChange({ ...value, day, slot: stillValid ? value.slot : '' })
-  }
-
   return (
     <fieldset>
       <legend className="mb-1 flex items-center gap-2 text-sm font-semibold">
@@ -79,94 +168,13 @@ export function FreeTimePicker({ value, onChange }: { value: FreeTimeValue; onCh
       <p className="mb-3 flex gap-2 rounded-2xl bg-coral-50 px-4 py-3 text-sm text-coral-900">
         <Info className="mt-0.5 size-4 shrink-0 text-coral-600" aria-hidden />
         <span>
-          <b className="font-bold">{t('Please be in your room during the time you pick.')}</b> {t('If no one is there, the housekeeper may not be able to clean.')}
+          <b className="font-bold">{t('Give a time for today and for tomorrow.')}</b> {t("If the housekeeper can't come today, they come in your time tomorrow. Please be in your room then.")}
         </span>
       </p>
-
-      <div className="flex flex-wrap gap-2" role="group" aria-label={t('Day')}>
-        {todayOpen && (
-          <Chip selected={value.day === 'today'} onClick={() => setDay('today')}>
-            {t('Today')}
-          </Chip>
-        )}
-        <Chip selected={value.day === 'tomorrow'} onClick={() => setDay('tomorrow')}>
-          {t('Tomorrow')}
-        </Chip>
-        <Chip selected={value.day === 'anytime'} onClick={() => setDay('anytime')}>
-          {t('Anytime')}
-        </Chip>
+      <div className="space-y-3">
+        <DayPicker day="today" now={now} value={value.today} onChange={(today) => onChange({ ...value, today })} />
+        <DayPicker day="tomorrow" now={now} value={value.tomorrow} onChange={(tomorrow) => onChange({ ...value, tomorrow })} />
       </div>
-
-      <AnimatePresence initial={false}>
-        {value.day !== 'anytime' && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            className="overflow-hidden"
-          >
-            <div className="grid grid-cols-2 gap-2 pt-3 sm:grid-cols-3" role="group" aria-label={t('Time')}>
-              {slots.map((s) => {
-                const key = `${s.from}-${s.to}`
-                const isNow = value.day === 'today' && s.from <= hhmm
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={value.slot === key}
-                    onClick={() => onChange({ ...value, slot: key })}
-                    className={cn(
-                      'flex h-14 flex-col items-center justify-center rounded-2xl text-sm font-bold transition active:scale-95',
-                      value.slot === key ? 'bg-coral-500 text-white' : 'bg-white text-ink ring-1 ring-line hover:ring-coral-300',
-                    )}
-                  >
-                    <span className="whitespace-nowrap">{formatRange(s.from, s.to)}</span>
-                    {isNow && <span className={cn('text-[11px] font-semibold', value.slot === key ? 'text-coral-100' : 'text-coral-600')}>{t('Free now')}</span>}
-                  </button>
-                )
-              })}
-              <button
-                type="button"
-                aria-pressed={value.slot === 'custom'}
-                onClick={() => onChange({ ...value, slot: 'custom' })}
-                className={cn(
-                  'h-14 rounded-2xl text-sm font-bold transition active:scale-95',
-                  value.slot === 'custom' ? 'bg-coral-500 text-white' : 'bg-white text-muted ring-1 ring-dashed ring-line hover:text-ink',
-                )}
-              >
-                {t('Other time')}
-              </button>
-            </div>
-
-            {value.slot === 'custom' && (
-              <Theme theme={neutralTheme} mode="light">
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <TimeInput
-                    label={t('From')}
-                    hourFormat="12h"
-                    increment={15}
-                    min={'08:00' as ISOTimeString}
-                    max={'18:00' as ISOTimeString}
-                    placeholder={t('Start')}
-                    value={(value.customFrom || undefined) as ISOTimeString | undefined}
-                    onChange={(v) => onChange({ ...value, customFrom: v ?? '' })}
-                  />
-                  <TimeInput
-                    label={t('To')}
-                    hourFormat="12h"
-                    increment={15}
-                    min={(value.customFrom || '08:00') as ISOTimeString}
-                    max={'18:00' as ISOTimeString}
-                    placeholder={t('End')}
-                    value={(value.customTo || undefined) as ISOTimeString | undefined}
-                    onChange={(v) => onChange({ ...value, customTo: v ?? '' })}
-                  />
-                </div>
-              </Theme>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
     </fieldset>
   )
 }

@@ -253,4 +253,16 @@ export const hi: Record<string, string> = {
   "Too many tries. Wait a minute and try again.": "बहुत ज़्यादा कोशिशें। एक मिनट रुककर फिर कोशिश करें।",
   "Something went wrong. Try again.": "कुछ गड़बड़ हो गई। फिर से कोशिश करें।",
   "Waking up the server. The first sign-in can take up to a minute.": "सर्वर चालू हो रहा है। पहली बार साइन इन में एक मिनट तक लग सकता है।",
+  // Two-day window: a time for today and tomorrow; auto-close at the end of tomorrow.
+  "Pick when you are free today, or choose \"Not in my room today\".": "आज आप कब खाली हैं वह चुनें, या \"आज कमरे में नहीं\" चुनें।",
+  "Pick when you are free tomorrow, or choose \"Anytime tomorrow\".": "कल आप कब खाली हैं वह चुनें, या \"कल कभी भी\" चुनें।",
+  "Not in my room today": "आज कमरे में नहीं",
+  "Anytime tomorrow": "कल कभी भी",
+  "It's too late for a cleaning today. Pick a time for tomorrow.": "आज सफ़ाई के लिए देर हो चुकी है। कल का समय चुनें।",
+  "Give a time for today and for tomorrow.": "आज और कल, दोनों का समय दें।",
+  "If the housekeeper can't come today, they come in your time tomorrow. Please be in your room then.": "अगर सफ़ाई कर्मचारी आज नहीं आ पाए, तो वे कल आपके दिए समय पर आएँगे। कृपया उस समय कमरे में रहें।",
+  "Backup: {time}": "दूसरा समय: {time}",
+  "If they can't make it, they come {time}.": "अगर वे नहीं आ पाए, तो {time} आएँगे।",
+  "Tap \"Mark cleaning done\" once your room is clean. Otherwise it closes by itself ({time}).": "कमरा साफ़ होने पर \"सफ़ाई हो गई\" दबाएँ। वरना यह अपने आप बंद हो जाएगा ({time})।",
+  "Closes by itself ({time}) if the student doesn't mark it done.": "अगर छात्र इसे पूरा नहीं करता, तो यह अपने आप बंद हो जाएगा ({time})।",
 }

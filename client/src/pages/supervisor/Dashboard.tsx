@@ -9,7 +9,7 @@ import { useAssignRequest, useBlockRequests, useNow } from '@/lib/queries'
 import { isOpen, tabOf, type CleaningRequest, type TabStatus } from '@/lib/types'
 import { cn, formatDay, formatTime, minutesSince, waitingLabel } from '@/lib/utils'
 import { supervisorTabs, useSupervisorTab, useSwitchBlock } from '@/components/layouts'
-import { FreeTimeBadge } from '@/components/FreeTime'
+import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
 import { Button, Logo, Page, Spinner, StatusPill } from '@/components/ui'
 
 const empty: Record<TabStatus, { title: string; body: string }> = {
@@ -63,6 +63,7 @@ function Row({ r, now }: { r: CleaningRequest; now: number }) {
             </p>
           )}
           {isOpen(r.status) && <FreeTimeBadge request={r} className="mt-1.5" />}
+          <AutoCloseNote request={r} who="supervisor" className="mt-1.5" />
         </div>
       </Link>
       <div className="whitespace-nowrap text-right text-sm">

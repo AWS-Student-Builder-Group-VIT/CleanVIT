@@ -5,8 +5,8 @@ import { toast } from 'sonner'
 import { areasLabel, t } from '@/lib/i18n'
 import { useCancelRequest, useConfirmRequest, useRequest } from '@/lib/queries'
 import { FeedbackThread } from '@/components/FeedbackThread'
-import { BeInRoomNote } from '@/components/FreeTime'
-import { formatFreeTime, shortId } from '@/lib/utils'
+import { AutoCloseNote, BeInRoomNote } from '@/components/FreeTime'
+import { formatFreeTimes, shortId } from '@/lib/utils'
 import { StatusTracker, Timeline } from '@/components/StatusTracker'
 import { Button, Card, ErrorNote, Page, Sheet, Spinner, StatusPill } from '@/components/ui'
 
@@ -36,6 +36,7 @@ export default function RequestDetail() {
         <div className="space-y-4">
           <StatusTracker request={r} compact />
           <BeInRoomNote request={r} />
+          <AutoCloseNote request={r} who="student" className="px-2" />
           {r.status === 'ASSIGNED' && (
             <Button size="lg" className="h-14" onClick={() => setAsking(true)}>
               <Sparkles className="size-5" aria-hidden />
@@ -56,7 +57,7 @@ export default function RequestDetail() {
               </p>
               <p className="mt-1">
                 <span className="text-muted">{t("You're free:")} </span>
-                <span className="font-semibold">{formatFreeTime(r.freeTime)}</span>
+                <span className="font-semibold">{formatFreeTimes(r.freeTimes)}</span>
               </p>
               {r.note && (
                 <p className="mt-1">

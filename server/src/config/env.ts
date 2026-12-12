@@ -64,7 +64,9 @@ export const envSchema = z
     }),
 
     AUTO_APPROVE_MANUAL_PROFILES: booleanStringDefaultTrue,
-    AUTO_CLOSE_HOURS: z.coerce.number().positive().default(48),
+    // An assigned request the student never marks done closes at midnight (India time) at the
+    // end of this many calendar days, counting the day it was assigned. 2 = today + tomorrow.
+    AUTO_CLOSE_DAYS: z.coerce.number().int().positive().default(2),
     REOPEN_WINDOW_HOURS: z.coerce.number().positive().default(24),
     MIN_APP_VERSION: z.string().min(1).default('1.0.0'),
 

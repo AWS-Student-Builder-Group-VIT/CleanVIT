@@ -6,9 +6,9 @@ import { FULL_ROOM, washroomArea, WINGS, type Wing } from '@/lib/api/seed'
 import { useStudent } from '@/lib/auth'
 import { t } from '@/lib/i18n'
 import { useBlocks, useCreateRequest, useMyRequests } from '@/lib/queries'
-import { defaultFreeTime, FreeTimePicker, toFreeTime, type FreeTimeValue } from '@/components/FreeTimePicker'
+import { defaultFreeTime, FreeTimePicker, toFreeTimes, type FreeTimeValue } from '@/components/FreeTimePicker'
 import { Button, Chip, ErrorNote, Page, Textarea } from '@/components/ui'
-import { cn, formatFreeTime, shortId } from '@/lib/utils'
+import { cn, formatFreeTimes, shortId } from '@/lib/utils'
 import { isOpen } from '@/lib/types'
 import { blockName } from './Home'
 
@@ -33,14 +33,14 @@ export default function NewRequest() {
     e.preventDefault()
     if (washroom && !wing) return setError(t('Pick which washroom: left wing or right wing.'))
     if (areas.length === 0) return setError(t('Pick at least one thing to clean.'))
-    const ft = toFreeTime(free)
+    const ft = toFreeTimes(free)
     if ('error' in ft) return setError(ft.error)
     create.mutate(
-      { areas, note, freeTime: ft.value },
+      { areas, note, freeTimes: ft.value },
       {
         onSuccess: (r) => {
           toast.success(t('Request #{id} sent to your supervisor', { id: shortId(r.id) }), {
-            description: r.freeTime ? t('Please be in your room: {time}.', { time: formatFreeTime(r.freeTime) }) : t('The housekeeper may come anytime between 8 AM and 6 PM.'),
+            description: r.freeTimes.length ? t('Please be in your room: {time}.', { time: formatFreeTimes(r.freeTimes) }) : t('The housekeeper may come anytime between 8 AM and 6 PM.'),
           })
           navigate('/student')
         },
