@@ -24,6 +24,10 @@ interface ApiMe {
   profile: { roomId: string; blockId: string; blockName: string; roomNumber: string; status: Student['profileStatus'] } | null
 }
 
+interface ApiStaffLogin {
+  user: { id: string; role: ApiMe['role']; name: string; mustChangePassword: boolean; blockId: string | null }
+}
+
 interface ApiRequest {
   id: string
   roomId: string
@@ -227,12 +231,20 @@ export const httpApi: Api = {
   },
 
   async loginSupervisor(username, password) {
+    let res: ApiStaffLogin
     try {
-      await call('/auth/staff/login', { method: 'POST', body: { username: username.trim(), password } })
+      res = await call<ApiStaffLogin>('/auth/staff/login', { method: 'POST', body: { username: username.trim(), password } })
     } catch (err) {
       // The server says "Invalid username or password" (also while an account is briefly locked).
       if ((err as ApiError).status === 401) throw new ApiError('Wrong username or password. Usernames are case-sensitive, e.g. supA.', 401, 'BAD_LOGIN')
       throw err
+    }
+    // The login reply already has everything a supervisor session needs, so skip the extra
+    // /me round trip (about 0.3 s from India to the server). Other roles still go through /me.
+    const u = res.user
+    if (u.role === 'SUPERVISOR' && u.blockId) {
+      current = toSession({ id: u.id, role: u.role, name: u.name, mustChangePassword: u.mustChangePassword, block: { id: u.blockId, name: '' }, profile: null })
+      return current
     }
     return loadSessionAfterLogin()
   },
