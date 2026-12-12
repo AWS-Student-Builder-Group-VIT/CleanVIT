@@ -1,5 +1,5 @@
 import { t } from '@/lib/i18n'
-import type { Block, CleaningRequest, Feedback, NewRequestInput, Session, Student } from '@/lib/types'
+import type { Block, CleaningRequest, Feedback, Insights, NewRequestInput, RatingInput, Session, Student } from '@/lib/types'
 
 /**
  * Everything the frontend needs from the backend.
@@ -23,13 +23,16 @@ export interface Api {
   createRequest(token: string, input: NewRequestInput): Promise<CleaningRequest>
   myRequests(token: string): Promise<CleaningRequest[]>
   getRequest(token: string, id: string): Promise<CleaningRequest>
-  confirmRequest(token: string, id: string): Promise<CleaningRequest>
+  confirmRequest(token: string, id: string, rating?: RatingInput): Promise<CleaningRequest>
+  /** Rate (or re-rate) a confirmed cleaning, up to RATING_WINDOW_DAYS later. */
+  rateRequest(token: string, id: string, rating: RatingInput): Promise<CleaningRequest>
   cancelRequest(token: string, id: string): Promise<CleaningRequest>
 
   /** Every request in the supervisor's block, pending first (oldest first), then newest. */
   supervisorRequests(token: string): Promise<CleaningRequest[]>
   assignRequest(token: string, id: string): Promise<CleaningRequest>
   couldNotComplete(token: string, id: string, reason: string): Promise<CleaningRequest>
+  supervisorInsights(token: string, days: 7 | 30): Promise<Insights>
 
   getFeedback(token: string, requestId: string): Promise<Feedback[]>
   postFeedback(token: string, requestId: string, message: string): Promise<Feedback>
@@ -38,6 +41,8 @@ export interface Api {
   pushPublicKey(): Promise<string | null>
   savePushSubscription(sub: PushSubscriptionJSON): Promise<void>
   removePushSubscription(endpoint: string): Promise<void>
+  /** Remember the app language on the server, so notifications use it. */
+  saveLanguage(lang: 'en' | 'hi' | 'ta'): Promise<void>
 }
 
 export class ApiError extends Error {

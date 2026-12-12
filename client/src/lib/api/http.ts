@@ -1,4 +1,4 @@
-import type { Block, CleaningRequest, Feedback, FreeTime, NewRequestInput, RequestStatus, Session, Student } from '@/lib/types'
+import type { Block, CleaningRequest, Feedback, FreeTime, Insights, NewRequestInput, RequestStatus, Session, Student } from '@/lib/types'
 import { t } from '@/lib/i18n'
 import { ApiError, type Api } from './types'
 
@@ -42,6 +42,8 @@ interface ApiRequest {
   closedAt: string | null
   roomNumber?: string
   feedbackCount?: number
+  rating?: number | null
+  ratingIssues?: string[]
 }
 
 interface ApiFeedback {
@@ -65,6 +67,8 @@ const MESSAGES: Record<string, string> = {
   ACCOUNT_DISABLED: 'This account has been turned off. Contact the hostel office.',
   INVALID_ROLE: 'Google sign-in is only for students. Supervisors use their username.',
   UNAUTHORIZED: 'Your session has ended. Sign in again.',
+  RATING_WINDOW_EXPIRED: 'This cleaning is too old to rate.',
+  NOT_RATEABLE: 'You can rate a cleaning after you mark it done.',
 }
 
 async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
@@ -171,6 +175,8 @@ function toRequest(r: ApiRequest): CleaningRequest {
     doneAt: r.closedAt,
     closeReason: r.closeReason,
     feedbackCount: r.feedbackCount ?? 0,
+    rating: r.rating ?? null,
+    ratingIssues: r.ratingIssues ?? [],
   }
 }
 
@@ -317,13 +323,17 @@ export const httpApi: Api = {
     return toRequest(await call<ApiRequest>(path))
   },
 
-  confirmRequest: async (_token, id) => toRequest(await call<ApiRequest>(`/requests/${id}/confirm`, { method: 'POST' })),
+  confirmRequest: async (_token, id, rating) =>
+    toRequest(await call<ApiRequest>(`/requests/${id}/confirm`, { method: 'POST', body: rating ?? {} })),
+  rateRequest: async (_token, id, rating) => toRequest(await call<ApiRequest>(`/requests/${id}/rating`, { method: 'PUT', body: rating })),
   cancelRequest: async (_token, id) => toRequest(await call<ApiRequest>(`/requests/${id}/cancel`, { method: 'POST' })),
 
   async supervisorRequests() {
     const { items } = await call<Page<ApiRequest>>('/supervisor/requests?pageSize=100')
     return items.map(toRequest)
   },
+
+  supervisorInsights: (_token, days) => call<Insights>(`/supervisor/insights?days=${days}`),
 
   assignRequest: async (_token, id) => toRequest(await call<ApiRequest>(`/supervisor/requests/${id}/assign`, { method: 'POST' })),
   couldNotComplete: async (_token, id, reason) =>
@@ -343,6 +353,9 @@ export const httpApi: Api = {
   },
   async savePushSubscription(sub) {
     await call('/push/subscriptions', { method: 'POST', body: { endpoint: sub.endpoint, keys: sub.keys } })
+  },
+  async saveLanguage(language) {
+    await call('/me/language', { method: 'PUT', body: { language } })
   },
   async removePushSubscription(endpoint) {
     await call('/push/subscriptions', { method: 'DELETE', body: { endpoint } })

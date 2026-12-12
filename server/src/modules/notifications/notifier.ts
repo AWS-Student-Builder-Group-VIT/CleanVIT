@@ -7,7 +7,8 @@ export type NotificationEvent =
   | 'auto-close'
   | 'expire'
   | 'new-request'
-  | 'pending-reminder';
+  | 'pending-reminder'
+  | 'low-rating';
 
 export interface NotificationPayload {
   requestId: string;

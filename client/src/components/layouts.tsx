@@ -1,5 +1,5 @@
-import { ArrowLeftRight, CheckCircle2, History, Home, Inbox, LogOut, UserCheck, UserRound } from 'lucide-react'
-import { NavLink, Outlet, useSearchParams } from 'react-router-dom'
+import { ArrowLeftRight, BarChart3, CheckCircle2, History, Home, Inbox, LogOut, UserCheck, UserRound } from 'lucide-react'
+import { NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { useAuth, useSupervisor } from '@/lib/auth'
 import { useBlockRequests } from '@/lib/queries'
 import { tabOf, type TabStatus } from '@/lib/types'
@@ -75,6 +75,7 @@ export function SupervisorLayout() {
   const counts: Record<TabStatus, number> = { PENDING: 0, ASSIGNED: 0, DONE: 0 }
   all.data?.forEach((r) => counts[tabOf(r.status)]++)
   const tab = useSupervisorTab()
+  const onStats = useLocation().pathname.startsWith('/supervisor/stats')
 
   return (
     <div className="min-h-dvh bg-sand md:grid md:grid-cols-[260px_minmax(0,1fr)]">
@@ -93,7 +94,7 @@ export function SupervisorLayout() {
               to={`/supervisor?tab=${status.toLowerCase()}`}
               className={cn(
                 'flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold transition',
-                tab === status ? 'bg-coral-50 text-coral-800' : 'text-muted hover:bg-sand hover:text-ink',
+                tab === status && !onStats ? 'bg-coral-50 text-coral-800' : 'text-muted hover:bg-sand hover:text-ink',
               )}
             >
               <Icon className="size-5" aria-hidden />
@@ -108,6 +109,16 @@ export function SupervisorLayout() {
               </span>
             </NavLink>
           ))}
+          <NavLink
+            to="/supervisor/stats"
+            className={cn(
+              'mt-2 flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold transition',
+              onStats ? 'bg-coral-50 text-coral-800' : 'text-muted hover:bg-sand hover:text-ink',
+            )}
+          >
+            <BarChart3 className="size-5" aria-hidden />
+            <span className="flex-1">{t('Stats')}</span>
+          </NavLink>
         </nav>
         <LanguagePicker className="mt-auto mb-4" />
         <Partners size="sm" className="mb-4 rounded-2xl bg-sand p-3" />

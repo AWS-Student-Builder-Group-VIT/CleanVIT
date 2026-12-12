@@ -7,7 +7,7 @@ import { getSupervisorBlockId, supervisorBlockWhere } from '../../guards/blockSc
 import { Errors } from '../../lib/errors.js';
 import { toSkipTake } from '../../lib/pagination.js';
 import type { Notifier } from '../notifications/notifier.js';
-import { transition } from '../requests/stateMachine.js';
+import { EXPIRED_REASON, transition } from '../requests/stateMachine.js';
 import {
   requestDetailDtoSchema,
   requestDtoSchema,
@@ -47,6 +47,44 @@ const supervisorStatsSchema = z.object({
   doneToday: z.number().int(),
   avgMinutesToAssign: z.number().nullable(),
 });
+
+const insightsSchema = z.object({
+  days: z.number().int(),
+  totals: z.object({
+    requests: z.number().int(),
+    done: z.number().int(),
+    unconfirmed: z.number().int(),
+    couldNotComplete: z.number().int(),
+    expired: z.number().int(),
+    cancelled: z.number().int(),
+    open: z.number().int(),
+  }),
+  /** Minutes from request to housekeeper assigned. */
+  minutesToAssign: z.object({ average: z.number().nullable(), median: z.number().nullable() }),
+  /** Hours from assigned to the student confirming it clean. */
+  hoursToDone: z.object({ average: z.number().nullable() }),
+  rating: z.object({
+    count: z.number().int(),
+    average: z.number().nullable(),
+    /** How many 1, 2, 3, 4, 5-star ratings. */
+    distribution: z.array(z.number().int()).length(5),
+    issues: z.array(z.object({ issue: z.string(), count: z.number().int() })),
+  }),
+  /** One entry per India day, oldest first. */
+  perDay: z.array(z.object({ date: z.string(), requests: z.number().int(), done: z.number().int() })),
+  /** Requests made in each hour of the day (India time), 0-23. */
+  byHour: z.array(z.number().int()).length(24),
+});
+
+const IST_MS = (5 * 60 + 30) * 60 * 1000;
+const istDate = (d: Date) => new Date(d.getTime() + IST_MS).toISOString().slice(0, 10);
+const round1 = (n: number) => Math.round(n * 10) / 10;
+const median = (xs: number[]) => {
+  if (xs.length === 0) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+};
 
 export function registerSupervisorRoutes(
   app: FastifyInstance,
@@ -221,6 +259,83 @@ export function registerSupervisorRoutes(
       });
 
       return updated;
+    },
+  );
+
+  typedApp.get(
+    '/supervisor/insights',
+    {
+      schema: {
+        tags: ['Supervisor'],
+        summary: 'Numbers for the block over the last 7 or 30 days: volume, speed, ratings, busy hours',
+        querystring: z.object({ days: z.coerce.number().int().refine((d) => d === 7 || d === 30).default(7) }),
+        response: { 200: insightsSchema },
+      },
+    },
+    async (request) => {
+      const session = requireRole(request, 'SUPERVISOR');
+      const blockScope = supervisorBlockWhere(session);
+      const { days } = request.query;
+      // Window starts at India midnight `days - 1` days ago, so "7 days" = today + the 6 before.
+      const now = new Date();
+      const todayStart = new Date(Date.parse(istDate(now) + 'T00:00:00Z') - IST_MS);
+      const since = new Date(todayStart.getTime() - (days - 1) * 86_400_000);
+
+      const rows = await prisma.request.findMany({
+        where: { ...blockScope, createdAt: { gte: since } },
+        select: { status: true, createdAt: true, assignedAt: true, closedAt: true, closeReason: true, rating: true, ratingIssues: true },
+        take: 20_000,
+      });
+
+      const totals = { requests: rows.length, done: 0, unconfirmed: 0, couldNotComplete: 0, expired: 0, cancelled: 0, open: 0 };
+      const assignMins: number[] = [];
+      const doneHours: number[] = [];
+      const distribution = [0, 0, 0, 0, 0];
+      const issueCounts = new Map<string, number>();
+      const byHour = Array<number>(24).fill(0);
+      const perDay = new Map<string, { requests: number; done: number }>();
+      for (let i = 0; i < days; i++) perDay.set(istDate(new Date(since.getTime() + i * 86_400_000)), { requests: 0, done: 0 });
+
+      for (const r of rows) {
+        if (r.status === 'CLEANING_DONE') totals.done++;
+        else if (r.status === 'UNCONFIRMED') totals.unconfirmed++;
+        else if (r.status === 'CANCELLED') totals.cancelled++;
+        else if (r.status === 'COULD_NOT_COMPLETE') {
+          if (r.closeReason === EXPIRED_REASON) totals.expired++;
+          else totals.couldNotComplete++;
+        } else totals.open++;
+
+        if (r.assignedAt) assignMins.push((r.assignedAt.getTime() - r.createdAt.getTime()) / 60000);
+        if (r.status === 'CLEANING_DONE' && r.assignedAt && r.closedAt) doneHours.push((r.closedAt.getTime() - r.assignedAt.getTime()) / 3_600_000);
+        if (r.rating && r.rating >= 1 && r.rating <= 5) distribution[r.rating - 1] = (distribution[r.rating - 1] ?? 0) + 1;
+        for (const issue of r.ratingIssues) issueCounts.set(issue, (issueCounts.get(issue) ?? 0) + 1);
+        const hour = new Date(r.createdAt.getTime() + IST_MS).getUTCHours();
+        byHour[hour] = (byHour[hour] ?? 0) + 1;
+        const day = perDay.get(istDate(r.createdAt));
+        if (day) {
+          day.requests++;
+          if (r.status === 'CLEANING_DONE') day.done++;
+        }
+      }
+
+      const ratingCount = distribution.reduce((a, b) => a + b, 0);
+      const ratingSum = distribution.reduce((a, n, i) => a + n * (i + 1), 0);
+      const avg = (xs: number[]) => (xs.length ? round1(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
+      const med = median(assignMins);
+      return {
+        days,
+        totals,
+        minutesToAssign: { average: avg(assignMins), median: med === null ? null : round1(med) },
+        hoursToDone: { average: avg(doneHours) },
+        rating: {
+          count: ratingCount,
+          average: ratingCount ? round1(ratingSum / ratingCount) : null,
+          distribution,
+          issues: [...issueCounts].map(([issue, count]) => ({ issue, count })).sort((a, b) => b.count - a.count),
+        },
+        perDay: [...perDay].map(([date, v]) => ({ date, ...v })),
+        byHour,
+      };
     },
   );
 

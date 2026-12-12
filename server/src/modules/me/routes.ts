@@ -85,6 +85,23 @@ export function registerMeRoutes(app: FastifyInstance, prisma: PrismaClient): vo
   );
 
   typedApp.put(
+    '/me/language',
+    {
+      schema: {
+        tags: ['Me'],
+        summary: 'Save the app language, so notifications come in it',
+        body: z.object({ language: z.enum(['en', 'hi', 'ta']) }),
+        response: { 204: z.null() },
+      },
+    },
+    async (request, reply) => {
+      const session = requireAuth(request);
+      await prisma.user.update({ where: { id: session.userId }, data: { language: request.body.language } });
+      return reply.status(204).send(null);
+    },
+  );
+
+  typedApp.put(
     '/me/profile',
     {
       schema: {

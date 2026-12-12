@@ -70,6 +70,38 @@ export interface CleaningRequest {
   /** Supervisor's reason when it could not be completed. */
   closeReason: string | null
   feedbackCount: number
+  /** Student's 1-5 stars after confirming, and issue codes (see RATING_ISSUES). */
+  rating: number | null
+  ratingIssues: string[]
+}
+
+/** What a student can say went wrong. The server stores these codes. */
+export const RATING_ISSUES = ['LATE', 'MISSED_AREAS', 'WASHROOM', 'STILL_DIRTY', 'BEHAVIOUR', 'OTHER'] as const
+export type RatingIssue = (typeof RATING_ISSUES)[number]
+export const RATING_ISSUE_LABEL: Record<RatingIssue, string> = {
+  LATE: 'Came late',
+  MISSED_AREAS: 'Some areas missed',
+  WASHROOM: 'Washroom not cleaned well',
+  STILL_DIRTY: 'Still dirty',
+  BEHAVIOUR: 'Behaviour',
+  OTHER: 'Something else',
+}
+export const RATING_WINDOW_DAYS = 7
+
+export interface RatingInput {
+  rating: number
+  issues: RatingIssue[]
+}
+
+/** Block numbers for the supervisor Stats page (see the server's /supervisor/insights). */
+export interface Insights {
+  days: number
+  totals: { requests: number; done: number; unconfirmed: number; couldNotComplete: number; expired: number; cancelled: number; open: number }
+  minutesToAssign: { average: number | null; median: number | null }
+  hoursToDone: { average: number | null }
+  rating: { count: number; average: number | null; distribution: number[]; issues: { issue: string; count: number }[] }
+  perDay: { date: string; requests: number; done: number }[]
+  byHour: number[]
 }
 
 export interface Feedback {

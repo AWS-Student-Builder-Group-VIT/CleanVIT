@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowLeftRight, ChevronRight, LogOut, MessageCircle, RefreshCw } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, BarChart3, ChevronRight, LogOut, MessageCircle, RefreshCw } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -11,6 +11,7 @@ import { cn, formatDay, formatTime, minutesSince, waitingLabel } from '@/lib/uti
 import { supervisorTabs, useSupervisorTab, useSwitchBlock } from '@/components/layouts'
 import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
 import { NotifyCard } from '@/components/NotifyCard'
+import { Stars } from '@/components/RatingPicker'
 import { Button, Logo, Page, Spinner, StatusPill } from '@/components/ui'
 
 const empty: Record<TabStatus, { title: string; body: string }> = {
@@ -47,6 +48,7 @@ function Row({ r, now }: { r: CleaningRequest; now: number }) {
           <div className="flex items-center gap-2">
             <span className="truncate font-bold">{r.studentName ?? t('Room {room}', { room: r.roomNo })}</span>
             {!isOpen(r.status) && r.status !== 'DONE' && <StatusPill status={r.status} />}
+            {r.rating && <Stars rating={r.rating} />}
             {r.feedbackCount > 0 && (
               <span className="flex items-center gap-1 text-xs font-semibold text-muted">
                 <MessageCircle className="size-3.5" aria-hidden />
@@ -125,7 +127,13 @@ export default function Dashboard() {
           </button>
         </div>
       </header>
-      <LanguagePicker className="mt-4 md:hidden" />
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 md:hidden">
+        <LanguagePicker />
+        <Link to="/supervisor/stats" className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 text-sm font-semibold text-ink ring-1 ring-line">
+          <BarChart3 className="size-4" aria-hidden />
+          {t('Stats')}
+        </Link>
+      </div>
 
       <div className="mt-6 grid grid-cols-3 gap-2 md:mt-10 md:max-w-xl">
         {supervisorTabs.map(({ status, label }) => (
