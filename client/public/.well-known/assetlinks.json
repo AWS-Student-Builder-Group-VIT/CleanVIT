@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "in.cleanvit.app",
+      "sha256_cert_fingerprints": [
+        "B0:2B:F7:DF:B4:6A:56:FE:0D:8C:41:B9:DB:44:E5:36:5C:B3:8B:85:F6:67:B1:F7:E4:66:D6:A8:FF:02:CD:59"
+      ]
+    }
+  }
+]
