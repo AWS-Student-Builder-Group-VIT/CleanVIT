@@ -334,6 +334,10 @@ export const httpApi: Api = {
   },
 
   supervisorInsights: (_token, days) => call<Insights>(`/supervisor/insights?days=${days}`),
+  async supervisorReport(_token, days) {
+    const { items } = await call<{ items: (ApiRequest & { studentName: string })[] }>(`/supervisor/report?days=${days}`)
+    return items.map((r) => ({ ...toRequest(r), studentName: r.studentName }))
+  },
 
   assignRequest: async (_token, id) => toRequest(await call<ApiRequest>(`/supervisor/requests/${id}/assign`, { method: 'POST' })),
   couldNotComplete: async (_token, id, reason) =>

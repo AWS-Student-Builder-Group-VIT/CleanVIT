@@ -1,15 +1,15 @@
-import { ArrowLeft, DoorOpen } from 'lucide-react'
+import { ArrowLeft, DoorOpen, RotateCcw } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { FULL_ROOM, washroomArea, WINGS, type Wing } from '@/lib/api/seed'
 import { useStudent } from '@/lib/auth'
 import { t } from '@/lib/i18n'
 import { useBlocks, useCreateRequest, useMyRequests } from '@/lib/queries'
-import { defaultFreeTime, FreeTimePicker, toFreeTimes, type FreeTimeValue } from '@/components/FreeTimePicker'
+import { defaultFreeTime, FreeTimePicker, repeatFreeTime, toFreeTimes, type FreeTimeValue } from '@/components/FreeTimePicker'
 import { Button, Chip, ErrorNote, Page, Textarea } from '@/components/ui'
 import { cn, formatFreeTimes, shortId } from '@/lib/utils'
-import { isOpen } from '@/lib/types'
+import { isOpen, type CleaningRequest } from '@/lib/types'
 import { blockName } from './Home'
 
 export default function NewRequest() {
@@ -18,12 +18,15 @@ export default function NewRequest() {
   const mine = useMyRequests()
   const create = useCreateRequest()
   const navigate = useNavigate()
-  const [fullRoom, setFullRoom] = useState(true)
-  const [washroom, setWashroom] = useState(false)
-  const [wing, setWing] = useState<Wing | null>(null)
+  // "Repeat last request" on Home opens this form filled in from that request.
+  const repeat = (useLocation().state as { repeat?: CleaningRequest } | null)?.repeat
+  const repeatWing = WINGS.find((w) => repeat?.areas.includes(washroomArea(w))) ?? null
+  const [fullRoom, setFullRoom] = useState(repeat ? repeat.areas.includes(FULL_ROOM) : true)
+  const [washroom, setWashroom] = useState(!!repeatWing)
+  const [wing, setWing] = useState<Wing | null>(repeatWing)
   const areas = [...(fullRoom ? [FULL_ROOM] : []), ...(washroom && wing ? [washroomArea(wing)] : [])]
-  const [note, setNote] = useState('')
-  const [free, setFree] = useState<FreeTimeValue>(() => defaultFreeTime())
+  const [note, setNote] = useState(repeat?.note ?? '')
+  const [free, setFree] = useState<FreeTimeValue>(() => (repeat ? repeatFreeTime(repeat.freeTimes) : defaultFreeTime()))
   const [error, setError] = useState('')
 
   const open = mine.data?.find((r) => isOpen(r.status))
@@ -67,6 +70,12 @@ export default function NewRequest() {
         </div>
       ) : (
         <form onSubmit={submit} className="space-y-7">
+          {repeat && (
+            <p className="flex items-center gap-2 rounded-2xl bg-white px-4 py-3 text-sm ring-1 ring-line">
+              <RotateCcw className="size-4 shrink-0 text-coral-600" aria-hidden />
+              {t('Filled in from request #{id}. Check the times, then send.', { id: shortId(repeat.id) })}
+            </p>
+          )}
           <div className="flex items-center gap-3 rounded-3xl bg-coral-50 p-4 text-coral-900">
             <DoorOpen className="size-6 text-coral-600" aria-hidden />
             <div className="flex-1">

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
-import type { NewRequestInput, RatingInput } from '@/lib/types'
+import type { Insights, NewRequestInput, RatingInput } from '@/lib/types'
 
 const LIVE = 15_000 // refresh lists every 15 s so new requests show up without reloading
 
@@ -63,6 +63,17 @@ export function useRateRequest() {
   const token = useToken()
   const done = useInvalidateRequests()
   return useMutation({ mutationFn: ({ id, rating }: { id: string; rating: RatingInput }) => api.rateRequest(token, id, rating), onSuccess: done })
+}
+
+/** Downloads the block's Excel report. The file-writing code loads only when first used. */
+export function useDownloadReport() {
+  const token = useToken()
+  return useMutation({
+    mutationFn: async ({ days, block, insights }: { days: 7 | 30; block: string; insights: Insights }) => {
+      const [requests, report] = await Promise.all([api.supervisorReport(token, days), import('@/lib/report')])
+      report.downloadReport(block, insights, requests)
+    },
+  })
 }
 
 /** Block numbers for the Stats page; refreshed every few minutes. */

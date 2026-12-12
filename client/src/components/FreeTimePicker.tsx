@@ -54,6 +54,25 @@ export function defaultFreeTime(): FreeTimeValue {
   return { today: empty(), tomorrow: empty() }
 }
 
+/** Picker answers that match an earlier request's times: the same slot today (if still open)
+ *  and the same backup slot tomorrow. Today is left blank if that time has passed. */
+export function repeatFreeTime(prev: FreeTime[], now = Date.now()): FreeTimeValue {
+  const v = defaultFreeTime()
+  if (prev.length === 0) return v
+  const first = prev[0]!
+  const last = prev[prev.length - 1]!
+  const choice = (ft: FreeTime): DayChoice => {
+    const key = `${ft.from}-${ft.to}`
+    if (SLOTS.some((s) => `${s.from}-${s.to}` === key)) return { slot: key, customFrom: '', customTo: '' }
+    return { slot: 'custom', customFrom: ft.from, customTo: ft.to }
+  }
+  const today = choice(first)
+  const stillOpen = today.slot === 'custom' ? today.customTo > nowHHMM(now) : openSlots('today', now).some((s) => `${s.from}-${s.to}` === today.slot)
+  if (stillOpen) v.today = today
+  v.tomorrow = last.from === '08:00' && last.to === '18:00' ? { slot: 'anytime', customFrom: '', customTo: '' } : choice(last)
+  return v
+}
+
 /** Turns the picker state into the slots to send, or an error message to show. */
 export function toFreeTimes(v: FreeTimeValue, now = Date.now()): { value: FreeTime[] } | { error: string } {
   const out: FreeTime[] = []
