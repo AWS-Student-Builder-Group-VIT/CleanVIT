@@ -83,13 +83,14 @@ export function activeFreeTime<T extends { date: string; to: string }>(fts: T[],
 }
 
 /**
- * When an assigned request closes by itself if the student never taps Done: the end of the
- * day after it was assigned (today + tomorrow). The server uses the same rule (India time).
+ * When an open request closes by itself: the end of the day after `from` (today + tomorrow).
+ * `from` is when it was assigned (student never marked it done) or, for a Pending request
+ * nobody assigned, when it was made. The server uses the same rule (India time).
  */
-export function autoCloseAt(assignedAt: string) {
+export function autoCloseAt(from: string) {
   const IST = (5 * 60 + 30) * 60_000 // India has no daylight saving
   const DAY = 86_400_000
-  const ist = new Date(assignedAt).getTime() + IST
+  const ist = new Date(from).getTime() + IST
   const startOfDay = ist - (ist % DAY) - IST
   return startOfDay + 2 * DAY - 60_000 // 11:59 PM the next day
 }

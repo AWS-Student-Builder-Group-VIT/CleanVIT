@@ -265,4 +265,17 @@ export const ta: Record<string, string> = {
   "If they can't make it, they come {time}.": "அவர் வர முடியாவிட்டால், {time} வருவார்.",
   "Tap \"Mark cleaning done\" once your room is clean. Otherwise it closes by itself ({time}).": "அறை சுத்தமானதும் \"சுத்தம் முடிந்தது எனக் குறி\" என்பதைத் தட்டுங்கள். இல்லையெனில் இது தானாக மூடப்படும் ({time}).",
   "Closes by itself ({time}) if the student doesn't mark it done.": "மாணவர் இதை முடிந்ததாகக் குறிக்காவிட்டால், இது தானாக மூடப்படும் ({time}).",
+  // Notifications and Pending timeout
+  "Notifications are on": "அறிவிப்புகள் இயக்கப்பட்டன",
+  "Notifications are blocked. Allow them for CleanVIT in your phone settings.": "அறிவிப்புகள் தடுக்கப்பட்டுள்ளன. உங்கள் ஃபோன் அமைப்புகளில் CleanVIT-க்கு அனுமதி கொடுங்கள்.",
+  "Couldn't turn on notifications. Try again.": "அறிவிப்புகளை இயக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+  "Get notified": "அறிவிப்பு பெறுங்கள்",
+  "Know when a housekeeper is assigned or your supervisor replies.": "சுத்தம் செய்பவர் ஒதுக்கப்படும்போதும் மேற்பார்வையாளர் பதில் அளிக்கும்போதும் தெரிந்துகொள்ளுங்கள்.",
+  "Know when a new request comes in or one has waited too long.": "புதிய கோரிக்கை வரும்போதும் ஒன்று நீண்ட நேரம் காத்திருக்கும்போதும் தெரிந்துகொள்ளுங்கள்.",
+  "Turn on notifications": "அறிவிப்புகளை இயக்கு",
+  "1 request has waited over 3 hours. Assign a housekeeper before it closes unhandled.": "1 கோரிக்கை 3 மணி நேரத்துக்கும் மேலாகக் காத்திருக்கிறது. கவனிக்கப்படாமல் மூடப்படும் முன் சுத்தம் செய்பவரை ஒதுக்குங்கள்.",
+  "{n} requests have waited over 3 hours. Assign housekeepers before they close unhandled.": "{n} கோரிக்கைகள் 3 மணி நேரத்துக்கும் மேலாகக் காத்திருக்கின்றன. கவனிக்கப்படாமல் மூடப்படும் முன் சுத்தம் செய்பவர்களை ஒதுக்குங்கள்.",
+  "If no housekeeper is assigned by {time}, this closes and you can request again.": "{time}-க்குள் சுத்தம் செய்பவர் ஒதுக்கப்படாவிட்டால், இது மூடப்படும்; நீங்கள் மீண்டும் கோரலாம்.",
+  "Closes unhandled ({time}) if no housekeeper is assigned.": "சுத்தம் செய்பவர் ஒதுக்கப்படாவிட்டால், கவனிக்கப்படாமல் மூடப்படும் ({time}).",
+  "No housekeeper was assigned in time. Please request again.": "சரியான நேரத்தில் சுத்தம் செய்பவர் ஒதுக்கப்படவில்லை. மீண்டும் கோருங்கள்.",
 }

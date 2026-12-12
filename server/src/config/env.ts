@@ -73,6 +73,12 @@ export const envSchema = z
     DEV_LOGIN_ENABLED: booleanString,
 
     FEATURE_VTOP_LINK: booleanString,
+
+    // Web Push (phone notifications). Leave the keys empty to turn push off; events are then
+    // only logged. Make a pair with: npx web-push generate-vapid-keys
+    VAPID_PUBLIC_KEY: z.string().default(''),
+    VAPID_PRIVATE_KEY: z.string().default(''),
+    VAPID_SUBJECT: z.string().default('https://cleanvit-real.vercel.app'),
     EMAIL_CONTAINS_REGNO: booleanString,
   })
   .superRefine((data, ctx) => {

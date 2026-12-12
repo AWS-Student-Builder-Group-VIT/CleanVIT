@@ -6,6 +6,7 @@ import { requireVerifiedStudent } from '../../guards/requireRole.js';
 import { Errors } from '../../lib/errors.js';
 import { toSkipTake } from '../../lib/pagination.js';
 import { createRequest, transition } from './stateMachine.js';
+import type { Notifier } from '../notifications/notifier.js';
 import {
   createRequestBodySchema,
   listRequestsQuerySchema,
@@ -14,7 +15,7 @@ import {
   requestIdParamSchema,
 } from './schemas.js';
 
-export function registerRequestRoutes(app: FastifyInstance, prisma: PrismaClient): void {
+export function registerRequestRoutes(app: FastifyInstance, prisma: PrismaClient, notifier: Notifier): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
   typedApp.post(
@@ -34,6 +35,7 @@ export function registerRequestRoutes(app: FastifyInstance, prisma: PrismaClient
         { userId: session.userId, roomId },
         request.body,
       );
+      await notifier.notify('new-request', { requestId: created.id, roomId });
       return reply.status(201).send(created);
     },
   );
@@ -155,11 +157,13 @@ export function registerRequestRoutes(app: FastifyInstance, prisma: PrismaClient
     },
     async (request) => {
       const { session, roomId } = requireVerifiedStudent(request);
-      return transition(prisma, request.params.id, 'reopen', {
+      const reopened = await transition(prisma, request.params.id, 'reopen', {
         type: 'STUDENT',
         userId: session.userId,
         roomId,
       });
+      await notifier.notify('new-request', { requestId: reopened.id, roomId });
+      return reopened;
     },
   );
 }

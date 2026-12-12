@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from './app.js';
 import { getPrisma } from './lib/prisma.js';
-import { ConsoleNotifier } from './modules/notifications/notifier.js';
+import { PushNotifier } from './modules/notifications/push.js';
 import { runAutoClose } from './modules/jobs/autoClose.js';
 
 // Entry point when the server runs on Vercel (api/index.js re-exports this).
@@ -38,8 +38,8 @@ async function autoCloseIfDue(app: FastifyInstance): Promise<void> {
   if (now - lastAutoClose < AUTO_CLOSE_EVERY_MS) return;
   lastAutoClose = now;
   try {
-    const { closedCount } = await runAutoClose(getPrisma(), new ConsoleNotifier(app.log), app.log);
-    if (closedCount > 0) app.log.info({ closedCount }, 'Auto-closed overdue requests');
+    const { closedCount, expiredCount, remindedCount } = await runAutoClose(getPrisma(), new PushNotifier(getPrisma(), app.log), app.log);
+    if (closedCount + expiredCount + remindedCount > 0) app.log.info({ closedCount, expiredCount, remindedCount }, 'Request timers ran');
   } catch (err) {
     app.log.error({ err }, 'Auto-close failed');
   }

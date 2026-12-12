@@ -25,7 +25,7 @@ export async function runAutoClose(
   prisma: PrismaClient,
   notifier: Notifier,
   logger?: FastifyBaseLogger,
-): Promise<{ closedCount: number }> {
+): Promise<{ closedCount: number; expiredCount: number; remindedCount: number }> {
   const env = getEnv();
   // A request is due once its deadline has passed. With days = 2 that is anything assigned
   // before the start of yesterday (IST): assigned yesterday -> closes tonight at midnight.
@@ -54,7 +54,56 @@ export async function runAutoClose(
     }
   }
 
-  return { closedCount };
+  // Pending requests nobody assigned get the same window, counted from when they were made.
+  const expired = await prisma.request.findMany({
+    where: { status: 'PENDING', createdAt: { lt: cutoff } },
+    include: { room: { select: { blockId: true } } },
+  });
+  let expiredCount = 0;
+  for (const req of expired) {
+    try {
+      await transition(prisma, req.id, 'expire', { type: 'SYSTEM' });
+      await notifier.notify('expire', { requestId: req.id, roomId: req.roomId, blockId: req.room.blockId });
+      expiredCount++;
+    } catch (err) {
+      logger?.warn({ err, requestId: req.id }, 'Expire skipped request');
+    }
+  }
+
+  const remindedCount = await remindWaiting(prisma, notifier, logger);
+  return { closedCount, expiredCount, remindedCount };
+}
+
+/** A Pending request this old gets one reminder to the block's supervisors. */
+export const REMIND_AFTER_HOURS = 3;
+
+/** Reminders only go out 8 AM to 8 PM India time; a late-night request is reminded at 8 AM. */
+export function isReminderHour(now: Date): boolean {
+  const istHour = new Date(now.getTime() + IST_OFFSET_MS).getUTCHours();
+  return istHour >= 8 && istHour < 20;
+}
+
+async function remindWaiting(prisma: PrismaClient, notifier: Notifier, logger?: FastifyBaseLogger): Promise<number> {
+  const now = new Date();
+  if (!isReminderHour(now)) return 0;
+  const waiting = await prisma.request.findMany({
+    where: { status: 'PENDING', remindedAt: null, createdAt: { lte: new Date(now.getTime() - REMIND_AFTER_HOURS * 60 * 60 * 1000) } },
+    include: { room: { select: { blockId: true } } },
+    take: 100,
+  });
+  let count = 0;
+  for (const req of waiting) {
+    try {
+      // Mark first so two overlapping runs can't both remind.
+      const claimed = await prisma.request.updateMany({ where: { id: req.id, remindedAt: null }, data: { remindedAt: now } });
+      if (claimed.count === 0) continue;
+      await notifier.notify('pending-reminder', { requestId: req.id, roomId: req.roomId, blockId: req.room.blockId });
+      count++;
+    } catch (err) {
+      logger?.warn({ err, requestId: req.id }, 'Reminder skipped request');
+    }
+  }
+  return count;
 }
 
 export function startAutoCloseJob(

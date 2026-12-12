@@ -12,7 +12,7 @@ import {
 import { buildApp } from '../src/app.js';
 import type { GoogleTokenVerifier } from '../src/lib/google.js';
 import type { Notifier, NotificationEvent, NotificationPayload } from '../src/modules/notifications/notifier.js';
-import { autoCloseDeadline, runAutoClose, startOfIstDay } from '../src/modules/jobs/autoClose.js';
+import { autoCloseDeadline, isReminderHour, runAutoClose, startOfIstDay } from '../src/modules/jobs/autoClose.js';
 
 describe('Phase 2: Feedback, Full Lifecycle, Admin, Imports, and Auto-Close', () => {
   let prisma: PrismaClient;
@@ -227,6 +227,36 @@ describe('Phase 2: Feedback, Full Lifecycle, Admin, Imports, and Auto-Close', ()
     // 00:10 IST on 13 Dec (18:40 UTC on 12 Dec) is the next India day: one day later.
     expect(autoCloseDeadline(new Date('2026-12-12T18:40:00Z'), 2).toISOString()).toBe('2026-12-14T18:30:00.000Z');
     expect(startOfIstDay(new Date('2026-12-12T18:40:00Z')).toISOString()).toBe('2026-12-12T18:30:00.000Z');
+  });
+
+  it('sends reminders only between 8 AM and 8 PM India time', () => {
+    expect(isReminderHour(new Date('2026-12-12T02:29:00Z'))).toBe(false); // 7:59 AM IST
+    expect(isReminderHour(new Date('2026-12-12T02:30:00Z'))).toBe(true); // 8:00 AM IST
+    expect(isReminderHour(new Date('2026-12-12T14:29:00Z'))).toBe(true); // 7:59 PM IST
+    expect(isReminderHour(new Date('2026-12-12T14:30:00Z'))).toBe(false); // 8:00 PM IST
+  });
+
+  it('expires PENDING requests nobody assigned within the window', async () => {
+    const { room } = await createBlockAndRoom(prisma, 'A', '201');
+    const { room: room2 } = await createBlockAndRoom(prisma, 'A', '202');
+    const s1 = await createStudent(prisma, { email: 'ex1@vitstudent.ac.in', roomId: room.id });
+    const s2 = await createStudent(prisma, { email: 'ex2@vitstudent.ac.in', roomId: room2.id });
+    const old = await prisma.request.create({
+      data: { roomId: room.id, createdById: s1.id, status: 'PENDING', createdAt: new Date(Date.now() - 72 * 3600 * 1000) },
+    });
+    const recent = await prisma.request.create({
+      data: { roomId: room2.id, createdById: s2.id, status: 'PENDING', createdAt: new Date(Date.now() - 60 * 1000) },
+    });
+
+    const result = await runAutoClose(prisma, mockNotifier);
+    expect(result.expiredCount).toBe(1);
+
+    const updatedOld = await prisma.request.findUniqueOrThrow({ where: { id: old.id } });
+    expect(updatedOld.status).toBe('COULD_NOT_COMPLETE');
+    expect(updatedOld.closeReason).toMatch(/No housekeeper was assigned in time/);
+    expect(updatedOld.closedAt).not.toBeNull();
+    const updatedRecent = await prisma.request.findUniqueOrThrow({ where: { id: recent.id } });
+    expect(updatedRecent.status).toBe('PENDING');
   });
 
   it('auto-closes only stale ASSIGNED requests and records system event', async () => {

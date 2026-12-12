@@ -32,7 +32,7 @@ export function StatusTracker({ request, compact }: { request: CleaningRequest; 
         {t(statusLabel[request.status])}
       </motion.div>
       <p className="mt-1 text-sm text-coral-800">{t(copy[request.status])}</p>
-      {request.closeReason && <p className="mt-1 text-sm font-semibold text-coral-900">{t('Reason: {reason}', { reason: request.closeReason })}</p>}
+      {request.closeReason && <p className="mt-1 text-sm font-semibold text-coral-900">{t('Reason: {reason}', { reason: t(request.closeReason) })}</p>}
       <div className="mt-4 flex gap-1.5" aria-label={t('Step {n} of 3', { n: step + 1 })}>
         {STEPS.map((s, i) => (
           <div key={s} className="h-2 flex-1 overflow-hidden rounded-full bg-coral-200/70">

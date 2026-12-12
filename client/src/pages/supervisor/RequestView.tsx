@@ -56,7 +56,7 @@ export default function RequestView() {
             {r.closeReason && (
               <Card>
                 <div className="text-xs font-semibold text-muted">{t("Why it couldn't be cleaned")}</div>
-                <p className="mt-1 text-[15px]">{r.closeReason}</p>
+                <p className="mt-1 text-[15px]">{t(r.closeReason)}</p>
               </Card>
             )}
             {r.note && (

@@ -8,6 +8,7 @@ export type TransitionAction =
   | 'confirm'
   | 'could-not-complete'
   | 'auto-close'
+  | 'expire'
   | 'reopen';
 
 export type TransitionActor =
@@ -37,8 +38,13 @@ const TRANSITION_SPEC: Record<
     allowedActor: 'SUPERVISOR',
   },
   'auto-close': { from: 'ASSIGNED', to: 'UNCONFIRMED', allowedActor: 'SYSTEM' },
+  // Nobody assigned a housekeeper in time: close it so the student can request again.
+  expire: { from: 'PENDING', to: 'COULD_NOT_COMPLETE', allowedActor: 'SYSTEM' },
   reopen: { from: 'CLEANING_DONE', to: 'PENDING', allowedActor: 'STUDENT' },
 };
+
+/** Shown to the student and supervisor on a Pending request the system closed. */
+export const EXPIRED_REASON = 'No housekeeper was assigned in time. Please request again.';
 
 function isUniqueViolation(err: unknown): boolean {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
@@ -162,6 +168,9 @@ export async function transition(
       } else if (action === 'could-not-complete') {
         updateData.closedAt = now;
         updateData.closeReason = payload.reason!.trim();
+      } else if (action === 'expire') {
+        updateData.closedAt = now;
+        updateData.closeReason = EXPIRED_REASON;
       } else if (action === 'reopen') {
         updateData.closedAt = null;
         updateData.assignedAt = null;

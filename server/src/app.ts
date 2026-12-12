@@ -20,7 +20,8 @@ import { registerRequestRoutes } from './modules/requests/routes.js';
 import { registerSupervisorRoutes } from './modules/supervisor/routes.js';
 import { registerFeedbackRoutes } from './modules/feedback/routes.js';
 import { registerAdminRoutes } from './modules/admin/routes.js';
-import { ConsoleNotifier, type Notifier } from './modules/notifications/notifier.js';
+import type { Notifier } from './modules/notifications/notifier.js';
+import { PushNotifier, registerPushRoutes } from './modules/notifications/push.js';
 import { registerVtopRoutes } from './modules/profile-providers/vtopRoutes.js';
 import type { VtopFetcher } from './modules/profile-providers/vtopProvider.js';
 
@@ -117,9 +118,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerAuthRoutes(app, prisma, googleVerifier);
   registerMeRoutes(app, prisma);
   registerBlockRoutes(app, prisma);
-  registerRequestRoutes(app, prisma);
-
-  const notifier = options.notifier ?? new ConsoleNotifier(app.log);
+  const notifier = options.notifier ?? new PushNotifier(prisma, app.log);
+  registerRequestRoutes(app, prisma, notifier);
+  registerPushRoutes(app, prisma);
   registerSupervisorRoutes(app, prisma, notifier);
   registerFeedbackRoutes(app, prisma, notifier);
   registerAdminRoutes(app, prisma);

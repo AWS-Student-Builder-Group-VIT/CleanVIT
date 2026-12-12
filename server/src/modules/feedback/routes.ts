@@ -85,6 +85,7 @@ export function registerFeedbackRoutes(
         requestId: reqRecord.id,
         roomId: reqRecord.roomId,
         blockId: reqRecord.room.blockId,
+        fromRole: session.user.role,
       });
 
       return reply.status(201).send(created);
