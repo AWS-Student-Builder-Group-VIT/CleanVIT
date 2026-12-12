@@ -185,10 +185,20 @@ export default function Login() {
         <AnimatePresence mode="wait">
           {mode === 'start' && (
             <motion.div key="start" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-10 space-y-3">
-              <Button size="lg" variant="secondary" className="h-14 text-[15px]" onClick={() => go('student')}>
-                <GoogleMark />
-                {t('Continue with VIT Google')}
-              </Button>
+              {showGoogle ? (
+                // Google's own button sits right here, so one tap opens the account picker.
+                <>
+                  <GoogleSignIn domain={VIT_EMAIL_DOMAIN} onToken={googleSignIn} />
+                  {error && <ErrorNote message={error} />}
+                  {busy && <p className="text-center text-sm text-muted">{t('Signing you in…')}</p>}
+                  {slow && <p className="text-center text-sm text-muted">{t('Waking up the server. The first sign-in can take up to a minute.')}</p>}
+                </>
+              ) : (
+                <Button size="lg" variant="secondary" className="h-14 text-[15px]" onClick={() => go('student')}>
+                  <GoogleMark />
+                  {t('Continue with VIT Google')}
+                </Button>
+              )}
               <p className="text-center text-xs text-muted">{t('Only @{domain} accounts', { domain: VIT_EMAIL_DOMAIN })}</p>
               <Button size="lg" variant="ghost" onClick={() => go('supervisor')}>
                 <Lock className="size-4" aria-hidden />
@@ -202,7 +212,6 @@ export default function Login() {
                     <DemoButton icon={<ClipboardList className="size-4" aria-hidden />} title={t('Supervisor')} sub={t('{block}-block', { block: 'A' })} disabled={busy} onClick={() => demoSignIn('supervisor')} />
                   </div>
                   {error && <ErrorNote message={error} />}
-              {slow && <p className="text-center text-sm text-muted">{t('Waking up the server. The first sign-in can take up to a minute.')}</p>}
                 </div>
               )}
             </motion.div>
