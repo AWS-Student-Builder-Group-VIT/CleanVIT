@@ -252,4 +252,5 @@ export const hi: Record<string, string> = {
   "Washroom (right wing)": "वॉशरूम (राइट विंग)",
   "Too many tries. Wait a minute and try again.": "बहुत ज़्यादा कोशिशें। एक मिनट रुककर फिर कोशिश करें।",
   "Something went wrong. Try again.": "कुछ गड़बड़ हो गई। फिर से कोशिश करें।",
+  "Waking up the server. The first sign-in can take up to a minute.": "सर्वर चालू हो रहा है। पहली बार साइन इन में एक मिनट तक लग सकता है।",
 }

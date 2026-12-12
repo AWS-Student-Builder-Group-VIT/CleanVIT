@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ClipboardList, GraduationCap, Lock } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '@/lib/api'
 import { DEMO_SUPERVISOR_PASSWORD, SEED_BLOCKS, SEED_STUDENTS } from '@/lib/api/seed'
 import { useAuth } from '@/lib/auth'
@@ -80,6 +80,16 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  // The free server can take up to a minute to wake up; say so instead of a silent spinner.
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (!busy) return
+    const id = setTimeout(() => setSlow(true), 4000)
+    return () => {
+      clearTimeout(id)
+      setSlow(false)
+    }
+  }, [busy])
 
   const go = (m: Mode) => {
     setError('')
@@ -192,6 +202,7 @@ export default function Login() {
                     <DemoButton icon={<ClipboardList className="size-4" aria-hidden />} title={t('Supervisor')} sub={t('{block}-block', { block: 'A' })} disabled={busy} onClick={() => demoSignIn('supervisor')} />
                   </div>
                   {error && <ErrorNote message={error} />}
+              {slow && <p className="text-center text-sm text-muted">{t('Waking up the server. The first sign-in can take up to a minute.')}</p>}
                 </div>
               )}
             </motion.div>
@@ -225,6 +236,7 @@ export default function Login() {
                 </>
               )}
               {error && <ErrorNote message={error} />}
+              {slow && <p className="text-center text-sm text-muted">{t('Waking up the server. The first sign-in can take up to a minute.')}</p>}
               {showEmailForm ? (
                 <Button size="lg" type="submit" loading={busy} className="h-14">
                   {t('Continue')}
@@ -278,6 +290,7 @@ export default function Login() {
                 </p>
               )}
               {error && <ErrorNote message={error} />}
+              {slow && <p className="text-center text-sm text-muted">{t('Waking up the server. The first sign-in can take up to a minute.')}</p>}
               <Button size="lg" type="submit" loading={busy} className="h-14">
                 {block && username.trim().toLowerCase() === COMMON_SUPERVISOR_ID ? t('Sign in to {block}-block', { block }) : t('Sign in')}
               </Button>
