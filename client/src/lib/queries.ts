@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
-import type { NewRequestInput } from '@/lib/types'
+import type { NewRequestInput, RatingInput } from '@/lib/types'
 
 const LIVE = 15_000 // refresh lists every 15 s so new requests show up without reloading
 
@@ -56,7 +56,19 @@ export function useCreateRequest() {
 export function useConfirmRequest() {
   const token = useToken()
   const done = useInvalidateRequests()
-  return useMutation({ mutationFn: (id: string) => api.confirmRequest(token, id), onSuccess: done })
+  return useMutation({ mutationFn: ({ id, rating }: { id: string; rating?: RatingInput }) => api.confirmRequest(token, id, rating), onSuccess: done })
+}
+
+export function useRateRequest() {
+  const token = useToken()
+  const done = useInvalidateRequests()
+  return useMutation({ mutationFn: ({ id, rating }: { id: string; rating: RatingInput }) => api.rateRequest(token, id, rating), onSuccess: done })
+}
+
+/** Block numbers for the Stats page; refreshed every few minutes. */
+export function useInsights(days: 7 | 30) {
+  const token = useToken()
+  return useQuery({ queryKey: ['requests', 'insights', days], queryFn: () => api.supervisorInsights(token, days), refetchInterval: 5 * 60_000 })
 }
 
 export function useCancelRequest() {

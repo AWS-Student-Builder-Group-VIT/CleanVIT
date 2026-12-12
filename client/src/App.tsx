@@ -1,6 +1,8 @@
-import type { ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
+import { api } from '@/lib/api'
+import { useLang } from '@/lib/i18n'
 import { DemoBar } from '@/components/DemoBar'
 import { StudentLayout, SupervisorLayout } from '@/components/layouts'
 import { Logo } from '@/components/ui'
@@ -14,6 +16,9 @@ import RequestDetail from '@/pages/student/RequestDetail'
 import Setup from '@/pages/student/Setup'
 import Dashboard from '@/pages/supervisor/Dashboard'
 import RequestView from '@/pages/supervisor/RequestView'
+
+// Only supervisors open Stats, so its code loads on first visit instead of with the app.
+const Stats = lazy(() => import('@/pages/supervisor/Stats'))
 
 function Splash() {
   return (
@@ -46,6 +51,12 @@ function Home0() {
 
 export default function App() {
   const { session, loading } = useAuth()
+  const { lang } = useLang()
+  const userId = session?.user.id
+  // Tell the server the app language (on sign-in and when it changes), so notifications use it.
+  useEffect(() => {
+    if (userId) void api.saveLanguage(lang).catch(() => undefined)
+  }, [userId, lang])
   if (loading) return <Splash />
 
   return (
@@ -79,6 +90,14 @@ export default function App() {
       >
         <Route index element={<Dashboard />} />
         <Route path="requests/:id" element={<RequestView />} />
+        <Route
+          path="stats"
+          element={
+            <Suspense fallback={null}>
+              <Stats />
+            </Suspense>
+          }
+        />
       </Route>
       <Route path="*" element={<Home0 />} />
     </Routes>

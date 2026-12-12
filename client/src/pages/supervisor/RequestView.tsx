@@ -5,7 +5,8 @@ import { toast } from 'sonner'
 import { areasLabel, t } from '@/lib/i18n'
 import { useAssignRequest, useCouldNotComplete, useNow, useRequest } from '@/lib/queries'
 import { shortId, waitingLabel } from '@/lib/utils'
-import { tabOf } from '@/lib/types'
+import { RATING_ISSUE_LABEL, tabOf, type RatingIssue } from '@/lib/types'
+import { Stars } from '@/components/RatingPicker'
 import { FeedbackThread } from '@/components/FeedbackThread'
 import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
 import { Timeline } from '@/components/StatusTracker'
@@ -53,6 +54,15 @@ export default function RequestView() {
                 <AutoCloseNote request={r} who="supervisor" className="mt-2" />
               </div>
             </Card>
+            {r.rating && (
+              <Card>
+                <div className="text-xs font-semibold text-muted">{t("Student's rating")}</div>
+                <Stars rating={r.rating} className="mt-1.5 [&_svg]:size-5" />
+                {r.ratingIssues.length > 0 && (
+                  <p className="mt-1.5 text-[15px]">{r.ratingIssues.map((i) => t(RATING_ISSUE_LABEL[i as RatingIssue] ?? i)).join(' · ')}</p>
+                )}
+              </Card>
+            )}
             {r.closeReason && (
               <Card>
                 <div className="text-xs font-semibold text-muted">{t("Why it couldn't be cleaned")}</div>

@@ -10,6 +10,8 @@ import { isOpen, type CleaningRequest } from '@/lib/types'
 import { firstName, formatDay, formatTime, greeting, shortId } from '@/lib/utils'
 import { AutoCloseNote, BeInRoomNote } from '@/components/FreeTime'
 import { NotifyCard } from '@/components/NotifyCard'
+import { RatingPicker } from '@/components/RatingPicker'
+import type { RatingInput } from '@/lib/types'
 import { StatusTracker } from '@/components/StatusTracker'
 import { Button, Card, Page, Sheet, Spinner, StatusPill } from '@/components/ui'
 
@@ -49,6 +51,7 @@ export default function Home() {
   const confirm = useConfirmRequest()
   const navigate = useNavigate()
   const [asking, setAsking] = useState(false)
+  const [rating, setRating] = useState<RatingInput | null>(null)
   const now = useNow()
 
   const active = data?.find((r) => isOpen(r.status))
@@ -58,9 +61,10 @@ export default function Home() {
 
   const doConfirm = () => {
     if (!active) return
-    confirm.mutate(active.id, {
+    confirm.mutate({ id: active.id, rating: rating ?? undefined }, {
       onSuccess: () => {
         setAsking(false)
+        setRating(null)
         toast.success(t('Room {room} marked clean', { room: user.roomNo ?? '' }))
       },
       onError: (e) => toast.error(e.message),
@@ -160,6 +164,9 @@ export default function Home() {
       <Sheet open={asking} onClose={() => setAsking(false)}>
         <h2 className="text-2xl font-extrabold">{t('Is your room clean?')}</h2>
         <p className="mt-2 text-muted">{t("Check it first. This closes request #{id} and tells your supervisor it's done.", { id: active ? shortId(active.id) : '' })}</p>
+        <div className="mt-5">
+          <RatingPicker value={rating} onChange={setRating} />
+        </div>
         <div className="mt-6 space-y-3">
           <Button size="lg" variant="success" className="h-14" loading={confirm.isPending} onClick={doConfirm}>
             {t("Yes, it's clean")}

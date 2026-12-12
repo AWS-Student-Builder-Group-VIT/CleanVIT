@@ -11,6 +11,9 @@ import {
   createRequestBodySchema,
   listRequestsQuerySchema,
   requestDetailDtoSchema,
+  confirmBodySchema,
+  RATING_WINDOW_DAYS,
+  ratingBodySchema,
   requestDtoSchema,
   requestIdParamSchema,
 } from './schemas.js';
@@ -110,18 +113,57 @@ export function registerRequestRoutes(app: FastifyInstance, prisma: PrismaClient
     {
       schema: {
         tags: ['Requests'],
-        summary: 'Confirm room cleaning is done',
+        summary: 'Confirm room cleaning is done (optionally with a 1-5 star rating)',
         params: requestIdParamSchema,
+        body: confirmBodySchema,
         response: { 200: requestDtoSchema },
       },
     },
     async (request) => {
       const { session, roomId } = requireVerifiedStudent(request);
-      return transition(prisma, request.params.id, 'confirm', {
+      const confirmed = await transition(prisma, request.params.id, 'confirm', {
         type: 'STUDENT',
         userId: session.userId,
         roomId,
       });
+      const { rating, issues } = request.body ?? {};
+      if (!rating) return confirmed;
+      return saveRating(confirmed.id, roomId, rating, issues ?? []);
+    },
+  );
+
+  async function saveRating(id: string, roomId: string, rating: number, issues: string[]) {
+    const rated = await prisma.request.update({
+      where: { id },
+      data: { rating, ratingIssues: [...new Set(issues)], ratedAt: new Date() },
+    });
+    // A bad rating is worth the supervisor's attention right away.
+    if (rating <= 2) await notifier.notify('low-rating', { requestId: id, roomId });
+    return rated;
+  }
+
+  typedApp.put(
+    '/requests/:id/rating',
+    {
+      schema: {
+        tags: ['Requests'],
+        summary: `Rate a confirmed cleaning (1-5 stars), up to ${RATING_WINDOW_DAYS} days after confirming`,
+        params: requestIdParamSchema,
+        body: ratingBodySchema,
+        response: { 200: requestDtoSchema },
+      },
+    },
+    async (request) => {
+      const { roomId } = requireVerifiedStudent(request);
+      const existing = await prisma.request.findFirst({ where: { id: request.params.id, roomId } });
+      if (!existing) throw Errors.notFound('Request not found');
+      if (existing.status !== 'CLEANING_DONE' || !existing.closedAt) {
+        throw Errors.conflict('NOT_RATEABLE', 'Only a cleaning you confirmed can be rated');
+      }
+      if (Date.now() - existing.closedAt.getTime() > RATING_WINDOW_DAYS * 24 * 60 * 60 * 1000) {
+        throw Errors.conflict('RATING_WINDOW_EXPIRED', 'This cleaning is too old to rate');
+      }
+      return saveRating(existing.id, roomId, request.body.rating, request.body.issues);
     },
   );
 

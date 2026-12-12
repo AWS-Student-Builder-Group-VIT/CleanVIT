@@ -14,6 +14,26 @@ export const createRequestBodySchema = z.object({
   note: z.string().trim().max(300).optional(),
 });
 
+/** What a student can say went wrong when rating a cleaning. Stored as these codes. */
+export const RATING_ISSUES = ['LATE', 'MISSED_AREAS', 'WASHROOM', 'STILL_DIRTY', 'BEHAVIOUR', 'OTHER'] as const;
+
+export const ratingBodySchema = z.object({
+  rating: z.number().int().min(1).max(5),
+  issues: z.array(z.enum(RATING_ISSUES)).max(RATING_ISSUES.length).default([]),
+});
+
+/** Confirming may include the rating in the same tap; both fields are optional, and so is the body. */
+export const confirmBodySchema = z.preprocess(
+  (body) => body ?? {},
+  z.object({
+    rating: z.number().int().min(1).max(5).optional(),
+    issues: z.array(z.enum(RATING_ISSUES)).max(RATING_ISSUES.length).optional(),
+  }),
+);
+
+/** A rating can be given or changed for this long after the student confirmed. */
+export const RATING_WINDOW_DAYS = 7;
+
 export const requestIdParamSchema = z.object({
   id: z.string().uuid(),
 });
@@ -30,6 +50,8 @@ export const requestDtoSchema = z.object({
   createdAt: z.date(),
   assignedAt: z.date().nullable(),
   closedAt: z.date().nullable(),
+  rating: z.number().int().nullable(),
+  ratingIssues: z.array(z.string()),
 });
 
 export const requestEventDtoSchema = z.object({

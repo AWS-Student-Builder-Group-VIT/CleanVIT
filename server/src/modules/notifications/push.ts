@@ -17,6 +17,63 @@ interface PushMessage {
 }
 
 type Audience = 'student' | 'supervisors';
+export type Lang = 'en' | 'hi' | 'ta';
+
+/** Notification text in each app language. {room}, {stars} are filled in. */
+const TEXT = {
+  newRequest: {
+    en: ['New cleaning request', 'Room {room} needs cleaning.'],
+    hi: ['सफ़ाई का नया अनुरोध', 'कमरा {room} की सफ़ाई होनी है।'],
+    ta: ['புதிய சுத்தம் கோரிக்கை', 'அறை {room} சுத்தம் செய்யப்பட வேண்டும்.'],
+  },
+  reminder: {
+    en: ['Still waiting for a housekeeper', 'Room {room} has waited over 3 hours.'],
+    hi: ['अभी भी सफ़ाई कर्मचारी का इंतज़ार', 'कमरा {room} 3 घंटे से ज़्यादा से इंतज़ार कर रहा है।'],
+    ta: ['இன்னும் சுத்தம் செய்பவருக்காகக் காத்திருக்கிறது', 'அறை {room} 3 மணி நேரத்துக்கும் மேலாகக் காத்திருக்கிறது.'],
+  },
+  assigned: {
+    en: ['Housekeeper assigned', 'Please be in your room at the time you picked. Tap "Mark cleaning done" once it\'s clean.'],
+    hi: ['सफ़ाई कर्मचारी भेजा गया', 'कृपया चुने हुए समय पर कमरे में रहें। साफ़ होने पर "सफ़ाई हो गई" दबाएँ।'],
+    ta: ['சுத்தம் செய்பவர் ஒதுக்கப்பட்டார்', 'நீங்கள் தேர்ந்தெடுத்த நேரத்தில் அறையில் இருங்கள். சுத்தமானதும் "சுத்தம் முடிந்தது எனக் குறி" என்பதைத் தட்டுங்கள்.'],
+  },
+  notDone: {
+    en: ['Cleaning could not be done', 'Open the app to see why.'],
+    hi: ['सफ़ाई नहीं हो सकी', 'वजह जानने के लिए ऐप खोलें।'],
+    ta: ['சுத்தம் செய்ய முடியவில்லை', 'காரணம் அறிய ஆப்பைத் திறக்கவும்.'],
+  },
+  autoClosed: {
+    en: ['Request closed', 'It closed by itself because it was not marked done.'],
+    hi: ['अनुरोध बंद हुआ', 'यह अपने आप बंद हो गया क्योंकि इसे पूरा नहीं किया गया।'],
+    ta: ['கோரிக்கை மூடப்பட்டது', 'முடிந்ததாகக் குறிக்கப்படாததால் இது தானாக மூடப்பட்டது.'],
+  },
+  expiredStudent: {
+    en: ['Request closed', 'No housekeeper was assigned in time. Please request again.'],
+    hi: ['अनुरोध बंद हुआ', 'समय पर सफ़ाई कर्मचारी नहीं भेजा गया। कृपया फिर से अनुरोध करें।'],
+    ta: ['கோரிக்கை மூடப்பட்டது', 'சரியான நேரத்தில் சுத்தம் செய்பவர் ஒதுக்கப்படவில்லை. மீண்டும் கோருங்கள்.'],
+  },
+  expiredSupervisor: {
+    en: ['Request closed unhandled', "Room {room}'s request closed because no one was assigned."],
+    hi: ['अनुरोध बिना काम हुए बंद', 'कमरा {room} का अनुरोध बंद हो गया क्योंकि कोई नहीं भेजा गया।'],
+    ta: ['கவனிக்கப்படாமல் கோரிக்கை மூடப்பட்டது', 'யாரும் ஒதுக்கப்படாததால் அறை {room} கோரிக்கை மூடப்பட்டது.'],
+  },
+  messageFromSupervisor: {
+    en: ['New message from your supervisor', 'Open the app to read it.'],
+    hi: ['सुपरवाइज़र का नया संदेश', 'पढ़ने के लिए ऐप खोलें।'],
+    ta: ['மேற்பார்வையாளரிடமிருந்து புதிய செய்தி', 'படிக்க ஆப்பைத் திறக்கவும்.'],
+  },
+  messageFromRoom: {
+    en: ['New message from room {room}', 'Open the app to read it.'],
+    hi: ['कमरा {room} से नया संदेश', 'पढ़ने के लिए ऐप खोलें।'],
+    ta: ['அறை {room}-இலிருந்து புதிய செய்தி', 'படிக்க ஆப்பைத் திறக்கவும்.'],
+  },
+  lowRating: {
+    en: ['Low rating for room {room}', 'The student rated the cleaning {stars} out of 5.'],
+    hi: ['कमरा {room} की कम रेटिंग', 'छात्र ने सफ़ाई को 5 में से {stars} दिए।'],
+    ta: ['அறை {room}-க்கு குறைந்த மதிப்பீடு', 'மாணவர் சுத்தத்துக்கு 5-க்கு {stars} கொடுத்தார்.'],
+  },
+} satisfies Record<string, Record<Lang, [string, string]>>;
+
+type TextKey = keyof typeof TEXT;
 
 let configured: boolean | null = null;
 
@@ -29,34 +86,50 @@ export function pushEnabled(): boolean {
   return configured;
 }
 
-/** Who hears about each event, and what it says. Text is English for now. */
-function messagesFor(
+export const toLang = (l: string | null | undefined): Lang => (l === 'hi' || l === 'ta' ? l : 'en');
+
+/** For each audience: which text to send and where a tap goes. `body` overrides the text's body. */
+function plan(
   event: NotificationEvent,
-  ctx: { id: string; room: string; reason: string | null; fromRole?: string },
-): Partial<Record<Audience, PushMessage>> {
-  const student = (title: string, body: string): PushMessage => ({ title, body, url: `/student/requests/${ctx.id}`, tag: `req-${ctx.id}` });
-  const sup = (title: string, body: string): PushMessage => ({ title, body, url: `/supervisor/requests/${ctx.id}`, tag: `req-${ctx.id}` });
+  ctx: { reason: string | null; fromRole?: string },
+): Partial<Record<Audience, { key: TextKey; body?: string }>> {
   switch (event) {
     case 'new-request':
-      return { supervisors: sup('New cleaning request', `Room ${ctx.room} needs cleaning.`) };
+      return { supervisors: { key: 'newRequest' } };
     case 'pending-reminder':
-      return { supervisors: sup('Still waiting for a housekeeper', `Room ${ctx.room} has waited over 3 hours.`) };
+      return { supervisors: { key: 'reminder' } };
     case 'assign':
-      return { student: student('Housekeeper assigned', 'Please be in your room at the time you picked. Tap "Mark cleaning done" once it\'s clean.') };
+      return { student: { key: 'assigned' } };
     case 'could-not-complete':
-      return { student: student('Cleaning could not be done', ctx.reason ?? 'Open the app to see why.') };
+      // The supervisor's own words are clearer than a generic line, in any language.
+      return { student: { key: 'notDone', body: ctx.reason ?? undefined } };
     case 'auto-close':
-      return { student: student('Request closed', 'It closed by itself because it was not marked done.') };
+      return { student: { key: 'autoClosed' } };
     case 'expire':
-      return {
-        student: student('Request closed', 'No housekeeper was assigned in time. Please request again.'),
-        supervisors: sup('Request closed unhandled', `Room ${ctx.room}'s request closed because no one was assigned.`),
-      };
+      return { student: { key: 'expiredStudent' }, supervisors: { key: 'expiredSupervisor' } };
     case 'feedback':
-      return ctx.fromRole === 'SUPERVISOR'
-        ? { student: student('New message from your supervisor', 'Open the app to read it.') }
-        : { supervisors: sup(`New message from room ${ctx.room}`, 'Open the app to read it.') };
+      return ctx.fromRole === 'SUPERVISOR' ? { student: { key: 'messageFromSupervisor' } } : { supervisors: { key: 'messageFromRoom' } };
+    case 'low-rating':
+      return { supervisors: { key: 'lowRating' } };
   }
+}
+
+/** Builds the notification for one reader in their language. */
+export function renderMessage(
+  key: TextKey,
+  lang: Lang,
+  vars: { room: string; stars?: number },
+  where: { id: string; audience: Audience },
+  bodyOverride?: string,
+): PushMessage {
+  const fill = (x: string) => x.replace('{room}', vars.room).replace('{stars}', String(vars.stars ?? ''));
+  const [title, body] = TEXT[key][lang];
+  return {
+    title: fill(title),
+    body: bodyOverride ?? fill(body),
+    url: `/${where.audience === 'student' ? 'student' : 'supervisor'}/requests/${where.id}`,
+    tag: `req-${where.id}`,
+  };
 }
 
 /** Logs every event like before, and also sends it to the phones that asked for notifications. */
@@ -76,14 +149,20 @@ export class PushNotifier implements Notifier {
     try {
       const req = await this.prisma.request.findUnique({
         where: { id: payload.requestId },
-        select: { id: true, createdById: true, closeReason: true, room: { select: { number: true, blockId: true } } },
+        select: { id: true, createdById: true, closeReason: true, rating: true, room: { select: { number: true, blockId: true } } },
       });
       if (!req) return;
-      const msgs = messagesFor(event, { id: req.id, room: req.room.number, reason: req.closeReason, fromRole: payload.fromRole });
+      const steps = plan(event, { reason: req.closeReason, fromRole: payload.fromRole });
+      const vars = { room: req.room.number, stars: req.rating ?? undefined };
       const sends: Promise<void>[] = [];
-      if (msgs.student) sends.push(this.sendTo({ userId: req.createdById }, msgs.student));
-      if (msgs.supervisors) {
-        sends.push(this.sendTo({ user: { role: 'SUPERVISOR', blockId: req.room.blockId, isActive: true } }, msgs.supervisors));
+      for (const audience of ['student', 'supervisors'] as const) {
+        const step = steps[audience];
+        if (!step) continue;
+        const where =
+          audience === 'student'
+            ? { userId: req.createdById }
+            : { user: { role: 'SUPERVISOR' as const, blockId: req.room.blockId, isActive: true } };
+        sends.push(this.sendTo(where, (lang) => renderMessage(step.key, lang, vars, { id: req.id, audience }, step.body)));
       }
       await Promise.all(sends);
     } catch (err) {
@@ -94,12 +173,16 @@ export class PushNotifier implements Notifier {
 
   private async sendTo(
     where: { userId: string } | { user: { role: 'SUPERVISOR'; blockId: string; isActive: boolean } },
-    msg: PushMessage,
+    message: (lang: Lang) => PushMessage,
   ): Promise<void> {
-    const subs = await this.prisma.pushSubscription.findMany({ where, take: 50 });
-    const body = JSON.stringify(msg);
+    const subs = await this.prisma.pushSubscription.findMany({
+      where,
+      take: 50,
+      include: { user: { select: { language: true } } },
+    });
     await Promise.all(
       subs.map(async (s) => {
+        const body = JSON.stringify(message(toLang(s.user.language)));
         try {
           await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, body, {
             TTL: 12 * 60 * 60,
