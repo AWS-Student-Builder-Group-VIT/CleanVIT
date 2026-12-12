@@ -72,17 +72,23 @@ export function BeInRoomNote({ request }: { request: CleaningRequest }) {
   )
 }
 
-/** "Closes by itself at 11:59 PM tomorrow" for an assigned request the student hasn't marked done. */
+/** When an open request closes by itself: Pending ones nobody assigned, Assigned ones nobody marked done. */
 export function AutoCloseNote({ request, who, className }: { request: CleaningRequest; who: 'student' | 'supervisor'; className?: string }) {
-  if (request.status !== 'ASSIGNED' || !request.assignedAt) return null
-  const at = new Date(autoCloseAt(request.assignedAt)).toISOString()
+  const pending = request.status === 'PENDING'
+  const from = pending ? request.createdAt : request.status === 'ASSIGNED' ? request.assignedAt : null
+  if (!from) return null
+  const at = new Date(autoCloseAt(from)).toISOString()
   const when = `${formatDay(at)}, ${formatTime(at)}`
   return (
     <p className={cn('flex items-center gap-1.5 text-xs text-muted', className)}>
       <Clock className="size-3.5 shrink-0" aria-hidden />
-      {who === 'student'
-        ? t("Tap \"Mark cleaning done\" once your room is clean. Otherwise it closes by itself ({time}).", { time: when })
-        : t("Closes by itself ({time}) if the student doesn't mark it done.", { time: when })}
+      {pending
+        ? who === 'student'
+          ? t('If no housekeeper is assigned by {time}, this closes and you can request again.', { time: when })
+          : t('Closes unhandled ({time}) if no housekeeper is assigned.', { time: when })
+        : who === 'student'
+          ? t("Tap \"Mark cleaning done\" once your room is clean. Otherwise it closes by itself ({time}).", { time: when })
+          : t("Closes by itself ({time}) if the student doesn't mark it done.", { time: when })}
     </p>
   )
 }

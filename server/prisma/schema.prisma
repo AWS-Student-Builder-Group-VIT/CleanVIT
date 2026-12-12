@@ -73,6 +73,7 @@ model User {
   sessions           Session[]
   requests           Request[]           @relation("CreatedBy")
   roomChangeRequests RoomChangeRequest[]
+  pushSubscriptions  PushSubscription[]
 }
 
 model StudentProfile {
@@ -102,6 +103,8 @@ model Request {
   createdAt     DateTime       @default(now())
   assignedAt    DateTime?
   closedAt      DateTime?
+  /// When the block's supervisors were reminded that this request is still waiting.
+  remindedAt    DateTime?
   events        RequestEvent[]
   feedback      Feedback[]
 
@@ -165,4 +168,17 @@ model AuditLog {
   at      DateTime @default(now())
 
   @@index([at])
+}
+
+/// A phone or browser that asked for notifications (Web Push). One user can have several.
+model PushSubscription {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }

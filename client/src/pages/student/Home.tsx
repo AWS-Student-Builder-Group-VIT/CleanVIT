@@ -9,6 +9,7 @@ import { useBlocks, useConfirmRequest, useMyRequests, useNow } from '@/lib/queri
 import { isOpen, type CleaningRequest } from '@/lib/types'
 import { firstName, formatDay, formatTime, greeting, shortId } from '@/lib/utils'
 import { AutoCloseNote, BeInRoomNote } from '@/components/FreeTime'
+import { NotifyCard } from '@/components/NotifyCard'
 import { StatusTracker } from '@/components/StatusTracker'
 import { Button, Card, Page, Sheet, Spinner, StatusPill } from '@/components/ui'
 
@@ -84,6 +85,8 @@ export default function Home() {
           <p className="mt-1 text-sm text-amber-800">{t('The hostel office is checking that you live in room {room}. You can request cleaning once they approve it.', { room: user.roomNo ?? '' })}</p>
         </Card>
       )}
+
+      <NotifyCard who="student" className="mb-4" />
 
       {isLoading ? (
         <Spinner />

@@ -321,4 +321,11 @@ export const mockApi: Api = {
     save(db)
     return f
   },
+
+  // The demo has no server to send notifications from.
+  async pushPublicKey() {
+    return null
+  },
+  async savePushSubscription() {},
+  async removePushSubscription() {},
 }

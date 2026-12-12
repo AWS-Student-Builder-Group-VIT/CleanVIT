@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api } from '@/lib/api'
+import { disablePush, resyncPush } from '@/lib/push'
 import type { Session, Student } from '@/lib/types'
 
 export const TOKEN_KEY = 'cleanvit-token'
@@ -61,11 +62,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback((s: Session) => {
     writeToken(s.token)
     setSession(s)
+    void resyncPush()
   }, [])
 
   const signOut = useCallback(() => {
     const token = readToken()
-    if (token) void api.logout(token)
+    // Stop this phone's notifications for this account first; that call still needs the session.
+    if (token) void disablePush().finally(() => api.logout(token))
     writeToken(null)
     qc.clear()
     setSession(null)

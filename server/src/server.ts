@@ -2,14 +2,14 @@ import 'dotenv/config';
 import { getEnv } from './config/env.js';
 import { buildApp } from './app.js';
 import { disconnectPrisma, getPrisma } from './lib/prisma.js';
-import { ConsoleNotifier } from './modules/notifications/notifier.js';
+import { PushNotifier } from './modules/notifications/push.js';
 import { startAutoCloseJob } from './modules/jobs/autoClose.js';
 
 async function main(): Promise<void> {
   const env = getEnv();
   const prisma = getPrisma();
   const app = await buildApp({ prisma });
-  const notifier = new ConsoleNotifier(app.log);
+  const notifier = new PushNotifier(prisma, app.log);
   const autoCloseTask = startAutoCloseJob(prisma, notifier, app.log);
 
   const shutdown = async (signal: string) => {

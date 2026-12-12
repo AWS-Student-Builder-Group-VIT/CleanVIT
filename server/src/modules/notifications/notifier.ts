@@ -4,12 +4,17 @@ export type NotificationEvent =
   | 'assign'
   | 'could-not-complete'
   | 'feedback'
-  | 'auto-close';
+  | 'auto-close'
+  | 'expire'
+  | 'new-request'
+  | 'pending-reminder';
 
 export interface NotificationPayload {
   requestId: string;
   roomId: string;
   blockId?: string;
+  /** For feedback: who wrote it, so the other side is told. */
+  fromRole?: 'STUDENT' | 'SUPERVISOR' | 'ADMIN';
 }
 
 export interface Notifier {

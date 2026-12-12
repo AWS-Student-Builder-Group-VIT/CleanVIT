@@ -336,4 +336,15 @@ export const httpApi: Api = {
 
   postFeedback: async (_token, id, message) =>
     toFeedback(await call<ApiFeedback>(`/requests/${id}/feedback`, { method: 'POST', body: { body: message.trim() } })),
+
+  async pushPublicKey() {
+    const { publicKey } = await call<{ publicKey: string | null }>('/push/public-key')
+    return publicKey
+  },
+  async savePushSubscription(sub) {
+    await call('/push/subscriptions', { method: 'POST', body: { endpoint: sub.endpoint, keys: sub.keys } })
+  },
+  async removePushSubscription(endpoint) {
+    await call('/push/subscriptions', { method: 'DELETE', body: { endpoint } })
+  },
 }

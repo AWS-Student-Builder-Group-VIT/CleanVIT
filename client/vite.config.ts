@@ -31,6 +31,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         navigateFallback: '/index.html',
+        // Phone notifications (push events and taps) live in their own small file.
+        importScripts: ['push-sw.js'],
         // A new version takes over at once and old saved files are removed.
         skipWaiting: true,
         clientsClaim: true,

@@ -265,4 +265,17 @@ export const hi: Record<string, string> = {
   "If they can't make it, they come {time}.": "अगर वे नहीं आ पाए, तो {time} आएँगे।",
   "Tap \"Mark cleaning done\" once your room is clean. Otherwise it closes by itself ({time}).": "कमरा साफ़ होने पर \"सफ़ाई हो गई\" दबाएँ। वरना यह अपने आप बंद हो जाएगा ({time})।",
   "Closes by itself ({time}) if the student doesn't mark it done.": "अगर छात्र इसे पूरा नहीं करता, तो यह अपने आप बंद हो जाएगा ({time})।",
+  // Notifications and Pending timeout
+  "Notifications are on": "सूचनाएँ चालू हैं",
+  "Notifications are blocked. Allow them for CleanVIT in your phone settings.": "सूचनाएँ बंद हैं। फ़ोन की सेटिंग में CleanVIT के लिए इन्हें चालू करें।",
+  "Couldn't turn on notifications. Try again.": "सूचनाएँ चालू नहीं हो सकीं। फिर से कोशिश करें।",
+  "Get notified": "सूचना पाएँ",
+  "Know when a housekeeper is assigned or your supervisor replies.": "जानें कब सफ़ाई कर्मचारी भेजा गया या सुपरवाइज़र ने जवाब दिया।",
+  "Know when a new request comes in or one has waited too long.": "जानें कब नया अनुरोध आया या कोई अनुरोध बहुत देर से रुका है।",
+  "Turn on notifications": "सूचनाएँ चालू करें",
+  "1 request has waited over 3 hours. Assign a housekeeper before it closes unhandled.": "1 अनुरोध 3 घंटे से ज़्यादा से रुका है। बिना काम हुए बंद होने से पहले सफ़ाई कर्मचारी भेजें।",
+  "{n} requests have waited over 3 hours. Assign housekeepers before they close unhandled.": "{n} अनुरोध 3 घंटे से ज़्यादा से रुके हैं। बिना काम हुए बंद होने से पहले सफ़ाई कर्मचारी भेजें।",
+  "If no housekeeper is assigned by {time}, this closes and you can request again.": "अगर {time} तक सफ़ाई कर्मचारी नहीं भेजा गया, तो यह बंद हो जाएगा और आप फिर से अनुरोध कर सकते हैं।",
+  "Closes unhandled ({time}) if no housekeeper is assigned.": "अगर सफ़ाई कर्मचारी नहीं भेजा गया, तो यह बिना काम हुए बंद हो जाएगा ({time})।",
+  "No housekeeper was assigned in time. Please request again.": "समय पर सफ़ाई कर्मचारी नहीं भेजा गया। कृपया फिर से अनुरोध करें।",
 }

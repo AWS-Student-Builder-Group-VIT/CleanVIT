@@ -33,6 +33,11 @@ export interface Api {
 
   getFeedback(token: string, requestId: string): Promise<Feedback[]>
   postFeedback(token: string, requestId: string, message: string): Promise<Feedback>
+
+  /** Phone notifications. The key is null when the server has push turned off (and in the demo). */
+  pushPublicKey(): Promise<string | null>
+  savePushSubscription(sub: PushSubscriptionJSON): Promise<void>
+  removePushSubscription(endpoint: string): Promise<void>
 }
 
 export class ApiError extends Error {

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, ChevronRight, LogOut, MessageCircle, RefreshCw } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, ChevronRight, LogOut, MessageCircle, RefreshCw } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -10,6 +10,7 @@ import { isOpen, tabOf, type CleaningRequest, type TabStatus } from '@/lib/types
 import { cn, formatDay, formatTime, minutesSince, waitingLabel } from '@/lib/utils'
 import { supervisorTabs, useSupervisorTab, useSwitchBlock } from '@/components/layouts'
 import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
+import { NotifyCard } from '@/components/NotifyCard'
 import { Button, Logo, Page, Spinner, StatusPill } from '@/components/ui'
 
 const empty: Record<TabStatus, { title: string; body: string }> = {
@@ -59,7 +60,7 @@ function Row({ r, now }: { r: CleaningRequest; now: number }) {
             <p className="truncate text-sm text-muted">
               {r.note && `"${r.note}"`}
               {r.note && r.closeReason && ' · '}
-              {r.closeReason}
+              {r.closeReason && t(r.closeReason)}
             </p>
           )}
           {isOpen(r.status) && <FreeTimeBadge request={r} className="mt-1.5" />}
@@ -100,6 +101,8 @@ export default function Dashboard() {
   const { isLoading, isFetching, refetch, dataUpdatedAt } = all
   const data = all.data?.filter((r) => tabOf(r.status) === tab)
   const now = useNow()
+  // Requests waiting long enough that the supervisor also got a reminder.
+  const overdue = all.data?.filter((r) => r.status === 'PENDING' && minutesSince(r.createdAt, now) >= 180).length ?? 0
 
   return (
     <Page className="min-w-0 px-5 pb-10 pt-safe md:px-10">
@@ -140,6 +143,19 @@ export default function Dashboard() {
           </Link>
         ))}
       </div>
+
+      {overdue > 0 && (
+        <Link
+          to="/supervisor?tab=pending"
+          className="mt-4 flex items-center gap-2 rounded-2xl bg-red-600 px-4 py-3 text-sm font-semibold text-white md:max-w-xl"
+        >
+          <AlertTriangle className="size-4 shrink-0" aria-hidden />
+          {overdue === 1
+            ? t('1 request has waited over 3 hours. Assign a housekeeper before it closes unhandled.')
+            : t('{n} requests have waited over 3 hours. Assign housekeepers before they close unhandled.', { n: String(overdue) })}
+        </Link>
+      )}
+      <NotifyCard who="supervisor" className="mt-4 md:max-w-xl" />
 
       <div className="mt-8 flex items-end justify-between gap-4">
         <div>
