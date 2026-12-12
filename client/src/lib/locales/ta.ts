@@ -252,4 +252,5 @@ export const ta: Record<string, string> = {
   "Washroom (right wing)": "கழிவறை (வலது பிரிவு)",
   "Too many tries. Wait a minute and try again.": "அதிக முயற்சிகள். ஒரு நிமிடம் காத்திருந்து மீண்டும் முயலுங்கள்.",
   "Something went wrong. Try again.": "ஏதோ தவறு நடந்தது. மீண்டும் முயலுங்கள்.",
+  "Waking up the server. The first sign-in can take up to a minute.": "சர்வர் தொடங்குகிறது. முதல் உள்நுழைவுக்கு ஒரு நிமிடம் வரை ஆகலாம்.",
 }

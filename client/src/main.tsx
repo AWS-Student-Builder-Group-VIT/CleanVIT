@@ -24,6 +24,14 @@ if (api.mode === 'mock') {
   })
 }
 
+// Real server: start waking it the moment the app opens. On Render's free plan it sleeps
+// after 15 idle minutes and takes up to a minute to start, so by the time the student has
+// picked their Google account it is usually ready. /health also wakes the database.
+if (api.mode !== 'mock') {
+  const base = (import.meta.env.VITE_API_URL as string).replace(/\/$/, '')
+  fetch(`${base}/health`, { cache: 'no-store' }).catch(() => {})
+}
+
 // The app keeps a saved copy so it works offline. Look for a newer version when it opens,
 // every minute, and whenever it comes back to the screen; 'autoUpdate' then reloads the
 // page onto the new version by itself.
