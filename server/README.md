@@ -69,3 +69,34 @@ In `NODE_ENV=production`, the server refuses to boot if:
 - **PII Protection:** Student emails and registration numbers are encrypted at rest with AES-256-GCM (`v1:` key version prefix) and indexed via HMAC-SHA256 blind indexes.
 - **Passwords & Sessions:** Staff passwords use `argon2id` (19456 KiB, timeCost 2, parallelism 1). Session tokens are 32 random bytes stored only as SHA-256 hashes.
 - **Transport & CSRF:** Terminate TLS at the load balancer (`trustProxy: true`, HSTS enabled in production). Cookie-authenticated mutations require `Content-Type: application/json` and a matching `Origin` in `CORS_ORIGINS`.
+
+## Hosting on Vercel
+
+The live server runs on Vercel as **cleanvit-api.vercel.app** (region `syd1`, next to
+the Neon database in Sydney). Render's free plan slept after 15 idle minutes and took
+30–60 s to wake; Vercel answers a cold request in about half a second.
+
+How it works:
+
+- `api/index.js` is the Vercel function. `vercel.json` sends every path to it.
+- It re-exports `src/vercel.ts`, which builds the Fastify app once per warm copy and
+  hands each request to it. `src/server.ts` is still the entry point for Render/Docker.
+- There is no always-on process for the 15-minute auto-close timer, so `src/vercel.ts`
+  runs the auto-close check at most every 15 minutes, just before a request. The
+  GitHub workflow `.github/workflows/keep-server-awake.yml` pings every 10 minutes,
+  so it still runs when nobody is using the app.
+- The website (`client/vercel.json`) forwards `/api/*` to cleanvit-api.vercel.app, so
+  the session cookie stays on the website's own address.
+
+Deploying: from `server/`, run `vercel deploy --prod` (project `cleanvit-api`). Vercel
+runs `pnpm prisma generate && pnpm build`. Settings are in the Vercel project's
+Environment Variables (same names as `.env.example`; production needs
+`NODE_ENV=production`, `COOKIE_SECURE=true`, `DEV_LOGIN_ENABLED=false`, and
+`CORS_ORIGINS=https://cleanvit-real.vercel.app`). `DATABASE_URL` must be Neon's
+**pooled** address (host contains `-pooler`).
+
+Database migrations are not run by the Vercel build. Run `pnpm db:deploy` yourself
+when the schema changes.
+
+Rollback: Render (`cleanvit.onrender.com`) is still running. Point the `/api` rewrite
+in `client/vercel.json` back to it and redeploy the website.

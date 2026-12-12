@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "https://cleanvit.onrender.com/$1"
+      "destination": "https://cleanvit-api.vercel.app/$1"
     },
     {
       "source": "/(.*)",

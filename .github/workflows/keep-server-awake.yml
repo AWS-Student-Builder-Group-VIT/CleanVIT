@@ -1,9 +1,11 @@
-# Render's free plan puts the server to sleep after 15 minutes without visitors,
-# and the next login then waits 30-60 seconds while it starts again.
-# This pings it every 10 minutes so it stays awake.
+# The app's server runs on Vercel (cleanvit-api.vercel.app), which has no long
+# sleep. Pinging it every 10 minutes keeps one copy warm and also runs the
+# auto-close check for requests nobody confirmed (see server/src/vercel.ts).
 #
-# It calls the server's root address, which doesn't touch the database, so the
-# Neon database can still sleep and use no compute hours when nobody is around.
+# The old Render server is kept as a backup, so it is pinged too: Render's free
+# plan sleeps after 15 idle minutes, and an awake backup can take over at once.
+#
+# Neither ping touches the database, so Neon can still sleep when nobody is around.
 # GitHub may run scheduled jobs a few minutes late; that's fine here.
 name: Keep server awake
 
@@ -17,9 +19,13 @@ permissions: {}
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Ping the Render server
+      - name: Ping the Vercel server
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 https://cleanvit-api.vercel.app/ || true)
+          echo "Vercel server answered with HTTP $code"
+      - name: Ping the Render backup
         run: |
           code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 120 https://cleanvit.onrender.com/ || true)
-          echo "Server answered with HTTP $code"
+          echo "Render backup answered with HTTP $code"
