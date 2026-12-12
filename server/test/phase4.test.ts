@@ -126,4 +126,25 @@ describe('Phase 4: ratings, insights, notification language', () => {
     // Like other supervisor routes, students get a plain 404.
     expect((await app.inject({ method: 'GET', url: '/supervisor/insights', headers: stu })).statusCode).toBe(404);
   });
+
+  it('lists the block requests for the Excel report, oldest first', async () => {
+    const { id, stu, supAuth, room, student } = await assignedRequest();
+    await app.inject({ method: 'POST', url: `/requests/${id}/confirm`, headers: stu, payload: { rating: 5 } });
+    const older = await prisma.request.create({
+      data: { roomId: room.id, createdById: student.id, status: 'CANCELLED', createdAt: new Date(Date.now() - 2 * 86_400_000) },
+    });
+    // Too old for 7 days, and another block's request: both left out.
+    await prisma.request.create({ data: { roomId: room.id, createdById: student.id, status: 'CANCELLED', createdAt: new Date(Date.now() - 10 * 86_400_000) } });
+    const { room: bRoom } = await createBlockAndRoom(prisma, 'B', '101');
+    const bStudent = await createStudent(prisma, { email: 'b2@vitstudent.ac.in', roomId: bRoom.id });
+    await prisma.request.create({ data: { roomId: bRoom.id, createdById: bStudent.id, status: 'PENDING' } });
+
+    const res = await app.inject({ method: 'GET', url: '/supervisor/report?days=7', headers: supAuth });
+    expect(res.statusCode).toBe(200);
+    const { items } = res.json();
+    expect(items.map((i: { id: string }) => i.id)).toEqual([older.id, id]);
+    expect(items[1]).toMatchObject({ roomNumber: '301', studentName: student.name, status: 'CLEANING_DONE', rating: 5, feedbackCount: 0 });
+    expect((await app.inject({ method: 'GET', url: '/supervisor/report?days=30', headers: supAuth })).json().items).toHaveLength(3);
+    expect((await app.inject({ method: 'GET', url: '/supervisor/report', headers: stu })).statusCode).toBe(404);
+  });
 });

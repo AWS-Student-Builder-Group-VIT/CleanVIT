@@ -33,6 +33,8 @@ export interface Api {
   assignRequest(token: string, id: string): Promise<CleaningRequest>
   couldNotComplete(token: string, id: string, reason: string): Promise<CleaningRequest>
   supervisorInsights(token: string, days: 7 | 30): Promise<Insights>
+  /** Every request in the block for the period, oldest first, for the Excel download. */
+  supervisorReport(token: string, days: 7 | 30): Promise<CleaningRequest[]>
 
   getFeedback(token: string, requestId: string): Promise<Feedback[]>
   postFeedback(token: string, requestId: string, message: string): Promise<Feedback>

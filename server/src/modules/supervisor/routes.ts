@@ -76,7 +76,30 @@ const insightsSchema = z.object({
   byHour: z.array(z.number().int()).length(24),
 });
 
+/** One row per request for the Excel report. The note is raw: the app decodes areas and times from it. */
+const reportItemSchema = z.object({
+  id: z.string(),
+  roomId: z.string(),
+  createdById: z.string(),
+  roomNumber: z.string(),
+  studentName: z.string(),
+  status: z.string(),
+  preferredTime: z.date().nullable(),
+  note: z.string().nullable(),
+  assignedNote: z.string().nullable(),
+  closeReason: z.string().nullable(),
+  createdAt: z.date(),
+  assignedAt: z.date().nullable(),
+  closedAt: z.date().nullable(),
+  rating: z.number().int().nullable(),
+  ratingIssues: z.array(z.string()),
+  feedbackCount: z.number().int(),
+});
+
 const IST_MS = (5 * 60 + 30) * 60 * 1000;
+/** India midnight `days - 1` days ago, so "7 days" = today + the 6 before. */
+const windowStart = (days: number, now = new Date()) =>
+  new Date(Date.parse(istDate(now) + 'T00:00:00Z') - IST_MS - (days - 1) * 86_400_000);
 const istDate = (d: Date) => new Date(d.getTime() + IST_MS).toISOString().slice(0, 10);
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const median = (xs: number[]) => {
@@ -263,6 +286,54 @@ export function registerSupervisorRoutes(
   );
 
   typedApp.get(
+    '/supervisor/report',
+    {
+      schema: {
+        tags: ['Supervisor'],
+        summary: "Every request in the block over the last 7 or 30 days, oldest first, for the Excel download",
+        querystring: z.object({ days: z.coerce.number().int().refine((d) => d === 7 || d === 30).default(7) }),
+        response: { 200: z.object({ days: z.number().int(), items: z.array(reportItemSchema) }) },
+      },
+    },
+    async (request) => {
+      const session = requireRole(request, 'SUPERVISOR');
+      const { days } = request.query;
+      const rows = await prisma.request.findMany({
+        where: { ...supervisorBlockWhere(session), createdAt: { gte: windowStart(days) } },
+        orderBy: { createdAt: 'asc' },
+        take: 5_000,
+        select: {
+          id: true,
+          roomId: true,
+          createdById: true,
+          status: true,
+          preferredTime: true,
+          note: true,
+          assignedNote: true,
+          closeReason: true,
+          createdAt: true,
+          assignedAt: true,
+          closedAt: true,
+          rating: true,
+          ratingIssues: true,
+          room: { select: { number: true } },
+          createdBy: { select: { name: true } },
+          _count: { select: { feedback: true } },
+        },
+      });
+      return {
+        days,
+        items: rows.map(({ room, createdBy, _count, ...r }) => ({
+          ...r,
+          roomNumber: room.number,
+          studentName: createdBy.name,
+          feedbackCount: _count.feedback,
+        })),
+      };
+    },
+  );
+
+  typedApp.get(
     '/supervisor/insights',
     {
       schema: {
@@ -276,10 +347,7 @@ export function registerSupervisorRoutes(
       const session = requireRole(request, 'SUPERVISOR');
       const blockScope = supervisorBlockWhere(session);
       const { days } = request.query;
-      // Window starts at India midnight `days - 1` days ago, so "7 days" = today + the 6 before.
-      const now = new Date();
-      const todayStart = new Date(Date.parse(istDate(now) + 'T00:00:00Z') - IST_MS);
-      const since = new Date(todayStart.getTime() - (days - 1) * 86_400_000);
+      const since = windowStart(days);
 
       const rows = await prisma.request.findMany({
         where: { ...blockScope, createdAt: { gte: since } },

@@ -1,4 +1,4 @@
-import { ChevronRight, MessageCircle, Plus, Sparkles } from 'lucide-react'
+import { ChevronRight, MessageCircle, Plus, RotateCcw, Sparkles } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -58,6 +58,8 @@ export default function Home() {
   const lastDone = !active && data?.[0]?.status === 'DONE' ? data[0] : undefined
   const justFinished = lastDone?.doneAt && now - new Date(lastDone.doneAt).getTime() < 60 * 60 * 1000
   const recent = (data ?? []).filter((r) => r.id !== active?.id).slice(0, 3)
+  // Newest past request, to fill the form in one tap.
+  const last = !active ? data?.find((r) => r.areas.length > 0) : undefined
 
   const doConfirm = () => {
     if (!active) return
@@ -136,6 +138,16 @@ export default function Home() {
               <Plus className="size-5" aria-hidden />
               {t('Request room cleaning')}
             </Button>
+            {last && (
+              <button
+                type="button"
+                onClick={() => navigate('/student/new', { state: { repeat: last } })}
+                className="relative mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white/15 px-4 text-sm font-semibold text-white ring-1 ring-white/30 transition active:scale-[0.98]"
+              >
+                <RotateCcw className="size-4 shrink-0" aria-hidden />
+                <span className="truncate">{t('Repeat last request')} · {areasLabel(last.areas)}</span>
+              </button>
+            )}
             {justFinished && (
               <Link to={`/student/requests/${lastDone!.id}`} className="relative mt-3 block text-center text-sm font-semibold text-white underline-offset-4 hover:underline">
                 {t('Leave feedback')}

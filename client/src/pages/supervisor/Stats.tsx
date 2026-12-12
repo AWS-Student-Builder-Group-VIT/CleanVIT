@@ -1,9 +1,11 @@
-import { ArrowLeft, Star } from 'lucide-react'
+import { ArrowLeft, FileSpreadsheet, Star } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Card, Chip, ErrorNote, Page, Spinner } from '@/components/ui'
+import { toast } from 'sonner'
+import { Button, Card, Chip, ErrorNote, Page, Spinner } from '@/components/ui'
+import { useSupervisor } from '@/lib/auth'
 import { dateLocale, t } from '@/lib/i18n'
-import { useInsights } from '@/lib/queries'
+import { useDownloadReport, useInsights } from '@/lib/queries'
 import { RATING_ISSUE_LABEL, type Insights, type RatingIssue } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -11,6 +13,14 @@ import { cn } from '@/lib/utils'
 export default function Stats() {
   const [days, setDays] = useState<7 | 30>(7)
   const { data, isLoading, error } = useInsights(days)
+  const { user } = useSupervisor()
+  const download = useDownloadReport()
+  const getExcel = () =>
+    data &&
+    download.mutate(
+      { days, block: user.name.replace(' supervisor', ''), insights: data },
+      { onSuccess: () => toast.success(t('Excel report downloaded')), onError: (e) => toast.error(e.message) },
+    )
 
   return (
     <Page className="min-w-0 px-5 pb-10 pt-safe md:px-10">
@@ -20,9 +30,15 @@ export default function Stats() {
         </Link>
         <h1 className="flex-1 text-[26px] font-extrabold tracking-tight md:text-[32px]">{t('Stats')}</h1>
         {/* One filter row above everything; changing it refreshes every chart below. */}
-        <div className="flex gap-2" role="group" aria-label={t('Time range')}>
-          <Chip selected={days === 7} onClick={() => setDays(7)}>{t('Last 7 days')}</Chip>
-          <Chip selected={days === 30} onClick={() => setDays(30)}>{t('Last 30 days')}</Chip>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex gap-2" role="group" aria-label={t('Time range')}>
+            <Chip selected={days === 7} onClick={() => setDays(7)}>{t('Last 7 days')}</Chip>
+            <Chip selected={days === 30} onClick={() => setDays(30)}>{t('Last 30 days')}</Chip>
+          </div>
+          <Button size="sm" variant="secondary" className="w-auto" disabled={!data || data.totals.requests === 0} loading={download.isPending} onClick={getExcel}>
+            <FileSpreadsheet className="size-4" aria-hidden />
+            {t('Download Excel')}
+          </Button>
         </div>
       </header>
 

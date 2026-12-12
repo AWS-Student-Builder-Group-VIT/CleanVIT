@@ -285,6 +285,18 @@ export const mockApi: Api = {
     return computeInsights(db.requests.filter((r) => r.blockId === who.user.blockId), days)
   },
 
+  async supervisorReport(token, days) {
+    await wait(150)
+    const db = load()
+    const who = whoami(db, token)
+    if (who.role !== 'supervisor') throw new ApiError('Request not found.', 404)
+    const since = Date.parse(istDate(Date.now()) + 'T00:00:00Z') - IST - (days - 1) * 86_400_000
+    return db.requests
+      .filter((r) => r.blockId === who.user.blockId && Date.parse(r.createdAt) >= since)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((r) => withCount(db, r))
+  },
+
   async supervisorRequests(token) {
     await wait(150)
     const db = load()
