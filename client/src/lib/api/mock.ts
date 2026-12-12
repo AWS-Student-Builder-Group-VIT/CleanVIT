@@ -7,7 +7,7 @@ import { ApiError, type Api } from './types'
 // A fake backend that lives in localStorage, so the app works before Sohum's API is ready.
 // It follows the same rules the real backend must enforce (block access, one open request per room).
 
-const KEY = 'cleanvit-mock-db-v5'
+const KEY = 'cleanvit-mock-db-v6' // v6: requests have freeTimes (today + tomorrow)
 export const MOCK_DB_KEY = KEY
 
 interface Db {
@@ -36,16 +36,16 @@ function seed(): Db {
     doneAt: string | null,
     areas: string[],
     note = '',
-    freeTime: FreeTime | null = null,
-  ) => ({ id, studentId: sid, studentName: s(sid).name, blockId: s(sid).blockId!, roomNo: s(sid).roomNo!, areas, note, freeTime, status, createdAt, assignedAt, doneAt, closeReason: null })
+    freeTimes: FreeTime[] = [],
+  ) => ({ id, studentId: sid, studentName: s(sid).name, blockId: s(sid).blockId!, roomNo: s(sid).roomNo!, areas, note, freeTimes, status, createdAt, assignedAt, doneAt, closeReason: null })
   return {
     students: SEED_STUDENTS.map((x) => ({ ...x })),
     requests: [
       req('1031', 'stu-rahul', 'DONE', daysAgo(3, 9, 30), daysAgo(3, 10, 5), daysAgo(3, 11, 0), ['Full room']),
       req('1036', 'stu-sahil', 'DONE', daysAgo(1, 16, 10), daysAgo(1, 16, 40), daysAgo(1, 17, 45), ['Full room', 'Washroom (right wing)']),
-      req('1039', 'stu-sahil', 'ASSIGNED', minsAgo(85), minsAgo(60), null, ['Washroom (left wing)'], 'The tap is leaking too', { date: localDate(), from: '10:00', to: '18:00' }),
-      req('1040', 'stu-rahul', 'PENDING', minsAgo(35), null, null, ['Full room'], 'Leaving the key with the warden', { date: localDate(), from: '14:00', to: '16:00' }),
-      req('1041', 'stu-arjun', 'PENDING', minsAgo(12), null, null, ['Washroom (right wing)'], '', { date: localDate(1), from: '08:00', to: '10:00' }),
+      req('1039', 'stu-sahil', 'ASSIGNED', minsAgo(85), minsAgo(60), null, ['Washroom (left wing)'], 'The tap is leaking too', [{ date: localDate(), from: '10:00', to: '18:00' }, { date: localDate(1), from: '10:00', to: '12:00' }]),
+      req('1040', 'stu-rahul', 'PENDING', minsAgo(35), null, null, ['Full room'], 'Leaving the key with the warden', [{ date: localDate(), from: '14:00', to: '16:00' }, { date: localDate(1), from: '08:00', to: '10:00' }]),
+      req('1041', 'stu-arjun', 'PENDING', minsAgo(12), null, null, ['Washroom (right wing)'], '', [{ date: localDate(1), from: '08:00', to: '10:00' }]),
       req('1038', 'stu-kabir', 'PENDING', minsAgo(20), null, null, ['Full room']),
     ],
     feedback: [
@@ -103,7 +103,7 @@ function whoami(db: Db, token: string): Who {
 
 const withCount = (db: Db, r: Db['requests'][number]): CleaningRequest => ({
   ...r,
-  freeTime: r.freeTime ?? null,
+  freeTimes: r.freeTimes ?? [],
   closeReason: r.closeReason ?? null,
   feedbackCount: db.feedback.filter((f) => f.requestId === r.id).length,
 })
@@ -169,7 +169,7 @@ export const mockApi: Api = {
     return s
   },
 
-  async createRequest(token, { areas, note, freeTime }) {
+  async createRequest(token, { areas, note, freeTimes }) {
     await wait()
     const db = load()
     const who = whoami(db, token)
@@ -177,7 +177,7 @@ export const mockApi: Api = {
     const s = who.user
     if (!s.blockId || !s.roomNo) throw new ApiError('Add your block and room first.')
     if (areas.length === 0) throw new ApiError('Pick at least one thing to clean.')
-    if (freeTime) {
+    for (const freeTime of freeTimes) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(freeTime.date) || !/^\d{2}:\d{2}$/.test(freeTime.from) || !/^\d{2}:\d{2}$/.test(freeTime.to))
         throw new ApiError('Pick a day and time you are free.')
       if (freeTime.from >= freeTime.to) throw new ApiError('The end time must be after the start time.')
@@ -193,7 +193,7 @@ export const mockApi: Api = {
       roomNo: s.roomNo,
       areas,
       note: note.trim().slice(0, 200),
-      freeTime,
+      freeTimes,
       status: 'PENDING' as const,
       createdAt: new Date().toISOString(),
       assignedAt: null,

@@ -253,4 +253,16 @@ export const ta: Record<string, string> = {
   "Too many tries. Wait a minute and try again.": "அதிக முயற்சிகள். ஒரு நிமிடம் காத்திருந்து மீண்டும் முயலுங்கள்.",
   "Something went wrong. Try again.": "ஏதோ தவறு நடந்தது. மீண்டும் முயலுங்கள்.",
   "Waking up the server. The first sign-in can take up to a minute.": "சர்வர் தொடங்குகிறது. முதல் உள்நுழைவுக்கு ஒரு நிமிடம் வரை ஆகலாம்.",
+  // Two-day window: a time for today and tomorrow; auto-close at the end of tomorrow.
+  "Pick when you are free today, or choose \"Not in my room today\".": "இன்று நீங்கள் இருக்கும் நேரத்தைத் தேர்ந்தெடுங்கள், அல்லது \"இன்று அறையில் இல்லை\" என்பதைத் தேர்ந்தெடுங்கள்.",
+  "Pick when you are free tomorrow, or choose \"Anytime tomorrow\".": "நாளை நீங்கள் இருக்கும் நேரத்தைத் தேர்ந்தெடுங்கள், அல்லது \"நாளை எப்போது வேண்டுமானாலும்\" என்பதைத் தேர்ந்தெடுங்கள்.",
+  "Not in my room today": "இன்று அறையில் இல்லை",
+  "Anytime tomorrow": "நாளை எப்போது வேண்டுமானாலும்",
+  "It's too late for a cleaning today. Pick a time for tomorrow.": "இன்று சுத்தம் செய்ய நேரம் கடந்துவிட்டது. நாளைக்கான நேரத்தைத் தேர்ந்தெடுங்கள்.",
+  "Give a time for today and for tomorrow.": "இன்றைக்கும் நாளைக்கும் நேரம் கொடுங்கள்.",
+  "If the housekeeper can't come today, they come in your time tomorrow. Please be in your room then.": "சுத்தம் செய்பவர் இன்று வர முடியாவிட்டால், நாளை நீங்கள் கொடுத்த நேரத்தில் வருவார். அப்போது உங்கள் அறையில் இருங்கள்.",
+  "Backup: {time}": "மாற்று நேரம்: {time}",
+  "If they can't make it, they come {time}.": "அவர் வர முடியாவிட்டால், {time} வருவார்.",
+  "Tap \"Mark cleaning done\" once your room is clean. Otherwise it closes by itself ({time}).": "அறை சுத்தமானதும் \"சுத்தம் முடிந்தது எனக் குறி\" என்பதைத் தட்டுங்கள். இல்லையெனில் இது தானாக மூடப்படும் ({time}).",
+  "Closes by itself ({time}) if the student doesn't mark it done.": "மாணவர் இதை முடிந்ததாகக் குறிக்காவிட்டால், இது தானாக மூடப்படும் ({time}).",
 }

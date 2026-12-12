@@ -7,7 +7,7 @@ import { useAssignRequest, useCouldNotComplete, useNow, useRequest } from '@/lib
 import { shortId, waitingLabel } from '@/lib/utils'
 import { tabOf } from '@/lib/types'
 import { FeedbackThread } from '@/components/FeedbackThread'
-import { FreeTimeBadge } from '@/components/FreeTime'
+import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
 import { Timeline } from '@/components/StatusTracker'
 import { Button, Card, ErrorNote, Page, Sheet, Spinner, StatusPill, Textarea } from '@/components/ui'
 
@@ -50,6 +50,7 @@ export default function RequestView() {
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-muted">
                   {t('Student is free')} <FreeTimeBadge request={r} />
                 </div>
+                <AutoCloseNote request={r} who="supervisor" className="mt-2" />
               </div>
             </Card>
             {r.closeReason && (

@@ -18,7 +18,7 @@ function baseProdEnv(): NodeJS.ProcessEnv {
     FIELD_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'),
     BLIND_INDEX_KEY: Buffer.alloc(32, 2).toString('base64'),
     AUTO_APPROVE_MANUAL_PROFILES: 'false',
-    AUTO_CLOSE_HOURS: '48',
+    AUTO_CLOSE_DAYS: '2',
     REOPEN_WINDOW_HOURS: '24',
     MIN_APP_VERSION: '1.0.0',
     DEV_LOGIN_ENABLED: 'false',

@@ -60,8 +60,8 @@ export interface CleaningRequest {
   roomNo: string
   areas: string[]
   note: string
-  /** null means "anytime". */
-  freeTime: FreeTime | null
+  /** When the student is free: usually one slot today and one tomorrow. Empty means "anytime". */
+  freeTimes: FreeTime[]
   status: RequestStatus
   createdAt: string
   assignedAt: string | null
@@ -84,5 +84,6 @@ export interface Feedback {
 export interface NewRequestInput {
   areas: string[]
   note: string
-  freeTime: FreeTime | null
+  /** One slot per day (today, tomorrow). Empty means "anytime". */
+  freeTimes: FreeTime[]
 }

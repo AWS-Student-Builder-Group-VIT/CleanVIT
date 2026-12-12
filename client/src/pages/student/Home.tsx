@@ -8,7 +8,7 @@ import { areasLabel, t } from '@/lib/i18n'
 import { useBlocks, useConfirmRequest, useMyRequests, useNow } from '@/lib/queries'
 import { isOpen, type CleaningRequest } from '@/lib/types'
 import { firstName, formatDay, formatTime, greeting, shortId } from '@/lib/utils'
-import { BeInRoomNote } from '@/components/FreeTime'
+import { AutoCloseNote, BeInRoomNote } from '@/components/FreeTime'
 import { StatusTracker } from '@/components/StatusTracker'
 import { Button, Card, Page, Sheet, Spinner, StatusPill } from '@/components/ui'
 
@@ -93,6 +93,7 @@ export default function Home() {
             <StatusTracker request={active} />
           </Link>
           <BeInRoomNote request={active} />
+          <AutoCloseNote request={active} who="student" className="px-2" />
           {active.status === 'ASSIGNED' ? (
             <Button size="lg" className="h-14" onClick={() => setAsking(true)}>
               <Sparkles className="size-5" aria-hidden />

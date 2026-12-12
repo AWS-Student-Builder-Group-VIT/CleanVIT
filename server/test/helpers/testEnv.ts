@@ -20,7 +20,7 @@ export function setupTestEnv(): void {
   process.env.FIELD_ENCRYPTION_KEY = Buffer.alloc(32, 1).toString('base64');
   process.env.BLIND_INDEX_KEY = Buffer.alloc(32, 2).toString('base64');
   process.env.AUTO_APPROVE_MANUAL_PROFILES = 'true';
-  process.env.AUTO_CLOSE_HOURS = '48';
+  process.env.AUTO_CLOSE_DAYS = '2';
   process.env.REOPEN_WINDOW_HOURS = '24';
   process.env.MIN_APP_VERSION = '1.0.0';
   process.env.DEV_LOGIN_ENABLED = 'false';
