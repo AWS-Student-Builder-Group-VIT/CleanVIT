@@ -1,11 +1,14 @@
-import { ArrowLeft } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, CheckCircle2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { api } from '@/lib/api'
+import { useAuth } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
 import { useAssignRequest, useCouldNotComplete, useNow, useRequest } from '@/lib/queries'
 import { shortId, waitingLabel } from '@/lib/utils'
-import { RATING_ISSUE_LABEL, tabOf, type RatingIssue } from '@/lib/types'
+import { RATING_ISSUE_LABEL, SERVICE_TYPE_LABEL, tabOf, type RatingIssue } from '@/lib/types'
 import { Stars } from '@/components/RatingPicker'
 import { FeedbackThread } from '@/components/FeedbackThread'
 import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
@@ -14,12 +17,51 @@ import { Button, Card, ErrorNote, Page, Sheet, Spinner, StatusPill, Textarea } f
 
 export default function RequestView() {
   const id = useParams().id ?? ''
+  const { session } = useAuth()
+  const qc = useQueryClient()
+  const token = session?.token ?? ''
   const { data: r, isLoading, error } = useRequest(id)
   const assign = useAssignRequest()
   const notDone = useCouldNotComplete()
+  const [selectedCleanerId, setSelectedCleanerId] = useState('')
   const [reasonOpen, setReasonOpen] = useState(false)
   const [reason, setReason] = useState('')
   const now = useNow()
+
+  const { data: cleaners = [] } = useQuery({
+    queryKey: ['supervisor-cleaners', token],
+    queryFn: () => api.supervisorCleaners(token),
+    enabled: !!token,
+  })
+
+  const assignWithCleaner = useMutation({
+    mutationFn: () => api.assignRequest(token, id, selectedCleanerId || undefined),
+    onSuccess: () => {
+      toast.success('Cleaner assigned')
+      void qc.invalidateQueries({ queryKey: ['requests'] })
+      void qc.invalidateQueries({ queryKey: ['supervisor-cleaners'] })
+    },
+    onError: (e: Error) => toast.error(e.message),
+  })
+
+  const reassignMut = useMutation({
+    mutationFn: () => api.reassignRequest(token, id, selectedCleanerId),
+    onSuccess: () => {
+      toast.success('Cleaner reassigned')
+      void qc.invalidateQueries({ queryKey: ['requests'] })
+      void qc.invalidateQueries({ queryKey: ['supervisor-cleaners'] })
+    },
+    onError: (e: Error) => toast.error(e.message),
+  })
+
+  const completeBySupervisor = useMutation({
+    mutationFn: () => api.supervisorComplete(token, id),
+    onSuccess: () => {
+      toast.success('Marked completed by Supervisor')
+      void qc.invalidateQueries({ queryKey: ['requests'] })
+    },
+    onError: (e: Error) => toast.error(e.message),
+  })
 
   return (
     <Page className="min-w-0 px-5 pb-10 pt-safe md:px-10">
@@ -46,7 +88,12 @@ export default function RequestView() {
               <div className="grid size-16 place-items-center rounded-2xl bg-coral-50 text-2xl font-extrabold text-coral-800">{r.roomNo}</div>
               <div className="min-w-0">
                 <div className="text-lg font-bold">{r.studentName ?? t('Room {room}', { room: r.roomNo })}</div>
-                <div className="text-sm text-muted">{areasLabel(r.areas) || t('Cleaning')}</div>
+                <div className="text-sm text-muted">
+                  {SERVICE_TYPE_LABEL[r.serviceType ?? 'ROOM_CLEANING']} · {areasLabel(r.areas) || t('Cleaning')}
+                </div>
+                {r.assignedCleanerName && (
+                  <div className="mt-1 text-xs font-semibold text-emerald-700">Cleaner: {r.assignedCleanerName}</div>
+                )}
                 {r.status === 'PENDING' && <div className="text-sm font-semibold text-red-600">{t('Waiting {time}', { time: waitingLabel(r.createdAt, now) })}</div>}
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-muted">
                   {t('Student is free')} <FreeTimeBadge request={r} />
@@ -79,24 +126,71 @@ export default function RequestView() {
               <Timeline request={r} />
             </Card>
             {r.status === 'PENDING' && (
-              <Button
-                size="lg"
-                className="h-14"
-                loading={assign.isPending}
-                onClick={() =>
-                  assign.mutate(r.id, {
-                    onSuccess: () => toast.success(t('Room {room} marked as assigned', { room: r.roomNo })),
-                    onError: (e) => toast.error(e.message),
-                  })
-                }
-              >
-                {t('Mark as assigned')}
-              </Button>
+              <Card className="space-y-3">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-muted">Assign Cleaner</label>
+                <select
+                  value={selectedCleanerId}
+                  onChange={(e) => setSelectedCleanerId(e.target.value)}
+                  className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-medium"
+                >
+                  <option value="">Auto / Default Block Cleaner</option>
+                  {cleaners.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.activeCount} active)
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  size="lg"
+                  className="h-14"
+                  loading={assignWithCleaner.isPending || assign.isPending}
+                  onClick={() => assignWithCleaner.mutate()}
+                >
+                  {t('Mark as assigned')}
+                </Button>
+              </Card>
             )}
-            {r.status === 'ASSIGNED' && (
-              <Button size="lg" variant="secondary" onClick={() => setReasonOpen(true)}>
-                {t("Couldn't clean it")}
-              </Button>
+            {(r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING') && (
+              <div className="space-y-3">
+                <Card className="space-y-2">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-muted">Reassign Cleaner</label>
+                  <div className="flex gap-2">
+                    <select
+                      value={selectedCleanerId}
+                      onChange={(e) => setSelectedCleanerId(e.target.value)}
+                      className="flex-1 rounded-xl border border-line bg-white px-3 py-2 text-sm"
+                    >
+                      <option value="">Select cleaner...</option>
+                      {cleaners.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({c.activeCount} active)
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={!selectedCleanerId}
+                      loading={reassignMut.isPending}
+                      onClick={() => reassignMut.mutate()}
+                    >
+                      Reassign
+                    </Button>
+                  </div>
+                </Card>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    size="lg"
+                    loading={completeBySupervisor.isPending}
+                    onClick={() => completeBySupervisor.mutate()}
+                  >
+                    <CheckCircle2 className="size-4" /> Mark Completed
+                  </Button>
+                  <Button size="lg" variant="secondary" onClick={() => setReasonOpen(true)}>
+                    {t("Couldn't clean it")}
+                  </Button>
+                </div>
+              </div>
             )}
           </div>
           <div>

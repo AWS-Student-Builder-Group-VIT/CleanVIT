@@ -1,19 +1,35 @@
 // Shapes shared with the backend. Keep in sync with the API list in the plan.
 
-export type Role = 'student' | 'supervisor'
+export type Role = 'student' | 'cleaner' | 'supervisor' | 'superadmin'
+
+export type ServiceType = 'ROOM_CLEANING' | 'DUSTBIN_CLEANING' | 'CORRIDOR_CLEANING'
+
+export const SERVICE_TYPE_LABEL: Record<ServiceType, string> = {
+  ROOM_CLEANING: 'Room Cleaning',
+  DUSTBIN_CLEANING: 'Dustbin Cleaning',
+  CORRIDOR_CLEANING: 'Corridor Cleaning',
+}
 
 /**
- * PENDING → ASSIGNED → DONE is the normal path. The backend can also close a request as
- * CANCELLED (student, while pending), NOT_DONE (supervisor: could not complete) or
- * UNCONFIRMED (auto-closed when the student never confirmed).
+ * PENDING → ASSIGNED → CLEANING_PENDING → DONE is the normal path.
  */
-export type RequestStatus = 'PENDING' | 'ASSIGNED' | 'DONE' | 'CANCELLED' | 'NOT_DONE' | 'UNCONFIRMED'
+export type RequestStatus =
+  | 'PENDING'
+  | 'ASSIGNED'
+  | 'CLEANING_PENDING'
+  | 'DONE'
+  | 'REPORTED_UNCLEANED'
+  | 'CANCELLED'
+  | 'NOT_DONE'
+  | 'UNCONFIRMED'
 
 /** The three supervisor tabs. "DONE" lists every closed request. */
 export type TabStatus = 'PENDING' | 'ASSIGNED' | 'DONE'
 
-export const isOpen = (s: RequestStatus) => s === 'PENDING' || s === 'ASSIGNED'
-export const tabOf = (s: RequestStatus): TabStatus => (isOpen(s) ? (s as TabStatus) : 'DONE')
+export const isOpen = (s: RequestStatus) =>
+  s === 'PENDING' || s === 'ASSIGNED' || s === 'CLEANING_PENDING'
+export const tabOf = (s: RequestStatus): TabStatus =>
+  s === 'PENDING' ? 'PENDING' : s === 'ASSIGNED' || s === 'CLEANING_PENDING' ? 'ASSIGNED' : 'DONE'
 
 export type ProfileStatus = 'VERIFIED' | 'PENDING_APPROVAL' | 'REJECTED'
 
@@ -33,16 +49,20 @@ export interface Student {
   profileStatus: ProfileStatus | null
 }
 
-export interface Supervisor {
+export interface StaffUser {
   id: string
   username: string
   name: string
-  blockId: string
+  blockId: string | null
 }
+
+export type Supervisor = StaffUser
 
 export type Session =
   | { token: string; role: 'student'; user: Student }
+  | { token: string; role: 'cleaner'; user: StaffUser }
   | { token: string; role: 'supervisor'; user: Supervisor }
+  | { token: string; role: 'superadmin'; user: StaffUser }
 
 /** When the student is free for cleaning. `date` is YYYY-MM-DD (local), times are 24-hour HH:MM. */
 export interface FreeTime {
@@ -58,6 +78,11 @@ export interface CleaningRequest {
   studentName: string | null
   blockId: string
   roomNo: string
+  serviceType?: ServiceType
+  floor?: number
+  slotDate?: string | null
+  slotStart?: string | null
+  slotEnd?: string | null
   areas: string[]
   note: string
   /** When the student is free: usually one slot today and one tomorrow. Empty means "anytime". */
@@ -65,6 +90,11 @@ export interface CleaningRequest {
   status: RequestStatus
   createdAt: string
   assignedAt: string | null
+  assignedCleanerId?: string | null
+  assignedCleanerName?: string | null
+  completedByRole?: Role | null
+  completedAt?: string | null
+  parentRequestId?: string | null
   /** When it was closed (confirmed clean, cancelled, could not complete...). */
   doneAt: string | null
   /** Supervisor's reason when it could not be completed. */
@@ -114,8 +144,89 @@ export interface Feedback {
 }
 
 export interface NewRequestInput {
+  serviceType?: ServiceType
+  floor?: number
+  slotDate?: string
+  slotStart?: string
+  slotEnd?: string
   areas: string[]
   note: string
   /** One slot per day (today, tomorrow). Empty means "anytime". */
   freeTimes: FreeTime[]
+  parentRequestId?: string
+}
+
+export interface SlotAvailabilityItem {
+  id: string
+  label: string
+  startTime: string
+  endTime: string
+  occupied: number
+  maxCapacity: number
+  available: number
+  isFull: boolean
+}
+
+export interface SlotAvailabilityResponse {
+  floor: number
+  floorGroupName: string
+  maxCapacity: number
+  slots: SlotAvailabilityItem[]
+}
+
+export interface CleanerWorkload {
+  id: string
+  name: string
+  username: string | null
+  blockId: string | null
+  activeCount: number
+}
+
+export interface FloorGroupConfig {
+  id: string
+  blockId: string
+  name: string
+  minFloor: number
+  maxFloor: number
+  maxCapacity: number
+  isActive: boolean
+}
+
+export interface TimeSlotConfig {
+  id: string
+  label: string
+  startTime: string
+  endTime: string
+  durationMinutes: number
+  isActive: boolean
+  sortOrder: number
+}
+
+export interface ManagedUser {
+  id: string
+  role: Role
+  name: string
+  username: string | null
+  blockId: string | null
+  blockName: string | null
+  isActive: boolean
+  mustChangePassword: boolean
+  createdAt: string
+}
+
+export interface SuperadminAnalytics {
+  totalRequests: number
+  pendingRequests: number
+  completedRequests: number
+  reportedUncleaned: number
+  activeCleaners: number
+  activeSupervisors: number
+}
+
+export interface AuditLogItem {
+  id: string
+  actorId: string | null
+  action: string
+  target: string | null
+  at: string
 }

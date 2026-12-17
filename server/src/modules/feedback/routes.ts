@@ -15,7 +15,7 @@ const feedbackItemSchema = z.object({
   id: z.string().uuid(),
   requestId: z.string().uuid(),
   authorId: z.string().uuid(),
-  authorRole: z.enum(['STUDENT', 'SUPERVISOR', 'ADMIN']),
+  authorRole: z.enum(['STUDENT', 'CLEANER', 'SUPERVISOR', 'ADMIN', 'SUPERADMIN']),
   body: z.string(),
   createdAt: z.date(),
 });
@@ -41,7 +41,8 @@ async function resolveAuthorizedRequest(
   }
 
   if (user.role === 'SUPERVISOR') {
-    if (!user.blockId || req.room.blockId !== user.blockId) {
+    const reqBlockId = req.blockId ?? req.room?.blockId;
+    if (!user.blockId || reqBlockId !== user.blockId) {
       throw Errors.notFound('Request not found');
     }
     return req;
@@ -84,7 +85,7 @@ export function registerFeedbackRoutes(
       await notifier.notify('feedback', {
         requestId: reqRecord.id,
         roomId: reqRecord.roomId,
-        blockId: reqRecord.room.blockId,
+        blockId: reqRecord.blockId ?? reqRecord.room?.blockId,
         fromRole: session.user.role,
       });
 

@@ -1,17 +1,46 @@
-import { isOpen, RATING_WINDOW_DAYS, type CleaningRequest, type Feedback, type FreeTime, type Insights, type RequestStatus, type Session, type Student, type Supervisor } from '@/lib/types'
+import {
+  isOpen,
+  RATING_WINDOW_DAYS,
+  type AuditLogItem,
+  type CleaningRequest,
+  type Feedback,
+  type FloorGroupConfig,
+  type FreeTime,
+  type Insights,
+  type ManagedUser,
+  type RequestStatus,
+  type Session,
+  type StaffUser,
+  type Student,
+  type Supervisor,
+  type TimeSlotConfig,
+} from '@/lib/types'
 import { isVitEmail, localDate, VIT_EMAIL_DOMAIN } from '@/lib/utils'
-import { SEED_BLOCKS, SEED_STUDENTS, SEED_SUPERVISORS } from './seed'
+import {
+  DEFAULT_SLOTS,
+  extractFloor,
+  getFloorGroup,
+  SEED_BLOCKS,
+  SEED_CLEANERS,
+  SEED_STUDENTS,
+  SEED_SUPERADMIN,
+  SEED_SUPERVISORS,
+} from './seed'
 import { t } from '@/lib/i18n'
 import { ApiError, type Api } from './types'
 
 // A fake backend that lives in localStorage, so the app works before Sohum's API is ready.
 // It follows the same rules the real backend must enforce (block access, one open request per room).
 
-const KEY = 'cleanvit-mock-db-v7' // v7: ratings and two weeks of history for the Stats page
+const KEY = 'cleanvit-mock-db-v8' // v8: CleanVIT 2.0 services, floor groups, cleaners, superadmin
 export const MOCK_DB_KEY = KEY
 
 interface Db {
   students: Student[]
+  cleaners: (StaffUser & { password: string; isActive: boolean })[]
+  floorGroups: FloorGroupConfig[]
+  timeSlots: TimeSlotConfig[]
+  auditLogs: AuditLogItem[]
   requests: Omit<CleaningRequest, 'feedbackCount'>[]
   feedback: Feedback[]
   nextId: number
@@ -40,12 +69,21 @@ function seed(): Db {
   ) => ({ id, studentId: sid, studentName: s(sid).name, blockId: s(sid).blockId!, roomNo: s(sid).roomNo!, areas, note, freeTimes, status, createdAt, assignedAt, doneAt, closeReason: null as string | null, rating: null as number | null, ratingIssues: [] as string[] })
   return {
     students: SEED_STUDENTS.map((x) => ({ ...x })),
+    cleaners: SEED_CLEANERS.map((c) => ({ ...c, isActive: true })),
+    floorGroups: [
+      { id: 'fg-a-2-4', blockId: 'A', name: 'Floors 2-4', minFloor: 2, maxFloor: 4, maxCapacity: 5, isActive: true },
+      { id: 'fg-a-5-7', blockId: 'A', name: 'Floors 5-7', minFloor: 5, maxFloor: 7, maxCapacity: 5, isActive: true },
+    ],
+    timeSlots: DEFAULT_SLOTS.map((s) => ({ ...s })),
+    auditLogs: [
+      { id: 'aud-1', actorId: 'sa-1', action: 'SYSTEM_INIT', target: 'CleanVIT 2.0', at: minsAgo(120) },
+    ],
     requests: [
       req('1031', 'stu-rahul', 'DONE', daysAgo(3, 9, 30), daysAgo(3, 10, 5), daysAgo(3, 11, 0), ['Full room']),
       req('1036', 'stu-sahil', 'DONE', daysAgo(1, 16, 10), daysAgo(1, 16, 40), daysAgo(1, 17, 45), ['Full room', 'Washroom (right wing)']),
-      req('1039', 'stu-sahil', 'ASSIGNED', minsAgo(85), minsAgo(60), null, ['Washroom (left wing)'], 'The tap is leaking too', [{ date: localDate(), from: '10:00', to: '18:00' }, { date: localDate(1), from: '10:00', to: '12:00' }]),
-      req('1040', 'stu-rahul', 'PENDING', minsAgo(35), null, null, ['Full room'], 'Leaving the key with the warden', [{ date: localDate(), from: '14:00', to: '16:00' }, { date: localDate(1), from: '08:00', to: '10:00' }]),
-      req('1041', 'stu-arjun', 'PENDING', minsAgo(12), null, null, ['Washroom (right wing)'], '', [{ date: localDate(1), from: '08:00', to: '10:00' }]),
+      { ...req('1039', 'stu-sahil', 'ASSIGNED', minsAgo(85), minsAgo(60), null, ['Washroom (left wing)'], 'The tap is leaking too', [{ date: localDate(), from: '10:00', to: '18:00' }, { date: localDate(1), from: '10:00', to: '12:00' }]), assignedCleanerId: 'cln-ramesh', assignedCleanerName: 'Ramesh Kumar', serviceType: 'ROOM_CLEANING', floor: 3, slotDate: localDate(), slotStart: '10:00', slotEnd: '10:30' },
+      { ...req('1040', 'stu-rahul', 'PENDING', minsAgo(35), null, null, ['Full room'], 'Leaving the key with the warden', [{ date: localDate(), from: '14:00', to: '16:00' }, { date: localDate(1), from: '08:00', to: '10:00' }]), serviceType: 'ROOM_CLEANING', floor: 4, slotDate: localDate(), slotStart: '14:00', slotEnd: '14:30' },
+      { ...req('1041', 'stu-arjun', 'PENDING', minsAgo(12), null, null, ['Washroom (right wing)'], '', [{ date: localDate(1), from: '08:00', to: '10:00' }]), serviceType: 'DUSTBIN_CLEANING', floor: 1, slotDate: localDate(), slotStart: '10:30', slotEnd: '11:00' },
       req('1038', 'stu-kabir', 'PENDING', minsAgo(20), null, null, ['Full room']),
       ...history(),
     ],
@@ -107,13 +145,26 @@ export function resetMockDb() {
 
 const wait = (ms = 250 + Math.random() * 250) => new Promise((r) => setTimeout(r, ms))
 
-type Who = { role: 'student'; user: Student } | { role: 'supervisor'; user: Supervisor }
+type Who =
+  | { role: 'student'; user: Student }
+  | { role: 'cleaner'; user: StaffUser }
+  | { role: 'supervisor'; user: Supervisor }
+  | { role: 'superadmin'; user: StaffUser }
 
 function whoami(db: Db, token: string): Who {
   const [, role, id] = token.split('.')
   if (role === 'student') {
     const user = db.students.find((s) => s.id === id)
     if (user) return { role, user }
+  }
+  if (role === 'cleaner') {
+    const c = db.cleaners.find((x) => x.id === id && x.isActive)
+    if (c) {
+      const { password: _pw, isActive: _act, ...user } = c
+      void _pw
+      void _act
+      return { role, user }
+    }
   }
   if (role === 'supervisor') {
     const sup = SEED_SUPERVISORS.find((s) => s.id === id)
@@ -123,11 +174,18 @@ function whoami(db: Db, token: string): Who {
       return { role, user }
     }
   }
+  if (role === 'superadmin' && id === SEED_SUPERADMIN.id) {
+    const { password: _pw, ...user } = SEED_SUPERADMIN
+    void _pw
+    return { role, user }
+  }
   throw new ApiError('Your session has ended. Sign in again.', 401)
 }
 
 const withCount = (db: Db, r: Db['requests'][number]): CleaningRequest => ({
   ...r,
+  serviceType: r.serviceType ?? 'ROOM_CLEANING',
+  floor: r.floor ?? extractFloor(r.roomNo || '101'),
   freeTimes: r.freeTimes ?? [],
   closeReason: r.closeReason ?? null,
   rating: r.rating ?? null,
@@ -138,7 +196,10 @@ const withCount = (db: Db, r: Db['requests'][number]): CleaningRequest => ({
 const newest = (a: { createdAt: string }, b: { createdAt: string }) => b.createdAt.localeCompare(a.createdAt)
 
 function canSee(who: Who, r: Db['requests'][number]) {
-  return who.role === 'student' ? r.studentId === who.user.id : r.blockId === who.user.blockId
+  if (who.role === 'student') return r.studentId === who.user.id
+  if (who.role === 'cleaner') return r.assignedCleanerId === who.user.id
+  if (who.role === 'superadmin') return true
+  return r.blockId === who.user.blockId
 }
 
 export const mockApi: Api = {
@@ -162,7 +223,21 @@ export const mockApi: Api = {
 
   async loginSupervisor(username, password) {
     await wait()
-    const sup = SEED_SUPERVISORS.find((s) => s.username.toLowerCase() === username.trim().toLowerCase())
+    const cleanUser = username.trim().toLowerCase()
+    const db = load()
+    if (SEED_SUPERADMIN.username.toLowerCase() === cleanUser && SEED_SUPERADMIN.password === password) {
+      const { password: _pw, ...user } = SEED_SUPERADMIN
+      void _pw
+      return { token: `mock.superadmin.${user.id}`, role: 'superadmin', user }
+    }
+    const cln = db.cleaners.find((c) => c.username.toLowerCase() === cleanUser && c.isActive)
+    if (cln && cln.password === password) {
+      const { password: _pw, isActive: _act, ...user } = cln
+      void _pw
+      void _act
+      return { token: `mock.cleaner.${user.id}`, role: 'cleaner', user }
+    }
+    const sup = SEED_SUPERVISORS.find((s) => s.username.toLowerCase() === cleanUser)
     if (!sup || sup.password !== password) throw new ApiError('Wrong username or password.', 401)
     const { password: _pw, ...user } = sup
     void _pw
@@ -196,34 +271,91 @@ export const mockApi: Api = {
     return s
   },
 
-  async createRequest(token, { areas, note, freeTimes }) {
+  async slotAvailability(_token, blockId, floor, date) {
+    await wait(80)
+    const db = load()
+    const range = getFloorGroup(floor)
+    const cfg = db.floorGroups.find((g) => g.blockId === blockId && floor >= g.minFloor && floor <= g.maxFloor && g.isActive)
+    const maxCapacity = cfg?.maxCapacity ?? 5
+    const minF = cfg?.minFloor ?? range.minFloor
+    const maxF = cfg?.maxFloor ?? range.maxFloor
+    const activeSlots = db.timeSlots.filter((s) => s.isActive).sort((a, b) => a.sortOrder - b.sortOrder)
+    return {
+      floor,
+      floorGroupName: cfg?.name ?? range.name,
+      maxCapacity,
+      slots: activeSlots.map((s) => {
+        const occupied = db.requests.filter((r) => {
+          const rFloor = r.floor ?? extractFloor(r.roomNo || '101')
+          return (
+            r.blockId === blockId &&
+            rFloor >= minF &&
+            rFloor <= maxF &&
+            r.slotDate === date &&
+            r.slotStart === s.startTime &&
+            r.status !== 'CANCELLED'
+          )
+        }).length
+        const available = Math.max(0, maxCapacity - occupied)
+        return { id: s.id, label: s.label, startTime: s.startTime, endTime: s.endTime, occupied, maxCapacity, available, isFull: available === 0 }
+      }),
+    }
+  },
+
+  async createRequest(token, { serviceType = 'ROOM_CLEANING', floor: inputFloor, slotDate, slotStart, slotEnd, areas, note, freeTimes, parentRequestId }) {
     await wait()
     const db = load()
     const who = whoami(db, token)
     if (who.role !== 'student') throw new ApiError('Only students can request cleaning.', 403)
     const s = who.user
     if (!s.blockId || !s.roomNo) throw new ApiError('Add your block and room first.')
-    if (areas.length === 0) throw new ApiError('Pick at least one thing to clean.')
-    for (const freeTime of freeTimes) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(freeTime.date) || !/^\d{2}:\d{2}$/.test(freeTime.from) || !/^\d{2}:\d{2}$/.test(freeTime.to))
-        throw new ApiError('Pick a day and time you are free.')
-      if (freeTime.from >= freeTime.to) throw new ApiError('The end time must be after the start time.')
-      if (new Date(`${freeTime.date}T${freeTime.to}`).getTime() <= Date.now()) throw new ApiError('That time has already passed. Pick a later one.')
+    const floor = inputFloor ?? extractFloor(s.roomNo)
+    const range = getFloorGroup(floor)
+    const cfg = db.floorGroups.find((g) => g.blockId === s.blockId && floor >= g.minFloor && floor <= g.maxFloor && g.isActive)
+    const maxCapacity = cfg?.maxCapacity ?? 5
+    const minF = cfg?.minFloor ?? range.minFloor
+    const maxF = cfg?.maxFloor ?? range.maxFloor
+
+    if (slotDate && slotStart) {
+      const occupied = db.requests.filter((r) => {
+        const rFloor = r.floor ?? extractFloor(r.roomNo || '101')
+        return (
+          r.blockId === s.blockId &&
+          rFloor >= minF &&
+          rFloor <= maxF &&
+          r.slotDate === slotDate &&
+          r.slotStart === slotStart &&
+          r.status !== 'CANCELLED'
+        )
+      }).length
+      if (occupied >= maxCapacity) {
+        throw new ApiError(`Time slot ${slotStart} is full for ${cfg?.name ?? range.name} (${occupied}/${maxCapacity}).`, 409, 'SLOT_FULL')
+      }
     }
-    const open = db.requests.find((r) => r.blockId === s.blockId && r.roomNo === s.roomNo && isOpen(r.status))
-    if (open) throw new ApiError(t('Room {room} already has an open request (#{id}).', { room: s.roomNo ?? '', id: open.id }), 409)
-    const r = {
+
+    const effectiveAreas = areas.length > 0 ? areas : [serviceType === 'CORRIDOR_CLEANING' ? `Corridor Floor ${floor}` : serviceType === 'DUSTBIN_CLEANING' ? 'Dustbin' : 'Full room']
+    const r: Db['requests'][number] = {
       id: String(db.nextId++),
       studentId: s.id,
       studentName: s.name,
       blockId: s.blockId,
-      roomNo: s.roomNo,
-      areas,
+      roomNo: serviceType === 'CORRIDOR_CLEANING' ? `Floor ${floor}` : s.roomNo,
+      serviceType,
+      floor,
+      slotDate: slotDate ?? null,
+      slotStart: slotStart ?? null,
+      slotEnd: slotEnd ?? null,
+      areas: effectiveAreas,
       note: note.trim().slice(0, 200),
       freeTimes,
       status: 'PENDING' as const,
       createdAt: new Date().toISOString(),
       assignedAt: null,
+      assignedCleanerId: null,
+      assignedCleanerName: null,
+      completedByRole: null,
+      completedAt: null,
+      parentRequestId: parentRequestId ?? null,
       doneAt: null,
       closeReason: null,
       rating: null,
@@ -256,12 +388,60 @@ export const mockApi: Api = {
     const who = whoami(db, token)
     const r = db.requests.find((x) => x.id === id)
     if (!r || who.role !== 'student' || r.studentId !== who.user.id) throw new ApiError('Request not found.', 404)
-    if (r.status !== 'ASSIGNED') throw new ApiError('You can confirm once a housekeeper is assigned.', 409)
+    if (r.status !== 'ASSIGNED' && r.status !== 'CLEANING_PENDING') throw new ApiError('You can confirm once a cleaner is assigned.', 409)
     r.status = 'DONE'
     r.doneAt = new Date().toISOString()
+    r.completedByRole = 'student'
+    r.completedAt = r.doneAt
     if (rating) Object.assign(r, { rating: rating.rating, ratingIssues: [...new Set(rating.issues)] })
     save(db)
     return withCount(db, r)
+  },
+
+  async reportUncleaned(token, id, input) {
+    await wait()
+    const db = load()
+    const who = whoami(db, token)
+    const r = db.requests.find((x) => x.id === id)
+    if (!r || who.role !== 'student' || r.studentId !== who.user.id) throw new ApiError('Request not found.', 404)
+    if (!['ASSIGNED', 'CLEANING_PENDING', 'DONE'].includes(r.status)) throw new ApiError('Cannot report this request.', 409)
+    r.status = 'REPORTED_UNCLEANED'
+    r.closeReason = input.reason.trim()
+    r.doneAt = new Date().toISOString()
+    let followUp: CleaningRequest | null = null
+    if (input.createFollowUp) {
+      const f: Db['requests'][number] = {
+        id: String(db.nextId++),
+        studentId: r.studentId,
+        studentName: r.studentName,
+        blockId: r.blockId,
+        roomNo: r.roomNo,
+        serviceType: r.serviceType ?? 'ROOM_CLEANING',
+        floor: r.floor ?? extractFloor(r.roomNo || '101'),
+        slotDate: input.slotDate ?? localDate(),
+        slotStart: input.slotStart ?? '10:00',
+        slotEnd: input.slotEnd ?? '10:30',
+        areas: r.areas,
+        note: `Follow-up for #${r.id}: ${input.reason.trim()}`,
+        freeTimes: [],
+        status: 'PENDING',
+        createdAt: new Date().toISOString(),
+        assignedAt: null,
+        assignedCleanerId: null,
+        assignedCleanerName: null,
+        completedByRole: null,
+        completedAt: null,
+        parentRequestId: r.id,
+        doneAt: null,
+        closeReason: null,
+        rating: null,
+        ratingIssues: [],
+      }
+      db.requests.push(f)
+      followUp = withCount(db, f)
+    }
+    save(db)
+    return { reported: withCount(db, r), followUp }
   },
 
   async rateRequest(token, id, rating) {
@@ -342,17 +522,244 @@ export const mockApi: Api = {
     return withCount(db, r)
   },
 
-  async assignRequest(token, id) {
+  async cleanerRequests(token) {
+    await wait(120)
+    const db = load()
+    const who = whoami(db, token)
+    if (who.role !== 'cleaner') throw new ApiError('Cleaners only.', 403)
+    return db.requests
+      .filter((r) => r.assignedCleanerId === who.user.id)
+      .sort(newest)
+      .map((r) => withCount(db, r))
+  },
+
+  async cleanerStart(token, id) {
+    await wait()
+    const db = load()
+    const who = whoami(db, token)
+    const r = db.requests.find((x) => x.id === id)
+    if (!r || who.role !== 'cleaner' || r.assignedCleanerId !== who.user.id) throw new ApiError('Request not found.', 404)
+    if (r.status !== 'ASSIGNED') throw new ApiError('Request is not in assigned state.', 409)
+    r.status = 'CLEANING_PENDING'
+    save(db)
+    return withCount(db, r)
+  },
+
+  async cleanerComplete(token, id) {
+    await wait()
+    const db = load()
+    const who = whoami(db, token)
+    const r = db.requests.find((x) => x.id === id)
+    if (!r || who.role !== 'cleaner' || r.assignedCleanerId !== who.user.id) throw new ApiError('Request not found.', 404)
+    if (r.status !== 'ASSIGNED' && r.status !== 'CLEANING_PENDING') throw new ApiError('Request cannot be completed.', 409)
+    r.status = 'DONE'
+    r.doneAt = new Date().toISOString()
+    r.completedByRole = 'cleaner'
+    r.completedAt = r.doneAt
+    save(db)
+    return withCount(db, r)
+  },
+
+  async supervisorCleaners(token) {
+    await wait(100)
+    const db = load()
+    const who = whoami(db, token)
+    if (who.role !== 'supervisor') throw new ApiError('Supervisors only.', 403)
+    return db.cleaners
+      .filter((c) => c.isActive && (!c.blockId || c.blockId === who.user.blockId))
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        username: c.username,
+        blockId: c.blockId,
+        activeCount: db.requests.filter((r) => r.assignedCleanerId === c.id && (r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING')).length,
+      }))
+  },
+
+  async assignRequest(token, id, cleanerId) {
     await wait()
     const db = load()
     const who = whoami(db, token)
     const r = db.requests.find((x) => x.id === id)
     if (who.role !== 'supervisor' || !r || r.blockId !== who.user.blockId) throw new ApiError('Request not found.', 404)
     if (r.status !== 'PENDING') throw new ApiError('This request is already assigned.', 409)
+    const cleaner = cleanerId ? db.cleaners.find((c) => c.id === cleanerId && c.isActive) : db.cleaners.find((c) => c.blockId === who.user.blockId && c.isActive)
     r.status = 'ASSIGNED'
     r.assignedAt = new Date().toISOString()
+    if (cleaner) {
+      r.assignedCleanerId = cleaner.id
+      r.assignedCleanerName = cleaner.name
+    }
     save(db)
     return withCount(db, r)
+  },
+
+  async reassignRequest(token, id, cleanerId) {
+    await wait()
+    const db = load()
+    const who = whoami(db, token)
+    const r = db.requests.find((x) => x.id === id)
+    if (who.role !== 'supervisor' || !r || r.blockId !== who.user.blockId) throw new ApiError('Request not found.', 404)
+    const cleaner = db.cleaners.find((c) => c.id === cleanerId && c.isActive)
+    if (!cleaner) throw new ApiError('Cleaner not found.', 404)
+    r.assignedCleanerId = cleaner.id
+    r.assignedCleanerName = cleaner.name
+    save(db)
+    return withCount(db, r)
+  },
+
+  async supervisorComplete(token, id) {
+    await wait()
+    const db = load()
+    const who = whoami(db, token)
+    const r = db.requests.find((x) => x.id === id)
+    if (who.role !== 'supervisor' || !r || r.blockId !== who.user.blockId) throw new ApiError('Request not found.', 404)
+    r.status = 'DONE'
+    r.doneAt = new Date().toISOString()
+    r.completedByRole = 'supervisor'
+    r.completedAt = r.doneAt
+    save(db)
+    return withCount(db, r)
+  },
+
+  async superadminUsers(token, role) {
+    await wait(100)
+    const db = load()
+    const who = whoami(db, token)
+    if (who.role !== 'superadmin') throw new ApiError('Superadmin only.', 403)
+    const list: ManagedUser[] = [
+      ...db.students.map((s) => ({
+        id: s.id,
+        role: 'student' as const,
+        name: s.name,
+        username: s.email,
+        blockId: s.blockId,
+        blockName: SEED_BLOCKS.find((b) => b.id === s.blockId)?.name ?? null,
+        isActive: true,
+        mustChangePassword: false,
+        createdAt: new Date().toISOString(),
+      })),
+      ...db.cleaners.map((c) => ({
+        id: c.id,
+        role: 'cleaner' as const,
+        name: c.name,
+        username: c.username,
+        blockId: c.blockId,
+        blockName: SEED_BLOCKS.find((b) => b.id === c.blockId)?.name ?? null,
+        isActive: c.isActive,
+        mustChangePassword: false,
+        createdAt: new Date().toISOString(),
+      })),
+      ...SEED_SUPERVISORS.map((s) => ({
+        id: s.id,
+        role: 'supervisor' as const,
+        name: s.name,
+        username: s.username,
+        blockId: s.blockId,
+        blockName: SEED_BLOCKS.find((b) => b.id === s.blockId)?.name ?? null,
+        isActive: true,
+        mustChangePassword: false,
+        createdAt: new Date().toISOString(),
+      })),
+    ]
+    return role ? list.filter((u) => u.role === role) : list
+  },
+
+  async superadminCreateCleaner(token, input) {
+    await wait()
+    const db = load()
+    const who = whoami(db, token)
+    if (who.role !== 'superadmin') throw new ApiError('Superadmin only.', 403)
+    const id = `cln-${Date.now().toString(36)}`
+    db.cleaners.push({ id, name: input.name, username: input.username, blockId: input.blockId ?? null, password: 'TempPass!123', isActive: true })
+    db.auditLogs.unshift({ id: `aud-${Date.now()}`, actorId: who.user.id, action: 'CREATE_CLEANER', target: input.username, at: new Date().toISOString() })
+    save(db)
+    return { id, name: input.name, username: input.username, temporaryPassword: 'TempPass!123' }
+  },
+
+  async superadminToggleUser(token, id, isActive) {
+    await wait()
+    const db = load()
+    const who = whoami(db, token)
+    if (who.role !== 'superadmin') throw new ApiError('Superadmin only.', 403)
+    const cln = db.cleaners.find((c) => c.id === id)
+    if (cln) cln.isActive = isActive
+    db.auditLogs.unshift({ id: `aud-${Date.now()}`, actorId: who.user.id, action: isActive ? 'ACTIVATE_USER' : 'DEACTIVATE_USER', target: id, at: new Date().toISOString() })
+    save(db)
+    return { id, isActive }
+  },
+
+  async superadminFloorGroups(token, blockId) {
+    await wait(80)
+    const db = load()
+    const who = whoami(db, token)
+    if (who.role !== 'superadmin') throw new ApiError('Superadmin only.', 403)
+    return blockId ? db.floorGroups.filter((g) => g.blockId === blockId) : db.floorGroups
+  },
+
+  async superadminUpsertFloorGroup(token, input) {
+    await wait()
+    const db = load()
+    const who = whoami(db, token)
+    if (who.role !== 'superadmin') throw new ApiError('Superadmin only.', 403)
+    const existing = db.floorGroups.find((g) => g.blockId === input.blockId && g.minFloor === input.minFloor && g.maxFloor === input.maxFloor)
+    if (existing) {
+      Object.assign(existing, input)
+      save(db)
+      return existing
+    }
+    const created = { id: `fg-${Date.now().toString(36)}`, ...input }
+    db.floorGroups.push(created)
+    save(db)
+    return created
+  },
+
+  async superadminTimeSlots(token) {
+    await wait(80)
+    const db = load()
+    const who = whoami(db, token)
+    if (who.role !== 'superadmin') throw new ApiError('Superadmin only.', 403)
+    return db.timeSlots
+  },
+
+  async superadminUpsertTimeSlot(token, input) {
+    await wait()
+    const db = load()
+    const who = whoami(db, token)
+    if (who.role !== 'superadmin') throw new ApiError('Superadmin only.', 403)
+    const existing = db.timeSlots.find((s) => s.startTime === input.startTime && s.endTime === input.endTime)
+    if (existing) {
+      Object.assign(existing, input)
+      save(db)
+      return existing
+    }
+    const created = { id: `slot-${Date.now().toString(36)}`, ...input }
+    db.timeSlots.push(created)
+    save(db)
+    return created
+  },
+
+  async superadminAnalytics(token) {
+    await wait(100)
+    const db = load()
+    const who = whoami(db, token)
+    if (who.role !== 'superadmin') throw new ApiError('Superadmin only.', 403)
+    return {
+      totalRequests: db.requests.length,
+      pendingRequests: db.requests.filter((r) => isOpen(r.status)).length,
+      completedRequests: db.requests.filter((r) => r.status === 'DONE').length,
+      reportedUncleaned: db.requests.filter((r) => r.status === 'REPORTED_UNCLEANED').length,
+      activeCleaners: db.cleaners.filter((c) => c.isActive).length,
+      activeSupervisors: SEED_SUPERVISORS.length,
+    }
+  },
+
+  async superadminAuditLogs(token) {
+    await wait(80)
+    const db = load()
+    const who = whoami(db, token)
+    if (who.role !== 'superadmin') throw new ApiError('Superadmin only.', 403)
+    return db.auditLogs
   },
 
   async getFeedback(token, requestId) {

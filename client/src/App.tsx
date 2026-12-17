@@ -16,6 +16,8 @@ import RequestDetail from '@/pages/student/RequestDetail'
 import Setup from '@/pages/student/Setup'
 import Dashboard from '@/pages/supervisor/Dashboard'
 import RequestView from '@/pages/supervisor/RequestView'
+import CleanerDashboard from '@/pages/cleaner/Dashboard'
+import SuperadminDashboard from '@/pages/admin/Dashboard'
 
 // Only supervisors open Stats, so its code loads on first visit instead of with the app.
 const Stats = lazy(() => import('@/pages/supervisor/Stats'))
@@ -28,25 +30,46 @@ function Splash() {
   )
 }
 
+function roleHome(role: 'student' | 'cleaner' | 'supervisor' | 'superadmin') {
+  if (role === 'student') return '/student'
+  if (role === 'cleaner') return '/cleaner'
+  if (role === 'superadmin') return '/admin'
+  return '/supervisor'
+}
+
 function StudentOnly({ children }: { children: ReactNode }) {
   const { session } = useAuth()
   if (!session) return <Navigate to="/login" replace />
-  if (session.role !== 'student') return <Navigate to="/supervisor" replace />
+  if (session.role !== 'student') return <Navigate to={roleHome(session.role)} replace />
   if (!session.user.blockId || !session.user.roomNo) return <Setup />
+  return children
+}
+
+function CleanerOnly({ children }: { children: ReactNode }) {
+  const { session } = useAuth()
+  if (!session) return <Navigate to="/login" replace />
+  if (session.role !== 'cleaner') return <Navigate to={roleHome(session.role)} replace />
   return children
 }
 
 function SupervisorOnly({ children }: { children: ReactNode }) {
   const { session } = useAuth()
   if (!session) return <Navigate to="/login" replace />
-  if (session.role !== 'supervisor') return <Navigate to="/student" replace />
+  if (session.role !== 'supervisor') return <Navigate to={roleHome(session.role)} replace />
+  return children
+}
+
+function SuperadminOnly({ children }: { children: ReactNode }) {
+  const { session } = useAuth()
+  if (!session) return <Navigate to="/login" replace />
+  if (session.role !== 'superadmin') return <Navigate to={roleHome(session.role)} replace />
   return children
 }
 
 function Home0() {
   const { session } = useAuth()
   if (!session) return <Navigate to="/login" replace />
-  return <Navigate to={session.role === 'student' ? '/student' : '/supervisor'} replace />
+  return <Navigate to={roleHome(session.role)} replace />
 }
 
 export default function App() {
@@ -99,6 +122,22 @@ export default function App() {
           }
         />
       </Route>
+      <Route
+        path="/cleaner"
+        element={
+          <CleanerOnly>
+            <CleanerDashboard />
+          </CleanerOnly>
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          <SuperadminOnly>
+            <SuperadminDashboard />
+          </SuperadminOnly>
+        }
+      />
       <Route path="*" element={<Home0 />} />
     </Routes>
     </>

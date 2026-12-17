@@ -1,17 +1,33 @@
 import { z } from 'zod';
 
+export const serviceTypeEnum = z.enum([
+  'ROOM_CLEANING',
+  'DUSTBIN_CLEANING',
+  'CORRIDOR_CLEANING',
+]);
+
 export const requestStatusEnum = z.enum([
   'PENDING',
   'ASSIGNED',
+  'CLEANING_PENDING',
   'CLEANING_DONE',
+  'REPORTED_UNCLEANED',
   'CANCELLED',
   'COULD_NOT_COMPLETE',
   'UNCONFIRMED',
 ]);
 
+export const roleEnum = z.enum(['STUDENT', 'CLEANER', 'SUPERVISOR', 'ADMIN', 'SUPERADMIN']);
+
 export const createRequestBodySchema = z.object({
+  serviceType: serviceTypeEnum.default('ROOM_CLEANING'),
+  floor: z.number().int().min(0).max(30).optional(),
+  slotDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  slotStart: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  slotEnd: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   preferredTime: z.coerce.date().optional(),
   note: z.string().trim().max(300).optional(),
+  parentRequestId: z.string().uuid().optional(),
 });
 
 /** What a student can say went wrong when rating a cleaning. Stored as these codes. */
@@ -40,13 +56,25 @@ export const requestIdParamSchema = z.object({
 
 export const requestDtoSchema = z.object({
   id: z.string().uuid(),
-  roomId: z.string().uuid(),
+  blockId: z.string().uuid().nullable().optional(),
+  roomId: z.string().uuid().nullable(),
   createdById: z.string().uuid(),
+  serviceType: serviceTypeEnum.default('ROOM_CLEANING'),
+  floor: z.number().int().default(1),
+  floorGroupId: z.string().uuid().nullable().optional(),
+  slotDate: z.date().nullable().optional(),
+  slotStart: z.string().nullable().optional(),
+  slotEnd: z.string().nullable().optional(),
   status: requestStatusEnum,
   preferredTime: z.date().nullable(),
   note: z.string().nullable(),
   assignedNote: z.string().nullable(),
+  assignedCleanerId: z.string().uuid().nullable().optional(),
+  assignedCleanerName: z.string().nullable().optional(),
   closeReason: z.string().nullable(),
+  completedByRole: roleEnum.nullable().optional(),
+  completedAt: z.date().nullable().optional(),
+  parentRequestId: z.string().uuid().nullable().optional(),
   createdAt: z.date(),
   assignedAt: z.date().nullable(),
   closedAt: z.date().nullable(),

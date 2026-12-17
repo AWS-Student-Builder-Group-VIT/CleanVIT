@@ -1,49 +1,78 @@
-import { ArrowLeft, DoorOpen, RotateCcw } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowLeft, DoorOpen, Layers, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { FULL_ROOM, washroomArea, WINGS, type Wing } from '@/lib/api/seed'
-import { useStudent } from '@/lib/auth'
+import { api } from '@/lib/api'
+import { extractFloor, FULL_ROOM, washroomArea, WINGS, type Wing } from '@/lib/api/seed'
+import { useAuth, useStudent } from '@/lib/auth'
 import { t } from '@/lib/i18n'
 import { useBlocks, useCreateRequest, useMyRequests } from '@/lib/queries'
-import { defaultFreeTime, FreeTimePicker, repeatFreeTime, toFreeTimes, type FreeTimeValue } from '@/components/FreeTimePicker'
 import { Button, Chip, ErrorNote, Page, Textarea } from '@/components/ui'
-import { cn, formatFreeTimes, shortId } from '@/lib/utils'
-import { isOpen, type CleaningRequest } from '@/lib/types'
+import { cn, localDate, shortId } from '@/lib/utils'
+import { isOpen, SERVICE_TYPE_LABEL, type CleaningRequest, type ServiceType } from '@/lib/types'
 import { blockName } from './Home'
 
 export default function NewRequest() {
+  const { session } = useAuth()
   const { user } = useStudent()
   const blocks = useBlocks()
   const mine = useMyRequests()
   const create = useCreateRequest()
   const navigate = useNavigate()
-  // "Repeat last request" on Home opens this form filled in from that request.
   const repeat = (useLocation().state as { repeat?: CleaningRequest } | null)?.repeat
   const repeatWing = WINGS.find((w) => repeat?.areas.includes(washroomArea(w))) ?? null
+
+  const [serviceType, setServiceType] = useState<ServiceType>(repeat?.serviceType ?? 'ROOM_CLEANING')
+  const [corridorFloor, setCorridorFloor] = useState<number>(() => extractFloor(user.roomNo ?? '204'))
   const [fullRoom, setFullRoom] = useState(repeat ? repeat.areas.includes(FULL_ROOM) : true)
   const [washroom, setWashroom] = useState(!!repeatWing)
   const [wing, setWing] = useState<Wing | null>(repeatWing)
-  const areas = [...(fullRoom ? [FULL_ROOM] : []), ...(washroom && wing ? [washroomArea(wing)] : [])]
+  const [slotDate, setSlotDate] = useState(localDate())
+  const [selectedSlot, setSelectedSlot] = useState<{ startTime: string; endTime: string } | null>(null)
   const [note, setNote] = useState(repeat?.note ?? '')
-  const [free, setFree] = useState<FreeTimeValue>(() => (repeat ? repeatFreeTime(repeat.freeTimes) : defaultFreeTime()))
   const [error, setError] = useState('')
+
+  const activeFloor = serviceType === 'CORRIDOR_CLEANING' ? corridorFloor : extractFloor(user.roomNo ?? '204')
+
+  const { data: availability } = useQuery({
+    queryKey: ['slot-availability', user.blockId, activeFloor, slotDate],
+    queryFn: () => api.slotAvailability(session?.token ?? '', user.blockId!, activeFloor, slotDate),
+    enabled: !!user.blockId && !!session?.token,
+  })
+
+  const areas =
+    serviceType === 'CORRIDOR_CLEANING'
+      ? [`Corridor Floor ${corridorFloor}`]
+      : serviceType === 'DUSTBIN_CLEANING'
+        ? ['Dustbin']
+        : [...(fullRoom ? [FULL_ROOM] : []), ...(washroom && wing ? [washroomArea(wing)] : [])]
 
   const open = mine.data?.find((r) => isOpen(r.status))
 
-
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (washroom && !wing) return setError(t('Pick which washroom: left wing or right wing.'))
-    if (areas.length === 0) return setError(t('Pick at least one thing to clean.'))
-    const ft = toFreeTimes(free)
-    if ('error' in ft) return setError(ft.error)
+    if (serviceType === 'ROOM_CLEANING') {
+      if (washroom && !wing) return setError(t('Pick which washroom: left wing or right wing.'))
+      if (areas.length === 0) return setError(t('Pick at least one thing to clean.'))
+    }
+    if (!selectedSlot) return setError('Pick an available 30-minute time slot.')
+
     create.mutate(
-      { areas, note, freeTimes: ft.value },
+      {
+        serviceType,
+        floor: activeFloor,
+        slotDate,
+        slotStart: selectedSlot.startTime,
+        slotEnd: selectedSlot.endTime,
+        areas,
+        note,
+        freeTimes: [{ date: slotDate, from: selectedSlot.startTime, to: selectedSlot.endTime }],
+      },
       {
         onSuccess: (r) => {
           toast.success(t('Request #{id} sent to your supervisor', { id: shortId(r.id) }), {
-            description: r.freeTimes.length ? t('Please be in your room: {time}.', { time: formatFreeTimes(r.freeTimes) }) : t('The housekeeper may come anytime between 8 AM and 6 PM.'),
+            description: `${SERVICE_TYPE_LABEL[serviceType]} · ${slotDate} ${selectedSlot.startTime}-${selectedSlot.endTime}`,
           })
           navigate('/student')
         },
@@ -53,7 +82,7 @@ export default function NewRequest() {
   }
 
   return (
-    <Page className="px-5 pt-safe">
+    <Page className="px-5 pt-safe pb-12">
       <header className="flex items-center gap-3 pb-6 pt-6">
         <Link to="/student" aria-label={t('Back')} className="grid size-11 place-items-center rounded-full bg-white ring-1 ring-line">
           <ArrowLeft className="size-5" />
@@ -69,80 +98,186 @@ export default function NewRequest() {
           </Button>
         </div>
       ) : (
-        <form onSubmit={submit} className="space-y-7">
+        <form onSubmit={submit} className="space-y-6">
           {repeat && (
             <p className="flex items-center gap-2 rounded-2xl bg-white px-4 py-3 text-sm ring-1 ring-line">
               <RotateCcw className="size-4 shrink-0 text-coral-600" aria-hidden />
               {t('Filled in from request #{id}. Check the times, then send.', { id: shortId(repeat.id) })}
             </p>
           )}
-          <div className="flex items-center gap-3 rounded-3xl bg-coral-50 p-4 text-coral-900">
-            <DoorOpen className="size-6 text-coral-600" aria-hidden />
-            <div className="flex-1">
-              <div className="text-xs font-semibold text-coral-700">{t('Room')}</div>
-              <div className="text-lg font-bold">
-                {blockName(blocks.data, user.blockId)} · {user.roomNo}
-              </div>
-            </div>
-            <Link to="/student/profile" className="text-sm font-semibold text-coral-700 underline-offset-4 hover:underline">
-              {t('Change')}
-            </Link>
-          </div>
 
+          {/* Service Selector Cards */}
           <fieldset>
-            <legend className="mb-3 text-sm font-semibold">{t('What needs cleaning?')}</legend>
-            <div className="flex flex-wrap gap-2">
-              <Chip selected={fullRoom} onClick={() => (setError(''), setFullRoom(!fullRoom))}>
-                {t(FULL_ROOM)}
-              </Chip>
-              <Chip selected={washroom} onClick={() => (setError(''), setWashroom(!washroom))}>
-                {t('Washroom')}
-              </Chip>
+            <legend className="mb-2.5 text-sm font-semibold">Select cleaning service</legend>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  ['ROOM_CLEANING', 'Room', Sparkles],
+                  ['DUSTBIN_CLEANING', 'Dustbin', Trash2],
+                  ['CORRIDOR_CLEANING', 'Corridor', Layers],
+                ] as const
+              ).map(([type, label, Icon]) => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => {
+                    setError('')
+                    setServiceType(type)
+                  }}
+                  className={cn(
+                    'flex flex-col items-center gap-1.5 rounded-2xl border p-3 text-xs font-bold transition',
+                    serviceType === type
+                      ? 'border-coral-500 bg-coral-50 text-coral-700 ring-1 ring-coral-500'
+                      : 'border-line bg-white text-ink hover:border-coral-300',
+                  )}
+                >
+                  <Icon className="size-5" />
+                  {label}
+                </button>
+              ))}
             </div>
-            {washroom && (
-              <div className="mt-4">
-                <p id="wing-label" className="mb-2 text-sm font-semibold">
-                  {t('Which washroom on your floor?')}
-                </p>
-                <div role="group" aria-labelledby="wing-label" className="grid grid-cols-2 gap-2">
-                  {WINGS.map((w) => (
-                    <button
-                      key={w}
-                      type="button"
-                      aria-pressed={wing === w}
-                      onClick={() => (setError(''), setWing(w))}
-                      className={cn(
-                        'h-12 rounded-2xl text-sm font-bold transition active:scale-95',
-                        wing === w ? 'bg-coral-500 text-white' : 'bg-white text-ink ring-1 ring-line hover:ring-coral-300',
-                      )}
-                    >
-                      {t(w === 'Left' ? 'Left wing' : 'Right wing')}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </fieldset>
 
-          <FreeTimePicker
-            value={free}
-            onChange={(v) => {
-              setError('')
-              setFree(v)
-            }}
-          />
+          {/* Dynamic Location Card */}
+          {serviceType !== 'CORRIDOR_CLEANING' ? (
+            <div className="flex items-center gap-3 rounded-3xl bg-coral-50 p-4 text-coral-900">
+              <DoorOpen className="size-6 text-coral-600" aria-hidden />
+              <div className="flex-1">
+                <div className="text-xs font-semibold text-coral-700">{t('Room')} · Floor {activeFloor}</div>
+                <div className="text-lg font-bold">
+                  {blockName(blocks.data, user.blockId)} · {user.roomNo}
+                </div>
+              </div>
+              <Link to="/student/profile" className="text-sm font-semibold text-coral-700 underline-offset-4 hover:underline">
+                {t('Change')}
+              </Link>
+            </div>
+          ) : (
+            <div className="rounded-3xl bg-white p-4 ring-1 ring-line">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted" htmlFor="corridor-floor">
+                Select Floor ({blockName(blocks.data, user.blockId)})
+              </label>
+              <input
+                id="corridor-floor"
+                type="number"
+                min={0}
+                max={20}
+                value={corridorFloor}
+                onChange={(e) => setCorridorFloor(Number(e.target.value))}
+                className="mt-2 w-full rounded-xl border border-line px-3 py-2 text-sm font-semibold"
+              />
+              <p className="mt-1.5 text-xs text-muted">Corridor cleaning does not require a room number.</p>
+            </div>
+          )}
+
+          {serviceType === 'ROOM_CLEANING' && (
+            <fieldset>
+              <legend className="mb-3 text-sm font-semibold">{t('What needs cleaning?')}</legend>
+              <div className="flex flex-wrap gap-2">
+                <Chip selected={fullRoom} onClick={() => (setError(''), setFullRoom(!fullRoom))}>
+                  {t(FULL_ROOM)}
+                </Chip>
+                <Chip selected={washroom} onClick={() => (setError(''), setWashroom(!washroom))}>
+                  {t('Washroom')}
+                </Chip>
+              </div>
+              {washroom && (
+                <div className="mt-4">
+                  <p id="wing-label" className="mb-2 text-sm font-semibold">
+                    {t('Which washroom on your floor?')}
+                  </p>
+                  <div role="group" aria-labelledby="wing-label" className="grid grid-cols-2 gap-2">
+                    {WINGS.map((w) => (
+                      <button
+                        key={w}
+                        type="button"
+                        aria-pressed={wing === w}
+                        onClick={() => (setError(''), setWing(w))}
+                        className={cn(
+                          'h-12 rounded-2xl text-sm font-bold transition active:scale-95',
+                          wing === w ? 'bg-coral-500 text-white' : 'bg-white text-ink ring-1 ring-line hover:ring-coral-300',
+                        )}
+                      >
+                        {t(w === 'Left' ? 'Left wing' : 'Right wing')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </fieldset>
+          )}
+
+          {/* Floor-Group Capacity Slot Picker */}
+          <fieldset className="space-y-3">
+            <div className="flex items-center justify-between">
+              <legend className="text-sm font-semibold">
+                Time slot · {availability?.floorGroupName ?? `Floor ${activeFloor}`}
+              </legend>
+              <div className="flex gap-1.5">
+                {[0, 1].map((offset) => {
+                  const d = localDate(offset)
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => {
+                        setSlotDate(d)
+                        setSelectedSlot(null)
+                      }}
+                      className={cn(
+                        'rounded-full px-3 py-1 text-xs font-semibold',
+                        slotDate === d ? 'bg-coral-500 text-white' : 'bg-white text-muted ring-1 ring-line',
+                      )}
+                    >
+                      {offset === 0 ? 'Today' : 'Tomorrow'}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {availability?.slots.map((s) => {
+                const isSelected = selectedSlot?.startTime === s.startTime
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    disabled={s.isFull}
+                    onClick={() => {
+                      setError('')
+                      setSelectedSlot({ startTime: s.startTime, endTime: s.endTime })
+                    }}
+                    className={cn(
+                      'flex flex-col rounded-2xl border p-3 text-left transition',
+                      s.isFull
+                        ? 'cursor-not-allowed border-stone-200 bg-stone-100 text-stone-400'
+                        : isSelected
+                          ? 'border-coral-500 bg-coral-50 ring-1 ring-coral-500'
+                          : 'border-line bg-white hover:border-coral-300',
+                    )}
+                  >
+                    <span className="text-xs font-bold">{s.label}</span>
+                    <span className={cn('mt-1 text-[11px] font-semibold', s.isFull ? 'text-red-600' : 'text-emerald-700')}>
+                      {s.isFull ? 'FULL (5/5)' : `${s.occupied}/${s.maxCapacity} occupied`}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </fieldset>
 
           <div>
-            <label htmlFor="note" className="mb-3 block text-sm font-semibold">
-              {t('Note for the supervisor')} <span className="font-normal text-muted">{t('(optional)')}</span>
+            <label className="mb-2 block text-sm font-semibold" htmlFor="note">
+              {t('Note (optional)')}
             </label>
-            <Textarea id="note" maxLength={200} placeholder={t("I'm in the room after 2 PM")} value={note} onChange={(e) => setNote(e.target.value)} />
-            <p className="mt-1 text-right text-xs text-muted">{note.length}/200</p>
+            <Textarea id="note" rows={3} placeholder={t('e.g. Key is with warden, or tap is leaking')} value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
 
           {error && <ErrorNote message={error} />}
-          <Button size="lg" type="submit" className="h-14" loading={create.isPending}>
-            {t('Send request')}
+
+          <Button type="submit" size="lg" disabled={create.isPending}>
+            {create.isPending ? t('Sending…') : t('Send request')}
           </Button>
         </form>
       )}

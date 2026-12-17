@@ -35,7 +35,7 @@ export const envSchema = z
     GOOGLE_ANDROID_CLIENT_ID: z.string().default(''),
     ALLOWED_EMAIL_DOMAINS: z
       .string()
-      .default('vitstudent.ac.in')
+      .default('vit.ac.in,vitstudent.ac.in')
       .transform((s) =>
         s
           .split(',')
@@ -80,6 +80,18 @@ export const envSchema = z
     VAPID_PRIVATE_KEY: z.string().default(''),
     VAPID_SUBJECT: z.string().default('https://cleanvit-real.vercel.app'),
     EMAIL_CONTAINS_REGNO: booleanString,
+
+    // Email notifications (SMTP). Leave SMTP_HOST empty to log instead of sending.
+    SMTP_HOST: z.string().default(''),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    SMTP_SECURE: booleanString,
+    SMTP_USER: z.string().default(''),
+    SMTP_PASS: z.string().default(''),
+    EMAIL_FROM: z.string().default('CleanVIT <no-reply@cleanvit.in>'),
+
+    // Superadmin bootstrap (supplied via env, never hardcoded)
+    SUPERADMIN_USERNAME: z.string().default(''),
+    SUPERADMIN_INITIAL_PASSWORD: z.string().default(''),
   })
   .superRefine((data, ctx) => {
     if (data.ALLOWED_EMAIL_DOMAINS.length === 0) {

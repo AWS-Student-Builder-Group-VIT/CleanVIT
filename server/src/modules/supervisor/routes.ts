@@ -13,10 +13,14 @@ import {
   requestDtoSchema,
   requestIdParamSchema,
   requestStatusEnum,
+  serviceTypeEnum,
 } from '../requests/schemas.js';
 
 const supervisorListQuerySchema = z.object({
   status: requestStatusEnum.optional(),
+  serviceType: serviceTypeEnum.optional(),
+  floor: z.coerce.number().int().min(0).max(30).optional(),
+  slotDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   q: z.string().trim().max(50).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
@@ -25,6 +29,12 @@ const supervisorListQuerySchema = z.object({
 });
 
 const assignBodySchema = z.object({
+  cleanerId: z.string().uuid().optional(),
+  note: z.string().trim().max(300).optional(),
+});
+
+const reassignBodySchema = z.object({
+  cleanerId: z.string().uuid(),
   note: z.string().trim().max(300).optional(),
 });
 
@@ -79,7 +89,7 @@ const insightsSchema = z.object({
 /** One row per request for the Excel report. The note is raw: the app decodes areas and times from it. */
 const reportItemSchema = z.object({
   id: z.string(),
-  roomId: z.string(),
+  roomId: z.string().nullable(),
   createdById: z.string(),
   roomNumber: z.string(),
   studentName: z.string(),
@@ -136,14 +146,15 @@ export function registerSupervisorRoutes(
     async (request) => {
       const session = requireRole(request, 'SUPERVISOR');
       const blockScope = supervisorBlockWhere(session);
-      const { status, q, from, to, page, pageSize } = request.query;
+      const { status, serviceType, floor, slotDate, q, from, to, page, pageSize } = request.query;
 
       const where: Prisma.RequestWhereInput = {
-        room: {
-          ...blockScope.room,
-          ...(q ? { number: { contains: q, mode: 'insensitive' } } : {}),
-        },
+        ...blockScope,
+        ...(q ? { room: { number: { contains: q, mode: 'insensitive' } } } : {}),
         ...(status ? { status } : {}),
+        ...(serviceType ? { serviceType } : {}),
+        ...(floor !== undefined ? { floor } : {}),
+        ...(slotDate ? { slotDate: new Date(`${slotDate}T00:00:00.000Z`) } : {}),
         ...(from || to
           ? {
               createdAt: {
@@ -159,7 +170,10 @@ export function registerSupervisorRoutes(
       const [allMatching, total] = await Promise.all([
         prisma.request.findMany({
           where,
-          include: { room: { select: { number: true } } },
+          include: {
+            room: { select: { number: true } },
+            assignedCleaner: { select: { name: true } },
+          },
         }),
         prisma.request.count({ where }),
       ]);
@@ -174,10 +188,13 @@ export function registerSupervisorRoutes(
         return b.createdAt.getTime() - a.createdAt.getTime();
       });
 
-      const paged = allMatching.slice(skip, skip + take).map(({ room, ...rest }) => ({
-        ...rest,
-        roomNumber: room.number,
-      }));
+      const paged = allMatching
+        .slice(skip, skip + take)
+        .map(({ room, assignedCleaner, ...rest }) => ({
+          ...rest,
+          assignedCleanerName: assignedCleaner?.name ?? null,
+          roomNumber: room?.number ?? `Floor ${rest.floor}`,
+        }));
 
       return { items: paged, page, pageSize, total };
     },
@@ -204,6 +221,7 @@ export function registerSupervisorRoutes(
         },
         include: {
           room: { select: { number: true } },
+          assignedCleaner: { select: { name: true } },
           events: { orderBy: { at: 'asc' } },
           _count: { select: { feedback: true } },
         },
@@ -212,10 +230,11 @@ export function registerSupervisorRoutes(
         throw Errors.notFound('Request not found');
       }
 
-      const { room, _count, ...rest } = found;
+      const { room, assignedCleaner, _count, ...rest } = found;
       return {
         ...rest,
-        roomNumber: room.number,
+        assignedCleanerName: assignedCleaner?.name ?? null,
+        roomNumber: room?.number ?? `Floor ${rest.floor}`,
         feedbackCount: _count.feedback,
       };
     },
@@ -240,7 +259,7 @@ export function registerSupervisorRoutes(
         request.params.id,
         'assign',
         { type: 'SUPERVISOR', userId: session.userId, blockId },
-        { note: request.body.note },
+        { note: request.body.note, cleanerId: request.body.cleanerId },
       );
 
       await notifier.notify('assign', {
@@ -250,6 +269,123 @@ export function registerSupervisorRoutes(
       });
 
       return updated;
+    },
+  );
+
+  typedApp.post(
+    '/supervisor/requests/:id/reassign',
+    {
+      schema: {
+        tags: ['Supervisor'],
+        summary: 'Reassign a cleaner to an assigned request in the supervisor block',
+        params: requestIdParamSchema,
+        body: reassignBodySchema,
+        response: { 200: requestDtoSchema },
+      },
+    },
+    async (request) => {
+      const session = requireRole(request, 'SUPERVISOR');
+      const blockId = getSupervisorBlockId(session);
+      const updated = await transition(
+        prisma,
+        request.params.id,
+        'reassign',
+        { type: 'SUPERVISOR', userId: session.userId, blockId },
+        { note: request.body.note, cleanerId: request.body.cleanerId },
+      );
+
+      await notifier.notify('assign', {
+        requestId: updated.id,
+        roomId: updated.roomId,
+        blockId,
+      });
+
+      return updated;
+    },
+  );
+
+  typedApp.post(
+    '/supervisor/requests/:id/complete',
+    {
+      schema: {
+        tags: ['Supervisor'],
+        summary: 'Mark a request as completed by the supervisor',
+        params: requestIdParamSchema,
+        response: { 200: requestDtoSchema },
+      },
+    },
+    async (request) => {
+      const session = requireRole(request, 'SUPERVISOR');
+      const blockId = getSupervisorBlockId(session);
+      const updated = await transition(prisma, request.params.id, 'supervisor-complete', {
+        type: 'SUPERVISOR',
+        userId: session.userId,
+        blockId,
+      });
+
+      await notifier.notify('completed', {
+        requestId: updated.id,
+        roomId: updated.roomId,
+        blockId,
+        fromRole: 'SUPERVISOR',
+      });
+
+      return updated;
+    },
+  );
+
+  typedApp.get(
+    '/supervisor/cleaners',
+    {
+      schema: {
+        tags: ['Supervisor'],
+        summary: 'List active cleaners and their current workload',
+        response: {
+          200: z.object({
+            items: z.array(
+              z.object({
+                id: z.string().uuid(),
+                name: z.string(),
+                username: z.string().nullable(),
+                blockId: z.string().uuid().nullable(),
+                activeCount: z.number().int(),
+              }),
+            ),
+          }),
+        },
+      },
+    },
+    async (request) => {
+      const session = requireRole(request, 'SUPERVISOR');
+      const blockId = getSupervisorBlockId(session);
+      const cleaners = await prisma.user.findMany({
+        where: {
+          role: 'CLEANER',
+          isActive: true,
+          OR: [{ blockId }, { blockId: null }],
+        },
+        select: {
+          id: true,
+          name: true,
+          username: true,
+          blockId: true,
+          _count: {
+            select: {
+              assignedCleanerRequests: {
+                where: { status: { in: ['ASSIGNED', 'CLEANING_PENDING'] } },
+              },
+            },
+          },
+        },
+        orderBy: { name: 'asc' },
+      });
+
+      return {
+        items: cleaners.map(({ _count, ...c }) => ({
+          ...c,
+          activeCount: _count.assignedCleanerRequests,
+        })),
+      };
     },
   );
 
@@ -325,7 +461,7 @@ export function registerSupervisorRoutes(
         days,
         items: rows.map(({ room, createdBy, _count, ...r }) => ({
           ...r,
-          roomNumber: room.number,
+          roomNumber: room?.number ?? 'Corridor',
           studentName: createdBy.name,
           feedbackCount: _count.feedback,
         })),

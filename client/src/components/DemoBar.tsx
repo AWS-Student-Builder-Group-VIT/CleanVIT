@@ -20,12 +20,13 @@ export function DemoBar() {
   }, [show])
   if (api.mode !== 'mock' || !session) return null
 
-  const other = session.role === 'student' ? 'supervisor' : 'student'
+  const ROLES = ['student', 'cleaner', 'supervisor', 'superadmin'] as const
+  const nextRole = ROLES[(ROLES.indexOf(session.role) + 1) % ROLES.length]
   const switchRole = async () => {
     setBusy(true)
     try {
       signOut()
-      signIn(await demoLogin(other))
+      signIn(await demoLogin(nextRole))
     } catch (err) {
       toast.error((err as Error).message)
     } finally {
@@ -33,12 +34,14 @@ export function DemoBar() {
     }
   }
 
+  const labelMap = { student: 'Student', cleaner: 'Cleaner', supervisor: 'Supervisor', superadmin: 'Superadmin' }
+
   return (
     <div className="sticky top-0 z-50 box-content flex h-10 items-center pt-[env(safe-area-inset-top)] gap-2 bg-coral-500 px-3 text-[13px] text-white">
-      <span className="flex-1 truncate py-1.5 font-semibold">{t('Demo mode')}</span>
+      <span className="flex-1 truncate py-1.5 font-semibold">{t('Demo mode')} ({labelMap[session.role]})</span>
       <button type="button" onClick={switchRole} disabled={busy} className="flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold hover:bg-white/15 disabled:opacity-60">
         <ArrowLeftRight className="size-3.5" aria-hidden />
-        {other === 'student' ? t('Student') : t('Supervisor')}
+        {t(labelMap[nextRole])}
       </button>
       <button type="button" onClick={signOut} className="flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-1 font-semibold hover:bg-white/30">
         <LogOut className="size-3.5" aria-hidden />

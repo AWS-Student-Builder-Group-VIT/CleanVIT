@@ -20,7 +20,10 @@ import { registerRequestRoutes } from './modules/requests/routes.js';
 import { registerSupervisorRoutes } from './modules/supervisor/routes.js';
 import { registerFeedbackRoutes } from './modules/feedback/routes.js';
 import { registerAdminRoutes } from './modules/admin/routes.js';
+import { registerSuperadminRoutes } from './modules/admin/superadminRoutes.js';
+import { registerCleanerRoutes } from './modules/cleaner/routes.js';
 import type { Notifier } from './modules/notifications/notifier.js';
+import { CompositeNotifier, EmailNotifier } from './modules/notifications/email.js';
 import { PushNotifier, registerPushRoutes } from './modules/notifications/push.js';
 import { registerVtopRoutes } from './modules/profile-providers/vtopRoutes.js';
 import type { VtopFetcher } from './modules/profile-providers/vtopProvider.js';
@@ -118,12 +121,16 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerAuthRoutes(app, prisma, googleVerifier);
   registerMeRoutes(app, prisma);
   registerBlockRoutes(app, prisma);
-  const notifier = options.notifier ?? new PushNotifier(prisma, app.log);
+  const notifier =
+    options.notifier ??
+    new CompositeNotifier([new PushNotifier(prisma, app.log), new EmailNotifier(prisma, app.log)]);
   registerRequestRoutes(app, prisma, notifier);
   registerPushRoutes(app, prisma);
+  registerCleanerRoutes(app, prisma, notifier);
   registerSupervisorRoutes(app, prisma, notifier);
   registerFeedbackRoutes(app, prisma, notifier);
   registerAdminRoutes(app, prisma);
+  registerSuperadminRoutes(app, prisma);
   registerVtopRoutes(app, prisma, options.vtopFetcher);
 
   return app;

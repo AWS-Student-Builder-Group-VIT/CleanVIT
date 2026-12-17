@@ -8,6 +8,8 @@ export const errorResponseSchema = z.object({
   }),
 });
 
+export const roleEnum = z.enum(['STUDENT', 'CLEANER', 'SUPERVISOR', 'ADMIN', 'SUPERADMIN']);
+
 export const googleLoginBodySchema = z.object({
   idToken: z.string().min(1),
   client: z.enum(['web', 'android']),
@@ -16,7 +18,7 @@ export const googleLoginBodySchema = z.object({
 export const googleLoginResponseSchema = z.object({
   user: z.object({
     id: z.string().uuid(),
-    role: z.enum(['STUDENT', 'SUPERVISOR', 'ADMIN']),
+    role: roleEnum,
     name: z.string(),
   }),
   profileStatus: z.enum(['NONE', 'PENDING_APPROVAL', 'VERIFIED', 'REJECTED']),
@@ -31,7 +33,7 @@ export const staffLoginBodySchema = z.object({
 export const staffLoginResponseSchema = z.object({
   user: z.object({
     id: z.string().uuid(),
-    role: z.enum(['STUDENT', 'SUPERVISOR', 'ADMIN']),
+    role: roleEnum,
     name: z.string(),
     mustChangePassword: z.boolean(),
     blockId: z.string().uuid().nullable(),

@@ -9,14 +9,24 @@ datasource db {
 
 enum Role {
   STUDENT
+  CLEANER
   SUPERVISOR
   ADMIN
+  SUPERADMIN
+}
+
+enum ServiceType {
+  ROOM_CLEANING
+  DUSTBIN_CLEANING
+  CORRIDOR_CLEANING
 }
 
 enum RequestStatus {
   PENDING
   ASSIGNED
+  CLEANING_PENDING
   CLEANING_DONE
+  REPORTED_UNCLEANED
   CANCELLED
   COULD_NOT_COMPLETE
   UNCONFIRMED
@@ -35,10 +45,40 @@ enum ProfileSource {
 }
 
 model Block {
-  id    String @id @default(uuid())
-  name  String @unique
-  rooms Room[]
-  users User[]
+  id          String       @id @default(uuid())
+  name        String       @unique
+  rooms       Room[]
+  users       User[]
+  floorGroups FloorGroup[]
+  requests    Request[]
+}
+
+model FloorGroup {
+  id          String    @id @default(uuid())
+  blockId     String
+  block       Block     @relation(fields: [blockId], references: [id])
+  name        String
+  minFloor    Int
+  maxFloor    Int
+  maxCapacity Int       @default(5)
+  isActive    Boolean   @default(true)
+  rooms       Room[]
+  requests    Request[]
+
+  @@unique([blockId, minFloor, maxFloor])
+  @@index([blockId, isActive])
+}
+
+model TimeSlotConfig {
+  id              String  @id @default(uuid())
+  label           String
+  startTime       String
+  endTime         String
+  durationMinutes Int     @default(30)
+  isActive        Boolean @default(true)
+  sortOrder       Int     @default(0)
+
+  @@unique([startTime, endTime])
 }
 
 model Room {
@@ -46,6 +86,9 @@ model Room {
   blockId            String
   block              Block               @relation(fields: [blockId], references: [id])
   number             String
+  floor              Int                 @default(1)
+  floorGroupId       String?
+  floorGroup         FloorGroup?         @relation(fields: [floorGroupId], references: [id])
   requests           Request[]
   profiles           StudentProfile[]
   roomChangeRequests RoomChangeRequest[]
@@ -69,13 +112,15 @@ model User {
   isActive           Boolean             @default(true)
   createdAt          DateTime            @default(now())
   lastLoginAt        DateTime?
-  profile            StudentProfile?
-  sessions           Session[]
-  requests           Request[]           @relation("CreatedBy")
-  roomChangeRequests RoomChangeRequest[]
-  pushSubscriptions  PushSubscription[]
+  profile                 StudentProfile?
+  sessions                Session[]
+  requests                Request[]           @relation("CreatedBy")
+  assignedCleanerRequests Request[]           @relation("AssignedCleaner")
+  assignedByRequests      Request[]           @relation("AssignedBy")
+  roomChangeRequests      RoomChangeRequest[]
+  pushSubscriptions       PushSubscription[]
   /// App language the user picked ("en", "hi", "ta"); used for notifications.
-  language           String?
+  language                String?
 }
 
 model StudentProfile {
@@ -92,30 +137,51 @@ model StudentProfile {
 }
 
 model Request {
-  id            String         @id @default(uuid())
-  roomId        String
-  room          Room           @relation(fields: [roomId], references: [id])
-  createdById   String
-  createdBy     User           @relation("CreatedBy", fields: [createdById], references: [id])
-  status        RequestStatus  @default(PENDING)
-  preferredTime DateTime?
-  note          String?
-  assignedNote  String?
-  closeReason   String?
-  createdAt     DateTime       @default(now())
-  assignedAt    DateTime?
-  closedAt      DateTime?
+  id                String         @id @default(uuid())
+  blockId           String?
+  block             Block?         @relation(fields: [blockId], references: [id])
+  roomId            String?
+  room              Room?          @relation(fields: [roomId], references: [id])
+  createdById       String
+  createdBy         User           @relation("CreatedBy", fields: [createdById], references: [id])
+  serviceType       ServiceType    @default(ROOM_CLEANING)
+  floor             Int            @default(1)
+  floorGroupId      String?
+  floorGroup        FloorGroup?    @relation(fields: [floorGroupId], references: [id])
+  slotDate          DateTime?
+  slotStart         String?
+  slotEnd           String?
+  status            RequestStatus  @default(PENDING)
+  preferredTime     DateTime?
+  note              String?
+  assignedNote      String?
+  assignedCleanerId String?
+  assignedCleaner   User?          @relation("AssignedCleaner", fields: [assignedCleanerId], references: [id])
+  assignedById      String?
+  assignedBy        User?          @relation("AssignedBy", fields: [assignedById], references: [id])
+  closeReason       String?
+  completedByRole   Role?
+  completedById     String?
+  completedAt       DateTime?
+  parentRequestId   String?
+  parentRequest     Request?       @relation("ComplaintFollowUp", fields: [parentRequestId], references: [id])
+  followUps         Request[]      @relation("ComplaintFollowUp")
+  createdAt         DateTime       @default(now())
+  assignedAt        DateTime?
+  closedAt          DateTime?
   /// When the block's supervisors were reminded that this request is still waiting.
-  remindedAt    DateTime?
+  remindedAt        DateTime?
   /// Student's 1-5 star rating of the cleaning, and what went wrong (issue codes).
-  rating        Int?
-  ratingIssues  String[]       @default([])
-  ratedAt       DateTime?
-  events        RequestEvent[]
-  feedback      Feedback[]
+  rating            Int?
+  ratingIssues      String[]       @default([])
+  ratedAt           DateTime?
+  events            RequestEvent[]
+  feedback          Feedback[]
 
   @@index([roomId, status, createdAt])
   @@index([status, createdAt])
+  @@index([floorGroupId, slotDate, slotStart, status])
+  @@index([assignedCleanerId, status])
 }
 
 model RequestEvent {
@@ -187,4 +253,20 @@ model PushSubscription {
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+model NotificationLog {
+  id            String    @id @default(uuid())
+  requestId     String?
+  event         String
+  channel       String
+  recipientHash String
+  dedupeKey     String    @unique
+  status        String
+  attempts      Int       @default(1)
+  lastError     String?
+  createdAt     DateTime  @default(now())
+  sentAt        DateTime?
+
+  @@index([requestId, event])
 }

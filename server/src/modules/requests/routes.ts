@@ -3,30 +3,88 @@ import type { PrismaClient } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { requireVerifiedStudent } from '../../guards/requireRole.js';
+import { requireAuth } from '../../guards/requireAuth.js';
 import { Errors } from '../../lib/errors.js';
 import { toSkipTake } from '../../lib/pagination.js';
+import { getSlotAvailability } from './allocation.js';
 import { createRequest, transition } from './stateMachine.js';
 import type { Notifier } from '../notifications/notifier.js';
 import {
+  confirmBodySchema,
   createRequestBodySchema,
   listRequestsQuerySchema,
-  requestDetailDtoSchema,
-  confirmBodySchema,
   RATING_WINDOW_DAYS,
   ratingBodySchema,
+  requestDetailDtoSchema,
   requestDtoSchema,
   requestIdParamSchema,
 } from './schemas.js';
 
-export function registerRequestRoutes(app: FastifyInstance, prisma: PrismaClient, notifier: Notifier): void {
+function formatRequestDto<T extends Record<string, unknown>>(
+  req: T & { assignedCleaner?: { name: string } | null },
+) {
+  const { assignedCleaner, ...rest } = req;
+  return {
+    ...rest,
+    assignedCleanerName: assignedCleaner?.name ?? null,
+  } as Omit<T, 'assignedCleaner'> & { assignedCleanerName: string | null };
+}
+
+export function registerRequestRoutes(
+  app: FastifyInstance,
+  prisma: PrismaClient,
+  notifier: Notifier,
+): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
+
+  typedApp.get(
+    '/slots/availability',
+    {
+      schema: {
+        tags: ['Requests'],
+        summary: 'Get 3-floor group slot capacity for a block, floor, and date',
+        querystring: z.object({
+          blockId: z.string().uuid(),
+          floor: z.coerce.number().int().min(0).max(30),
+          date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        }),
+        response: {
+          200: z.object({
+            floor: z.number().int(),
+            floorGroupName: z.string(),
+            maxCapacity: z.number().int(),
+            slots: z.array(
+              z.object({
+                id: z.string(),
+                label: z.string(),
+                startTime: z.string(),
+                endTime: z.string(),
+                occupied: z.number().int(),
+                maxCapacity: z.number().int(),
+                available: z.number().int(),
+                isFull: z.boolean(),
+              }),
+            ),
+          }),
+        },
+      },
+    },
+    async (request) => {
+      requireAuth(request);
+      return getSlotAvailability(prisma, {
+        blockId: request.query.blockId,
+        floor: request.query.floor,
+        dateStr: request.query.date,
+      });
+    },
+  );
 
   typedApp.post(
     '/requests',
     {
       schema: {
         tags: ['Requests'],
-        summary: 'Create a cleaning request for the student room',
+        summary: 'Create a cleaning request (Room, Dustbin, or Corridor) with floor-group capacity check',
         body: createRequestBodySchema,
         response: { 201: requestDtoSchema },
       },
@@ -38,8 +96,12 @@ export function registerRequestRoutes(app: FastifyInstance, prisma: PrismaClient
         { userId: session.userId, roomId },
         request.body,
       );
-      await notifier.notify('new-request', { requestId: created.id, roomId });
-      return reply.status(201).send(created);
+      await notifier.notify('new-request', {
+        requestId: created.id,
+        roomId: created.roomId,
+        blockId: created.blockId ?? undefined,
+      });
+      return reply.status(201).send(formatRequestDto(created));
     },
   );
 
@@ -48,7 +110,7 @@ export function registerRequestRoutes(app: FastifyInstance, prisma: PrismaClient
     {
       schema: {
         tags: ['Requests'],
-        summary: 'List cleaning requests for the student room',
+        summary: 'List cleaning requests for the student room or corridor requests created by student',
         querystring: listRequestsQuerySchema,
         response: {
           200: z.object({
@@ -61,23 +123,24 @@ export function registerRequestRoutes(app: FastifyInstance, prisma: PrismaClient
       },
     },
     async (request) => {
-      const { roomId } = requireVerifiedStudent(request);
+      const { session, roomId } = requireVerifiedStudent(request);
       const { status, page, pageSize } = request.query;
       const where = {
-        roomId,
+        OR: [{ roomId }, { roomId: null, createdById: session.userId }],
         ...(status ? { status } : {}),
       };
 
       const [items, total] = await Promise.all([
         prisma.request.findMany({
           where,
+          include: { assignedCleaner: { select: { name: true } } },
           orderBy: { createdAt: 'desc' },
           ...toSkipTake({ page, pageSize }),
         }),
         prisma.request.count({ where }),
       ]);
 
-      return { items, page, pageSize, total };
+      return { items: items.map(formatRequestDto), page, pageSize, total };
     },
   );
 
@@ -92,10 +155,14 @@ export function registerRequestRoutes(app: FastifyInstance, prisma: PrismaClient
       },
     },
     async (request) => {
-      const { roomId } = requireVerifiedStudent(request);
+      const { session, roomId } = requireVerifiedStudent(request);
       const found = await prisma.request.findFirst({
-        where: { id: request.params.id, roomId },
+        where: {
+          id: request.params.id,
+          OR: [{ roomId }, { roomId: null, createdById: session.userId }],
+        },
         include: {
+          assignedCleaner: { select: { name: true } },
           events: {
             orderBy: { at: 'asc' },
           },
@@ -104,7 +171,7 @@ export function registerRequestRoutes(app: FastifyInstance, prisma: PrismaClient
       if (!found) {
         throw Errors.notFound('Request not found');
       }
-      return found;
+      return formatRequestDto(found);
     },
   );
 
@@ -113,7 +180,7 @@ export function registerRequestRoutes(app: FastifyInstance, prisma: PrismaClient
     {
       schema: {
         tags: ['Requests'],
-        summary: 'Confirm room cleaning is done (optionally with a 1-5 star rating)',
+        summary: 'Confirm cleaning is done (optionally with a 1-5 star rating)',
         params: requestIdParamSchema,
         body: confirmBodySchema,
         response: { 200: requestDtoSchema },
@@ -126,18 +193,92 @@ export function registerRequestRoutes(app: FastifyInstance, prisma: PrismaClient
         userId: session.userId,
         roomId,
       });
+      await notifier.notify('completed', {
+        requestId: confirmed.id,
+        roomId: confirmed.roomId,
+        blockId: confirmed.blockId ?? undefined,
+        fromRole: 'STUDENT',
+      });
       const { rating, issues } = request.body ?? {};
-      if (!rating) return confirmed;
-      return saveRating(confirmed.id, roomId, rating, issues ?? []);
+      if (!rating) return formatRequestDto(confirmed);
+      const rated = await saveRating(confirmed.id, confirmed.roomId, rating, issues ?? []);
+      return formatRequestDto(rated);
     },
   );
 
-  async function saveRating(id: string, roomId: string, rating: number, issues: string[]) {
+  typedApp.post(
+    '/requests/:id/report-uncleaned',
+    {
+      schema: {
+        tags: ['Requests'],
+        summary: 'Report a request as uncleaned and optionally create a follow-up request',
+        params: requestIdParamSchema,
+        body: z.object({
+          reason: z.string().trim().min(1).max(300),
+          createFollowUp: z.boolean().default(false),
+          slotDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+          slotStart: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+          slotEnd: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+        }),
+        response: {
+          200: z.object({
+            reported: requestDtoSchema,
+            followUp: requestDtoSchema.nullable(),
+          }),
+        },
+      },
+    },
+    async (request) => {
+      const { session, roomId } = requireVerifiedStudent(request);
+      const reported = await transition(
+        prisma,
+        request.params.id,
+        'report-uncleaned',
+        { type: 'STUDENT', userId: session.userId, roomId },
+        { reason: request.body.reason },
+      );
+
+      await notifier.notify('report-uncleaned', {
+        requestId: reported.id,
+        roomId: reported.roomId,
+        blockId: reported.blockId ?? undefined,
+        fromRole: 'STUDENT',
+      });
+
+      let followUp = null;
+      if (request.body.createFollowUp) {
+        followUp = await createRequest(
+          prisma,
+          { userId: session.userId, roomId: reported.roomId, blockId: reported.blockId ?? undefined },
+          {
+            serviceType: reported.serviceType,
+            floor: reported.floor,
+            slotDate: request.body.slotDate,
+            slotStart: request.body.slotStart,
+            slotEnd: request.body.slotEnd,
+            note: `Follow-up for uncleaned request: ${request.body.reason}`,
+            parentRequestId: reported.id,
+          },
+        );
+        await notifier.notify('follow-up-request', {
+          requestId: followUp.id,
+          roomId: followUp.roomId,
+          blockId: followUp.blockId ?? undefined,
+        });
+      }
+
+      return {
+        reported: formatRequestDto(reported),
+        followUp: followUp ? formatRequestDto(followUp) : null,
+      };
+    },
+  );
+
+  async function saveRating(id: string, roomId: string | null, rating: number, issues: string[]) {
     const rated = await prisma.request.update({
       where: { id },
       data: { rating, ratingIssues: [...new Set(issues)], ratedAt: new Date() },
     });
-    // A bad rating is worth the supervisor's attention right away.
     if (rating <= 2) await notifier.notify('low-rating', { requestId: id, roomId });
     return rated;
   }
@@ -154,8 +295,13 @@ export function registerRequestRoutes(app: FastifyInstance, prisma: PrismaClient
       },
     },
     async (request) => {
-      const { roomId } = requireVerifiedStudent(request);
-      const existing = await prisma.request.findFirst({ where: { id: request.params.id, roomId } });
+      const { session, roomId } = requireVerifiedStudent(request);
+      const existing = await prisma.request.findFirst({
+        where: {
+          id: request.params.id,
+          OR: [{ roomId }, { roomId: null, createdById: session.userId }],
+        },
+      });
       if (!existing) throw Errors.notFound('Request not found');
       if (existing.status !== 'CLEANING_DONE' || !existing.closedAt) {
         throw Errors.conflict('NOT_RATEABLE', 'Only a cleaning you confirmed can be rated');
@@ -163,7 +309,13 @@ export function registerRequestRoutes(app: FastifyInstance, prisma: PrismaClient
       if (Date.now() - existing.closedAt.getTime() > RATING_WINDOW_DAYS * 24 * 60 * 60 * 1000) {
         throw Errors.conflict('RATING_WINDOW_EXPIRED', 'This cleaning is too old to rate');
       }
-      return saveRating(existing.id, roomId, request.body.rating, request.body.issues);
+      const rated = await saveRating(
+        existing.id,
+        existing.roomId,
+        request.body.rating,
+        request.body.issues,
+      );
+      return formatRequestDto(rated);
     },
   );
 
@@ -179,11 +331,12 @@ export function registerRequestRoutes(app: FastifyInstance, prisma: PrismaClient
     },
     async (request) => {
       const { session, roomId } = requireVerifiedStudent(request);
-      return transition(prisma, request.params.id, 'cancel', {
+      const cancelled = await transition(prisma, request.params.id, 'cancel', {
         type: 'STUDENT',
         userId: session.userId,
         roomId,
       });
+      return formatRequestDto(cancelled);
     },
   );
 
@@ -204,8 +357,12 @@ export function registerRequestRoutes(app: FastifyInstance, prisma: PrismaClient
         userId: session.userId,
         roomId,
       });
-      await notifier.notify('new-request', { requestId: reopened.id, roomId });
-      return reopened;
+      await notifier.notify('new-request', {
+        requestId: reopened.id,
+        roomId: reopened.roomId,
+        blockId: reopened.blockId ?? undefined,
+      });
+      return formatRequestDto(reopened);
     },
   );
 }
