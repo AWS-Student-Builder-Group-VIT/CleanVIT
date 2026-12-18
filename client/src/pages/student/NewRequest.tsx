@@ -24,7 +24,7 @@ export default function NewRequest() {
   const repeatWing = WINGS.find((w) => repeat?.areas.includes(washroomArea(w))) ?? null
 
   const [serviceType, setServiceType] = useState<ServiceType>(repeat?.serviceType ?? 'ROOM_CLEANING')
-  const [corridorFloor, setCorridorFloor] = useState<number>(() => extractFloor(user.roomNo ?? '204'))
+  const [corridorFloor, setCorridorFloor] = useState<number>(() => (user.roomNo ? extractFloor(user.roomNo) : 1))
   const [fullRoom, setFullRoom] = useState(repeat ? repeat.areas.includes(FULL_ROOM) : true)
   const [washroom, setWashroom] = useState(!!repeatWing)
   const [wing, setWing] = useState<Wing | null>(repeatWing)
@@ -33,12 +33,13 @@ export default function NewRequest() {
   const [note, setNote] = useState(repeat?.note ?? '')
   const [error, setError] = useState('')
 
-  const activeFloor = serviceType === 'CORRIDOR_CLEANING' ? corridorFloor : extractFloor(user.roomNo ?? '204')
+  const roomFloor = user.roomNo ? extractFloor(user.roomNo) : null
+  const activeFloor = serviceType === 'CORRIDOR_CLEANING' ? corridorFloor : roomFloor
 
   const { data: availability } = useQuery({
     queryKey: ['slot-availability', user.blockId, activeFloor, slotDate],
-    queryFn: () => api.slotAvailability(session?.token ?? '', user.blockId!, activeFloor, slotDate),
-    enabled: !!user.blockId && !!session?.token,
+    queryFn: () => api.slotAvailability(session?.token ?? '', user.blockId!, activeFloor!, slotDate),
+    enabled: !!user.blockId && !!session?.token && activeFloor !== null,
   })
 
   const areas =
@@ -52,6 +53,9 @@ export default function NewRequest() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
+    if (serviceType !== 'CORRIDOR_CLEANING' && (!user.roomNo || activeFloor === null)) {
+      return setError('Set your block and room number in your profile first.')
+    }
     if (serviceType === 'ROOM_CLEANING') {
       if (washroom && !wing) return setError(t('Pick which washroom: left wing or right wing.'))
       if (areas.length === 0) return setError(t('Pick at least one thing to clean.'))
@@ -61,7 +65,7 @@ export default function NewRequest() {
     create.mutate(
       {
         serviceType,
-        floor: activeFloor,
+        floor: activeFloor ?? corridorFloor,
         slotDate,
         slotStart: selectedSlot.startTime,
         slotEnd: selectedSlot.endTime,
