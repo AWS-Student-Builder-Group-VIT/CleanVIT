@@ -111,6 +111,8 @@ function plan(
       return ctx.fromRole === 'SUPERVISOR' ? { student: { key: 'messageFromSupervisor' } } : { supervisors: { key: 'messageFromRoom' } };
     case 'low-rating':
       return { supervisors: { key: 'lowRating' } };
+    default:
+      return {};
   }
 }
 
@@ -149,19 +151,29 @@ export class PushNotifier implements Notifier {
     try {
       const req = await this.prisma.request.findUnique({
         where: { id: payload.requestId },
-        select: { id: true, createdById: true, closeReason: true, rating: true, room: { select: { number: true, blockId: true } } },
+        select: {
+          id: true,
+          blockId: true,
+          floor: true,
+          createdById: true,
+          closeReason: true,
+          rating: true,
+          room: { select: { number: true, blockId: true } },
+        },
       });
       if (!req) return;
       const steps = plan(event, { reason: req.closeReason, fromRole: payload.fromRole });
-      const vars = { room: req.room.number, stars: req.rating ?? undefined };
+      const vars = { room: req.room?.number ?? `Floor ${req.floor}`, stars: req.rating ?? undefined };
+      const blockId = req.blockId ?? req.room?.blockId;
       const sends: Promise<void>[] = [];
       for (const audience of ['student', 'supervisors'] as const) {
         const step = steps[audience];
         if (!step) continue;
+        if (audience === 'supervisors' && !blockId) continue;
         const where =
           audience === 'student'
             ? { userId: req.createdById }
-            : { user: { role: 'SUPERVISOR' as const, blockId: req.room.blockId, isActive: true } };
+            : { user: { role: 'SUPERVISOR' as const, blockId: blockId!, isActive: true } };
         sends.push(this.sendTo(where, (lang) => renderMessage(step.key, lang, vars, { id: req.id, audience }, step.body)));
       }
       await Promise.all(sends);

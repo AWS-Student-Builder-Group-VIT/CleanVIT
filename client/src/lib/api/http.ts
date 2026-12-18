@@ -1,4 +1,23 @@
-import type { Block, CleaningRequest, Feedback, FreeTime, Insights, NewRequestInput, RequestStatus, Session, Student } from '@/lib/types'
+import type {
+  AuditLogItem,
+  Block,
+  CleanerWorkload,
+  CleaningRequest,
+  Feedback,
+  FloorGroupConfig,
+  FreeTime,
+  Insights,
+  ManagedUser,
+  NewRequestInput,
+  RequestStatus,
+  Role,
+  ServiceType,
+  Session,
+  SlotAvailabilityResponse,
+  Student,
+  SuperadminAnalytics,
+  TimeSlotConfig,
+} from '@/lib/types'
 import { t } from '@/lib/i18n'
 import { ApiError, type Api } from './types'
 
@@ -13,11 +32,19 @@ const COOKIE_TOKEN = 'cookie'
 
 // ---------- backend shapes ----------
 
-type ApiStatus = 'PENDING' | 'ASSIGNED' | 'CLEANING_DONE' | 'CANCELLED' | 'COULD_NOT_COMPLETE' | 'UNCONFIRMED'
+type ApiStatus =
+  | 'PENDING'
+  | 'ASSIGNED'
+  | 'CLEANING_PENDING'
+  | 'CLEANING_DONE'
+  | 'REPORTED_UNCLEANED'
+  | 'CANCELLED'
+  | 'COULD_NOT_COMPLETE'
+  | 'UNCONFIRMED'
 
 interface ApiMe {
   id: string
-  role: 'STUDENT' | 'SUPERVISOR' | 'ADMIN'
+  role: 'STUDENT' | 'CLEANER' | 'SUPERVISOR' | 'ADMIN' | 'SUPERADMIN'
   name: string
   mustChangePassword: boolean
   block: { id: string; name: string } | null
@@ -30,17 +57,28 @@ interface ApiStaffLogin {
 
 interface ApiRequest {
   id: string
-  roomId: string
+  blockId?: string | null
+  roomId: string | null
   createdById: string
+  serviceType?: ServiceType
+  floor?: number
+  slotDate?: string | null
+  slotStart?: string | null
+  slotEnd?: string | null
   status: ApiStatus
   preferredTime: string | null
   note: string | null
   assignedNote: string | null
+  assignedCleanerId?: string | null
+  assignedCleanerName?: string | null
+  completedByRole?: ApiMe['role'] | null
+  completedAt?: string | null
+  parentRequestId?: string | null
   closeReason: string | null
   createdAt: string
   assignedAt: string | null
   closedAt: string | null
-  roomNumber?: string
+  roomNumber?: string | null
   feedbackCount?: number
   rating?: number | null
   ratingIssues?: string[]
@@ -50,7 +88,7 @@ interface ApiFeedback {
   id: string
   requestId: string
   authorId: string
-  authorRole: 'STUDENT' | 'SUPERVISOR' | 'ADMIN'
+  authorRole: ApiMe['role']
   body: string
   createdAt: string
 }
@@ -98,10 +136,20 @@ async function call<T>(path: string, init: { method?: string; body?: unknown } =
 const STATUS: Record<ApiStatus, RequestStatus> = {
   PENDING: 'PENDING',
   ASSIGNED: 'ASSIGNED',
+  CLEANING_PENDING: 'CLEANING_PENDING',
   CLEANING_DONE: 'DONE',
+  REPORTED_UNCLEANED: 'REPORTED_UNCLEANED',
   CANCELLED: 'CANCELLED',
   COULD_NOT_COMPLETE: 'NOT_DONE',
   UNCONFIRMED: 'UNCONFIRMED',
+}
+
+const ROLE_MAP: Record<ApiMe['role'], Role> = {
+  STUDENT: 'student',
+  CLEANER: 'cleaner',
+  SUPERVISOR: 'supervisor',
+  ADMIN: 'superadmin',
+  SUPERADMIN: 'superadmin',
 }
 
 // The backend has no "areas" field and stores one preferred start time. The app keeps the rest
@@ -164,14 +212,24 @@ function toRequest(r: ApiRequest): CleaningRequest {
     id: r.id,
     studentId: r.createdById,
     studentName: student?.name ?? null,
-    blockId: current?.user.blockId ?? '',
-    roomNo: r.roomNumber ?? student?.roomNo ?? '',
+    blockId: r.blockId ?? current?.user.blockId ?? '',
+    roomNo: r.roomNumber ?? (r.serviceType === 'CORRIDOR_CLEANING' ? `Floor ${r.floor ?? 1}` : student?.roomNo ?? ''),
+    serviceType: r.serviceType ?? 'ROOM_CLEANING',
+    floor: r.floor ?? 1,
+    slotDate: r.slotDate ?? null,
+    slotStart: r.slotStart ?? null,
+    slotEnd: r.slotEnd ?? null,
     areas,
     note,
     freeTimes: first ? [first, ...more] : more,
     status: STATUS[r.status],
     createdAt: r.createdAt,
     assignedAt: r.assignedAt,
+    assignedCleanerId: r.assignedCleanerId ?? null,
+    assignedCleanerName: r.assignedCleanerName ?? null,
+    completedByRole: r.completedByRole ? ROLE_MAP[r.completedByRole] : null,
+    completedAt: r.completedAt ?? null,
+    parentRequestId: r.parentRequestId ?? null,
     doneAt: r.closedAt,
     closeReason: r.closeReason,
     feedbackCount: r.feedbackCount ?? 0,
@@ -198,10 +256,16 @@ function toSession(me: ApiMe): Session {
       },
     }
   }
+  if (me.role === 'CLEANER') {
+    return { token: COOKIE_TOKEN, role: 'cleaner', user: { id: me.id, username: '', name: me.name, blockId: me.block?.id ?? null } }
+  }
   if (me.role === 'SUPERVISOR' && me.block) {
     return { token: COOKIE_TOKEN, role: 'supervisor', user: { id: me.id, username: '', name: me.name, blockId: me.block.id } }
   }
-  throw new ApiError('This app is for students and block supervisors. Admins use the admin tools.', 403, 'INVALID_ROLE')
+  if (me.role === 'SUPERADMIN' || me.role === 'ADMIN') {
+    return { token: COOKIE_TOKEN, role: 'superadmin', user: { id: me.id, username: '', name: me.name, blockId: null } }
+  }
+  throw new ApiError('This account cannot access this portal.', 403, 'INVALID_ROLE')
 }
 
 async function loadSession() {
@@ -301,10 +365,25 @@ export const httpApi: Api = {
     return s.user
   },
 
+  slotAvailability: (_token, blockId, floor, date) =>
+    call<SlotAvailabilityResponse>(`/slots/availability?blockId=${encodeURIComponent(blockId)}&floor=${floor}&date=${encodeURIComponent(date)}`),
+
   async createRequest(_token, input) {
     const first = input.freeTimes[0]
     const preferredTime = first ? new Date(`${first.date}T${first.from}`).toISOString() : undefined
-    const r = await call<ApiRequest>('/requests', { method: 'POST', body: { note: encodeNote(input), preferredTime } })
+    const r = await call<ApiRequest>('/requests', {
+      method: 'POST',
+      body: {
+        serviceType: input.serviceType ?? 'ROOM_CLEANING',
+        floor: input.floor,
+        slotDate: input.slotDate,
+        slotStart: input.slotStart,
+        slotEnd: input.slotEnd,
+        note: encodeNote(input),
+        preferredTime,
+        parentRequestId: input.parentRequestId,
+      },
+    })
     return toRequest(r)
   },
 
@@ -325,12 +404,30 @@ export const httpApi: Api = {
 
   confirmRequest: async (_token, id, rating) =>
     toRequest(await call<ApiRequest>(`/requests/${id}/confirm`, { method: 'POST', body: rating ?? {} })),
+  async reportUncleaned(_token, id, input) {
+    const res = await call<{ reported: ApiRequest; followUp: ApiRequest | null }>(`/requests/${id}/report-uncleaned`, {
+      method: 'POST',
+      body: input,
+    })
+    return { reported: toRequest(res.reported), followUp: res.followUp ? toRequest(res.followUp) : null }
+  },
   rateRequest: async (_token, id, rating) => toRequest(await call<ApiRequest>(`/requests/${id}/rating`, { method: 'PUT', body: rating })),
   cancelRequest: async (_token, id) => toRequest(await call<ApiRequest>(`/requests/${id}/cancel`, { method: 'POST' })),
+
+  async cleanerRequests() {
+    const { items } = await call<Page<ApiRequest>>('/cleaner/requests')
+    return items.map(toRequest)
+  },
+  cleanerStart: async (_token, id) => toRequest(await call<ApiRequest>(`/cleaner/requests/${id}/start`, { method: 'POST' })),
+  cleanerComplete: async (_token, id) => toRequest(await call<ApiRequest>(`/cleaner/requests/${id}/complete`, { method: 'POST' })),
 
   async supervisorRequests() {
     const { items } = await call<Page<ApiRequest>>('/supervisor/requests?pageSize=100')
     return items.map(toRequest)
+  },
+  async supervisorCleaners() {
+    const { items } = await call<Page<CleanerWorkload>>('/supervisor/cleaners')
+    return items
   },
 
   supervisorInsights: (_token, days) => call<Insights>(`/supervisor/insights?days=${days}`),
@@ -339,9 +436,42 @@ export const httpApi: Api = {
     return items.map((r) => ({ ...toRequest(r), studentName: r.studentName }))
   },
 
-  assignRequest: async (_token, id) => toRequest(await call<ApiRequest>(`/supervisor/requests/${id}/assign`, { method: 'POST' })),
+  assignRequest: async (_token, id, cleanerId, note) =>
+    toRequest(await call<ApiRequest>(`/supervisor/requests/${id}/assign`, { method: 'POST', body: { cleanerId, note } })),
+  reassignRequest: async (_token, id, cleanerId, note) =>
+    toRequest(await call<ApiRequest>(`/supervisor/requests/${id}/reassign`, { method: 'POST', body: { cleanerId, note } })),
+  supervisorComplete: async (_token, id) =>
+    toRequest(await call<ApiRequest>(`/supervisor/requests/${id}/complete`, { method: 'POST' })),
   couldNotComplete: async (_token, id, reason) =>
     toRequest(await call<ApiRequest>(`/supervisor/requests/${id}/could-not-complete`, { method: 'POST', body: { reason: reason.trim() } })),
+
+  async superadminUsers(_token, role) {
+    const qs = role ? `?role=${role.toUpperCase()}` : ''
+    const { items } = await call<Page<Omit<ManagedUser, 'role'> & { role: ApiMe['role'] }>>(`/superadmin/users${qs}`)
+    return items.map((u) => ({ ...u, role: ROLE_MAP[u.role] }))
+  },
+  superadminCreateCleaner: (_token, input) =>
+    call('/superadmin/cleaners', { method: 'POST', body: input }),
+  superadminToggleUser: (_token, id, isActive) =>
+    call(`/superadmin/users/${id}/status`, { method: 'PATCH', body: { isActive } }),
+  async superadminFloorGroups(_token, blockId) {
+    const qs = blockId ? `?blockId=${encodeURIComponent(blockId)}` : ''
+    const { items } = await call<Page<FloorGroupConfig>>(`/superadmin/floor-groups${qs}`)
+    return items
+  },
+  superadminUpsertFloorGroup: (_token, input) =>
+    call('/superadmin/floor-groups', { method: 'PUT', body: input }),
+  async superadminTimeSlots() {
+    const { items } = await call<Page<TimeSlotConfig>>('/superadmin/time-slots')
+    return items
+  },
+  superadminUpsertTimeSlot: (_token, input) =>
+    call('/superadmin/time-slots', { method: 'PUT', body: input }),
+  superadminAnalytics: () => call<SuperadminAnalytics>('/superadmin/analytics'),
+  async superadminAuditLogs() {
+    const { items } = await call<Page<AuditLogItem>>('/superadmin/audit-logs')
+    return items
+  },
 
   async getFeedback(_token, id) {
     const { items } = await call<Page<ApiFeedback>>(`/requests/${id}/feedback`)

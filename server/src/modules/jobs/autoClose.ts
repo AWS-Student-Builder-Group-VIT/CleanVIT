@@ -46,7 +46,7 @@ export async function runAutoClose(
       await notifier.notify('auto-close', {
         requestId: req.id,
         roomId: req.roomId,
-        blockId: req.room.blockId,
+        blockId: req.blockId ?? req.room?.blockId,
       });
       closedCount++;
     } catch (err) {
@@ -63,7 +63,11 @@ export async function runAutoClose(
   for (const req of expired) {
     try {
       await transition(prisma, req.id, 'expire', { type: 'SYSTEM' });
-      await notifier.notify('expire', { requestId: req.id, roomId: req.roomId, blockId: req.room.blockId });
+      await notifier.notify('expire', {
+        requestId: req.id,
+        roomId: req.roomId,
+        blockId: req.blockId ?? req.room?.blockId,
+      });
       expiredCount++;
     } catch (err) {
       logger?.warn({ err, requestId: req.id }, 'Expire skipped request');
@@ -97,7 +101,11 @@ async function remindWaiting(prisma: PrismaClient, notifier: Notifier, logger?: 
       // Mark first so two overlapping runs can't both remind.
       const claimed = await prisma.request.updateMany({ where: { id: req.id, remindedAt: null }, data: { remindedAt: now } });
       if (claimed.count === 0) continue;
-      await notifier.notify('pending-reminder', { requestId: req.id, roomId: req.roomId, blockId: req.room.blockId });
+      await notifier.notify('pending-reminder', {
+        requestId: req.id,
+        roomId: req.roomId,
+        blockId: req.blockId ?? req.room?.blockId,
+      });
       count++;
     } catch (err) {
       logger?.warn({ err, requestId: req.id }, 'Reminder skipped request');

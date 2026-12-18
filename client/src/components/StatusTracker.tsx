@@ -7,9 +7,11 @@ import { statusLabel } from './ui'
 const STEPS = ['PENDING', 'ASSIGNED', 'DONE'] as const
 
 const copy: Record<RequestStatus, string> = {
-  PENDING: 'Waiting for your supervisor to assign a housekeeper',
-  ASSIGNED: 'A housekeeper is on the way',
+  PENDING: 'Waiting for your supervisor to assign a cleaner',
+  ASSIGNED: 'A cleaner has been assigned',
+  CLEANING_PENDING: 'Cleaning is currently in progress',
   DONE: 'Your room is clean',
+  REPORTED_UNCLEANED: 'Reported as not cleaned satisfactorily',
   CANCELLED: 'You cancelled this request',
   NOT_DONE: "The housekeeper couldn't clean your room this time",
   UNCONFIRMED: 'Closed because it was never marked done',
@@ -56,7 +58,9 @@ export function StatusTracker({ request, compact }: { request: CleaningRequest; 
 const closedLabel: Record<RequestStatus, string> = {
   PENDING: 'Confirmed clean',
   ASSIGNED: 'Confirmed clean',
+  CLEANING_PENDING: 'Confirmed clean',
   DONE: 'Confirmed clean',
+  REPORTED_UNCLEANED: 'Reported uncleaned',
   CANCELLED: 'Cancelled',
   NOT_DONE: "Couldn't be cleaned",
   UNCONFIRMED: 'Closed without confirming',

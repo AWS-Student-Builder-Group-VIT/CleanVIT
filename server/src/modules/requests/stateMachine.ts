@@ -1,11 +1,29 @@
-import { Prisma, type PrismaClient, type Request, type RequestStatus } from '@prisma/client';
+import {
+  Prisma,
+  type PrismaClient,
+  type Request,
+  type RequestStatus,
+  type Role,
+  type ServiceType,
+} from '@prisma/client';
 import { getEnv } from '../../config/env.js';
 import { Errors } from '../../lib/errors.js';
+import {
+  extractFloorFromRoom,
+  normalizeSlotDate,
+  reserveFloorGroupSlot,
+  resolveOrCreateFloorGroup,
+} from './allocation.js';
 
 export type TransitionAction =
   | 'assign'
+  | 'reassign'
+  | 'start-cleaning'
+  | 'cleaner-complete'
+  | 'supervisor-complete'
   | 'cancel'
   | 'confirm'
+  | 'report-uncleaned'
   | 'could-not-complete'
   | 'auto-close'
   | 'expire'
@@ -13,34 +31,52 @@ export type TransitionAction =
 
 export type TransitionActor =
   | { type: 'STUDENT'; userId: string; roomId: string }
+  | { type: 'CLEANER'; userId: string }
   | { type: 'SUPERVISOR'; userId: string; blockId: string }
   | { type: 'SYSTEM' };
 
 export interface TransitionPayload {
   note?: string;
   reason?: string;
+  cleanerId?: string;
 }
 
 const TRANSITION_SPEC: Record<
   TransitionAction,
   {
-    from: RequestStatus;
+    from: RequestStatus[];
     to: RequestStatus;
     allowedActor: TransitionActor['type'];
   }
 > = {
-  assign: { from: 'PENDING', to: 'ASSIGNED', allowedActor: 'SUPERVISOR' },
-  cancel: { from: 'PENDING', to: 'CANCELLED', allowedActor: 'STUDENT' },
-  confirm: { from: 'ASSIGNED', to: 'CLEANING_DONE', allowedActor: 'STUDENT' },
+  assign: { from: ['PENDING'], to: 'ASSIGNED', allowedActor: 'SUPERVISOR' },
+  reassign: { from: ['ASSIGNED', 'CLEANING_PENDING'], to: 'ASSIGNED', allowedActor: 'SUPERVISOR' },
+  'start-cleaning': { from: ['ASSIGNED'], to: 'CLEANING_PENDING', allowedActor: 'CLEANER' },
+  'cleaner-complete': {
+    from: ['ASSIGNED', 'CLEANING_PENDING'],
+    to: 'CLEANING_DONE',
+    allowedActor: 'CLEANER',
+  },
+  'supervisor-complete': {
+    from: ['PENDING', 'ASSIGNED', 'CLEANING_PENDING'],
+    to: 'CLEANING_DONE',
+    allowedActor: 'SUPERVISOR',
+  },
+  cancel: { from: ['PENDING'], to: 'CANCELLED', allowedActor: 'STUDENT' },
+  confirm: { from: ['ASSIGNED', 'CLEANING_PENDING'], to: 'CLEANING_DONE', allowedActor: 'STUDENT' },
+  'report-uncleaned': {
+    from: ['ASSIGNED', 'CLEANING_PENDING', 'CLEANING_DONE'],
+    to: 'REPORTED_UNCLEANED',
+    allowedActor: 'STUDENT',
+  },
   'could-not-complete': {
-    from: 'ASSIGNED',
+    from: ['ASSIGNED', 'CLEANING_PENDING'],
     to: 'COULD_NOT_COMPLETE',
     allowedActor: 'SUPERVISOR',
   },
-  'auto-close': { from: 'ASSIGNED', to: 'UNCONFIRMED', allowedActor: 'SYSTEM' },
-  // Nobody assigned a housekeeper in time: close it so the student can request again.
-  expire: { from: 'PENDING', to: 'COULD_NOT_COMPLETE', allowedActor: 'SYSTEM' },
-  reopen: { from: 'CLEANING_DONE', to: 'PENDING', allowedActor: 'STUDENT' },
+  'auto-close': { from: ['ASSIGNED', 'CLEANING_PENDING'], to: 'UNCONFIRMED', allowedActor: 'SYSTEM' },
+  expire: { from: ['PENDING'], to: 'COULD_NOT_COMPLETE', allowedActor: 'SYSTEM' },
+  reopen: { from: ['CLEANING_DONE', 'REPORTED_UNCLEANED'], to: 'PENDING', allowedActor: 'STUDENT' },
 };
 
 /** Shown to the student and supervisor on a Pending request the system closed. */
@@ -50,20 +86,82 @@ function isUniqueViolation(err: unknown): boolean {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 }
 
+export interface CreateRequestInput {
+  serviceType?: ServiceType;
+  floor?: number;
+  slotDate?: string;
+  slotStart?: string;
+  slotEnd?: string;
+  preferredTime?: Date;
+  note?: string;
+  parentRequestId?: string;
+}
+
 export async function createRequest(
   prisma: PrismaClient,
-  actor: { userId: string; roomId: string },
-  payload: { preferredTime?: Date; note?: string },
+  actor: { userId: string; roomId: string | null; blockId?: string; roomNumber?: string },
+  payload: CreateRequestInput,
 ): Promise<Request> {
+  const serviceType: ServiceType = payload.serviceType ?? 'ROOM_CLEANING';
+
+  if (serviceType !== 'CORRIDOR_CLEANING' && !actor.roomId) {
+    throw Errors.badRequest('ROOM_REQUIRED', 'Room is required for room and dustbin cleaning');
+  }
+
   try {
     return await prisma.$transaction(async (tx) => {
+      let blockId = actor.blockId;
+      let floor = payload.floor;
+
+      if (actor.roomId && (!blockId || floor === undefined)) {
+        const room = await tx.room.findUnique({
+          where: { id: actor.roomId },
+          select: { blockId: true, floor: true, number: true },
+        });
+        if (!room) throw Errors.notFound('Room not found');
+        blockId = blockId ?? room.blockId;
+        floor = floor ?? room.floor ?? extractFloorFromRoom(room.number);
+      }
+
+      if (!blockId) {
+        throw Errors.badRequest('BLOCK_REQUIRED', 'Block is required');
+      }
+
+      const resolvedFloor = floor ?? (actor.roomNumber ? extractFloorFromRoom(actor.roomNumber) : 1);
+      const effectiveRoomId = serviceType === 'CORRIDOR_CLEANING' ? null : actor.roomId;
+
+      let floorGroupId: string | null = null;
+      let slotDate: Date | null = null;
+
+      if (payload.slotDate && payload.slotStart) {
+        slotDate = normalizeSlotDate(payload.slotDate);
+        const reservation = await reserveFloorGroupSlot(tx, {
+          blockId,
+          floor: resolvedFloor,
+          slotDate,
+          slotStart: payload.slotStart,
+        });
+        floorGroupId = reservation.floorGroupId;
+      } else {
+        const group = await resolveOrCreateFloorGroup(tx, blockId, resolvedFloor);
+        floorGroupId = group.id;
+      }
+
       const created = await tx.request.create({
         data: {
-          roomId: actor.roomId,
+          blockId,
+          roomId: effectiveRoomId,
           createdById: actor.userId,
+          serviceType,
+          floor: resolvedFloor,
+          floorGroupId,
+          slotDate,
+          slotStart: payload.slotStart ?? null,
+          slotEnd: payload.slotEnd ?? null,
           status: 'PENDING',
           preferredTime: payload.preferredTime ?? null,
           note: payload.note ?? null,
+          parentRequestId: payload.parentRequestId ?? null,
         },
       });
 
@@ -73,6 +171,12 @@ export async function createRequest(
           actorId: actor.userId,
           fromStatus: null,
           toStatus: 'PENDING',
+          meta: {
+            serviceType,
+            floor: resolvedFloor,
+            ...(payload.slotStart ? { slot: `${payload.slotStart}-${payload.slotEnd ?? ''}` } : {}),
+            ...(payload.parentRequestId ? { parentRequestId: payload.parentRequestId } : {}),
+          },
         },
       });
 
@@ -80,13 +184,15 @@ export async function createRequest(
     });
   } catch (err) {
     if (isUniqueViolation(err)) {
-      const existing = await prisma.request.findFirst({
-        where: {
-          roomId: actor.roomId,
-          status: { in: ['PENDING', 'ASSIGNED'] },
-        },
-        select: { id: true },
-      });
+      const existing = actor.roomId
+        ? await prisma.request.findFirst({
+            where: {
+              roomId: actor.roomId,
+              status: { in: ['PENDING', 'ASSIGNED', 'CLEANING_PENDING'] },
+            },
+            select: { id: true },
+          })
+        : null;
       throw Errors.conflict(
         'OPEN_REQUEST_EXISTS',
         'An open cleaning request already exists for this room',
@@ -120,14 +226,23 @@ export async function transition(
         throw Errors.notFound('Request not found');
       }
 
-      if (actor.type === 'STUDENT' && existing.roomId !== actor.roomId) {
+      const requestBlockId = existing.blockId ?? existing.room?.blockId;
+
+      if (actor.type === 'STUDENT') {
+        const ownsRoom = existing.roomId !== null && existing.roomId === actor.roomId;
+        const ownsCorridor = existing.roomId === null && existing.createdById === actor.userId;
+        if (!ownsRoom && !ownsCorridor) {
+          throw Errors.notFound('Request not found');
+        }
+      }
+      if (actor.type === 'SUPERVISOR' && requestBlockId !== actor.blockId) {
         throw Errors.notFound('Request not found');
       }
-      if (actor.type === 'SUPERVISOR' && existing.room.blockId !== actor.blockId) {
+      if (actor.type === 'CLEANER' && existing.assignedCleanerId !== actor.userId) {
         throw Errors.notFound('Request not found');
       }
 
-      if (existing.status !== spec.from) {
+      if (!spec.from.includes(existing.status)) {
         throw Errors.conflict(
           'INVALID_TRANSITION',
           `Cannot ${action} request in status ${existing.status}`,
@@ -150,22 +265,47 @@ export async function transition(
         }
       }
 
-      if (action === 'could-not-complete') {
+      if (action === 'could-not-complete' || action === 'report-uncleaned') {
         if (!payload.reason || payload.reason.trim().length === 0) {
           throw Errors.badRequest('REASON_REQUIRED', 'Reason is required');
         }
       }
 
-      const updateData: Prisma.RequestUpdateManyMutationInput = {
+      if ((action === 'assign' || action === 'reassign') && payload.cleanerId) {
+        const cleaner = await tx.user.findUnique({
+          where: { id: payload.cleanerId },
+          select: { id: true, role: true, isActive: true },
+        });
+        if (!cleaner || cleaner.role !== 'CLEANER' || !cleaner.isActive) {
+          throw Errors.badRequest('INVALID_CLEANER', 'Selected cleaner is not active');
+        }
+      }
+
+      const updateData: Prisma.RequestUncheckedUpdateManyInput = {
         status: spec.to,
       };
 
-      if (action === 'assign') {
+      if (action === 'assign' || action === 'reassign') {
         updateData.assignedAt = now;
-        updateData.assignedNote = payload.note ?? null;
-      } else if (action === 'cancel' || action === 'confirm' || action === 'auto-close') {
+        updateData.assignedNote = payload.note ?? existing.assignedNote ?? null;
+        if (payload.cleanerId) {
+          updateData.assignedCleanerId = payload.cleanerId;
+        }
+        if (actor.type === 'SUPERVISOR') {
+          updateData.assignedById = actor.userId;
+        }
+      } else if (action === 'cancel' || action === 'auto-close') {
         updateData.closedAt = now;
-      } else if (action === 'could-not-complete') {
+      } else if (
+        action === 'confirm' ||
+        action === 'cleaner-complete' ||
+        action === 'supervisor-complete'
+      ) {
+        updateData.closedAt = now;
+        updateData.completedAt = now;
+        updateData.completedById = actor.type === 'SYSTEM' ? null : actor.userId;
+        updateData.completedByRole = actor.type === 'SYSTEM' ? null : (actor.type as Role);
+      } else if (action === 'could-not-complete' || action === 'report-uncleaned') {
         updateData.closedAt = now;
         updateData.closeReason = payload.reason!.trim();
       } else if (action === 'expire') {
@@ -175,34 +315,44 @@ export async function transition(
         updateData.closedAt = null;
         updateData.assignedAt = null;
         updateData.assignedNote = null;
+        updateData.completedAt = null;
+        updateData.completedById = null;
+        updateData.completedByRole = null;
       }
 
       const updated = await tx.request.updateMany({
         where: {
           id: requestId,
-          status: spec.from,
+          status: existing.status,
         },
         data: updateData,
       });
 
       if (updated.count === 0) {
-        throw Errors.conflict(
-          'INVALID_TRANSITION',
-          'Request status changed concurrently',
-        );
+        throw Errors.conflict('INVALID_TRANSITION', 'Request status changed concurrently');
       }
 
       const meta: Record<string, string> = {};
-      if (action === 'assign' && payload.note) meta.note = payload.note;
-      if (action === 'could-not-complete' && payload.reason) {
+      if ((action === 'assign' || action === 'reassign') && payload.note) meta.note = payload.note;
+      if ((action === 'assign' || action === 'reassign') && payload.cleanerId) {
+        meta.cleanerId = payload.cleanerId;
+      }
+      if ((action === 'could-not-complete' || action === 'report-uncleaned') && payload.reason) {
         meta.reason = payload.reason.trim();
+      }
+      if (
+        action === 'confirm' ||
+        action === 'cleaner-complete' ||
+        action === 'supervisor-complete'
+      ) {
+        meta.completedByRole = actor.type;
       }
 
       await tx.requestEvent.create({
         data: {
           requestId,
           actorId: actor.type === 'SYSTEM' ? null : actor.userId,
-          fromStatus: spec.from,
+          fromStatus: existing.status,
           toStatus: spec.to,
           meta: Object.keys(meta).length > 0 ? meta : undefined,
         },
@@ -212,13 +362,16 @@ export async function transition(
     });
   } catch (err) {
     if (isUniqueViolation(err)) {
-      const open = await prisma.request.findFirst({
-        where: {
-          roomId: actor.type === 'STUDENT' ? actor.roomId : undefined,
-          status: { in: ['PENDING', 'ASSIGNED'] },
-        },
-        select: { id: true },
-      });
+      const open =
+        actor.type === 'STUDENT'
+          ? await prisma.request.findFirst({
+              where: {
+                roomId: actor.roomId,
+                status: { in: ['PENDING', 'ASSIGNED', 'CLEANING_PENDING'] },
+              },
+              select: { id: true },
+            })
+          : null;
       throw Errors.conflict(
         'OPEN_REQUEST_EXISTS',
         'Another open cleaning request already exists for this room',

@@ -9,7 +9,7 @@ import { ManualProfileProvider } from '../profile-providers/manualProvider.js';
 
 const meResponseSchema = z.object({
   id: z.string().uuid(),
-  role: z.enum(['STUDENT', 'SUPERVISOR', 'ADMIN']),
+  role: z.enum(['STUDENT', 'CLEANER', 'SUPERVISOR', 'ADMIN', 'SUPERADMIN']),
   name: z.string(),
   mustChangePassword: z.boolean(),
   block: z

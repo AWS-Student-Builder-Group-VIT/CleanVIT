@@ -2,7 +2,10 @@ import type { FastifyBaseLogger } from 'fastify';
 
 export type NotificationEvent =
   | 'assign'
+  | 'completed'
   | 'could-not-complete'
+  | 'report-uncleaned'
+  | 'follow-up-request'
   | 'feedback'
   | 'auto-close'
   | 'expire'
@@ -12,10 +15,10 @@ export type NotificationEvent =
 
 export interface NotificationPayload {
   requestId: string;
-  roomId: string;
+  roomId: string | null;
   blockId?: string;
   /** For feedback: who wrote it, so the other side is told. */
-  fromRole?: 'STUDENT' | 'SUPERVISOR' | 'ADMIN';
+  fromRole?: 'STUDENT' | 'CLEANER' | 'SUPERVISOR' | 'ADMIN' | 'SUPERADMIN';
 }
 
 export interface Notifier {

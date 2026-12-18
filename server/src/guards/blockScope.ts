@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { Errors } from '../lib/errors.js';
 import type { ValidatedSession } from '../lib/session.js';
 
@@ -8,12 +9,9 @@ export function getSupervisorBlockId(session: ValidatedSession): string {
   return session.user.blockId;
 }
 
-export function supervisorBlockWhere(session: ValidatedSession): {
-  room: { blockId: string };
-} {
+export function supervisorBlockWhere(session: ValidatedSession): Prisma.RequestWhereInput {
+  const blockId = getSupervisorBlockId(session);
   return {
-    room: {
-      blockId: getSupervisorBlockId(session),
-    },
+    OR: [{ blockId }, { room: { blockId } }],
   };
 }

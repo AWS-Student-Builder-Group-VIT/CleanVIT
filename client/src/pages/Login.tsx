@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ClipboardList, GraduationCap, Lock } from 'lucide-react'
+import { ArrowLeft, ClipboardList, GraduationCap, Lock, Shield, Sparkles } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '@/lib/api'
@@ -123,7 +123,7 @@ export default function Login() {
   }
 
   // Demo mode only: one tap signs in as a seeded account, with the sample requests ready.
-  const demoSignIn = async (who: 'student' | 'supervisor') => {
+  const demoSignIn = async (who: 'student' | 'cleaner' | 'supervisor' | 'superadmin') => {
     setBusy(true)
     setError('')
     try {
@@ -209,7 +209,9 @@ export default function Login() {
                   <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-coral-700">{t('Try the demo · no sign-in')}</p>
                   <div className="grid grid-cols-2 gap-2">
                     <DemoButton icon={<GraduationCap className="size-4" aria-hidden />} title={t('Student')} sub={`${SEED_STUDENTS[0].name.split(' ')[0]} · A-${SEED_STUDENTS[0].roomNo}`} disabled={busy} onClick={() => demoSignIn('student')} />
+                    <DemoButton icon={<Sparkles className="size-4" aria-hidden />} title={t('Cleaner')} sub="Ramesh · A-block" disabled={busy} onClick={() => demoSignIn('cleaner')} />
                     <DemoButton icon={<ClipboardList className="size-4" aria-hidden />} title={t('Supervisor')} sub={t('{block}-block', { block: 'A' })} disabled={busy} onClick={() => demoSignIn('supervisor')} />
+                    <DemoButton icon={<Shield className="size-4" aria-hidden />} title={t('Superadmin')} sub="Campus Control" disabled={busy} onClick={() => demoSignIn('superadmin')} />
                   </div>
                   {error && <ErrorNote message={error} />}
                 </div>
