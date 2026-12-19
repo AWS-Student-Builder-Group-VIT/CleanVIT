@@ -73,5 +73,5 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
 export const useLang = () => useContext(LangContext)
 
-/** "Full room, Washroom (left wing)" in the current language. Areas are saved in English. */
+/** "Full room, Washroom (Wing A)" in the current language. Areas are saved in English. */
 export const areasLabel = (areas: string[]) => areas.map((a) => t(a)).join(', ')
