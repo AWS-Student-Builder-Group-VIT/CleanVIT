@@ -245,13 +245,7 @@ export const mockApi: Api = {
       if (known) throw new ApiError('This is not an MH Director account. Use the block supervisor sign-in.', 403, 'USE_STAFF_LOGIN')
       throw new ApiError('Wrong username or password.', 401)
     }
-    const cln = db.cleaners.find((c) => c.username.toLowerCase() === cleanUser && c.isActive)
-    if (cln && cln.password === password) {
-      const { password: _pw, isActive: _act, ...user } = cln
-      void _pw
-      void _act
-      return { token: `mock.cleaner.${user.id}`, role: 'cleaner', user }
-    }
+    // Housekeeper (cleaner) logins are switched off, same as the server.
     const sup = db.supervisors.find((s) => s.username.toLowerCase() === cleanUser && s.isActive)
     if (!sup || sup.password !== password) throw new ApiError('Wrong username or password.', 401)
     return { token: `mock.supervisor.${sup.id}`, role: 'supervisor', user: { id: sup.id, username: sup.username, name: sup.name, blockId: sup.blockId } }

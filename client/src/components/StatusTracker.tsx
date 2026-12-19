@@ -7,8 +7,8 @@ import { statusLabel } from './ui'
 const STEPS = ['PENDING', 'ASSIGNED', 'DONE'] as const
 
 const copy: Record<RequestStatus, string> = {
-  PENDING: 'Waiting for your supervisor to assign a cleaner',
-  ASSIGNED: 'A cleaner has been assigned',
+  PENDING: 'Waiting for your supervisor to assign a housekeeper',
+  ASSIGNED: 'Housekeeper assigned',
   CLEANING_PENDING: 'Cleaning is currently in progress',
   DONE: 'Your room is clean',
   REPORTED_UNCLEANED: 'Reported as not cleaned satisfactorily',

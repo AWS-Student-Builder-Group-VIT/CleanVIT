@@ -16,7 +16,6 @@ import RequestDetail from '@/pages/student/RequestDetail'
 import Setup from '@/pages/student/Setup'
 import Dashboard from '@/pages/supervisor/Dashboard'
 import RequestView from '@/pages/supervisor/RequestView'
-import CleanerDashboard from '@/pages/cleaner/Dashboard'
 import Approvals from '@/pages/staff/Approvals'
 
 // Only staff open these, so their code loads on first visit instead of with the app.
@@ -38,7 +37,7 @@ function Splash() {
 
 function roleHome(role: 'student' | 'cleaner' | 'supervisor' | 'superadmin') {
   if (role === 'student') return '/student'
-  if (role === 'cleaner') return '/cleaner'
+  if (role === 'cleaner') return '/'
   if (role === 'superadmin') return '/admin'
   return '/supervisor'
 }
@@ -48,13 +47,6 @@ function StudentOnly({ children }: { children: ReactNode }) {
   if (!session) return <Navigate to="/login" replace />
   if (session.role !== 'student') return <Navigate to={roleHome(session.role)} replace />
   if (!session.user.blockId || !session.user.roomNo) return <Setup />
-  return children
-}
-
-function CleanerOnly({ children }: { children: ReactNode }) {
-  const { session } = useAuth()
-  if (!session) return <Navigate to="/login" replace />
-  if (session.role !== 'cleaner') return <Navigate to={roleHome(session.role)} replace />
   return children
 }
 
@@ -73,8 +65,13 @@ function SuperadminOnly({ children }: { children: ReactNode }) {
 }
 
 function Home0() {
-  const { session } = useAuth()
+  const { session, signOut } = useAuth()
+  // Housekeeper logins are switched off: sign out anyone still signed in as one.
+  useEffect(() => {
+    if (session?.role === 'cleaner') signOut()
+  }, [session?.role, signOut])
   if (!session) return <Navigate to="/login" replace />
+  if (session.role === 'cleaner') return <Splash />
   return <Navigate to={roleHome(session.role)} replace />
 }
 
@@ -122,14 +119,6 @@ export default function App() {
         <Route path="stats" element={lazyPage(<Stats />)} />
         <Route path="approvals" element={<Approvals />} />
       </Route>
-      <Route
-        path="/cleaner"
-        element={
-          <CleanerOnly>
-            <CleanerDashboard />
-          </CleanerOnly>
-        }
-      />
       {/* The MH Director's own sign-in link. */}
       <Route path="/director" element={session ? <Home0 /> : <Navigate to="/login?as=director" replace />} />
       <Route

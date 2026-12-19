@@ -84,10 +84,9 @@ export function reportSheets({ scope, insights, requests, blocks }: ReportInput)
         { header: t('Low ratings (1-2 stars)'), width: 14 },
         { header: t('Average wait to assign (minutes)'), width: 16 },
         { header: t('Supervisors'), width: 12 },
-        { header: t('Housekeepers'), width: 13 },
         { header: t('Waiting for approval'), width: 14 },
       ],
-      rows: blocks.map((b) => [b.blockName, b.requests, b.done, b.failed, b.open, b.doneRate, b.avgRating, b.lowRatings, b.avgAssignMinutes, b.supervisors, b.cleaners, b.pendingApprovals]),
+      rows: blocks.map((b) => [b.blockName, b.requests, b.done, b.failed, b.open, b.doneRate, b.avgRating, b.lowRatings, b.avgAssignMinutes, b.supervisors, b.pendingApprovals]),
     })
   }
 
@@ -106,7 +105,6 @@ export function reportSheets({ scope, insights, requests, blocks }: ReportInput)
       { header: t('Cleaning completed'), width: 18 },
       { header: t('Status'), width: 16 },
       { header: t('Completed by'), width: 13 },
-      { header: t('Housekeeper'), width: 18 },
       { header: t('Slot / free times'), width: 26, wrap: true },
       { header: t('Made at'), width: 19 },
       { header: t('Assigned at'), width: 19 },
@@ -130,7 +128,6 @@ export function reportSheets({ scope, insights, requests, blocks }: ReportInput)
       t(CLEANED[r.status]),
       t(statusLabel[r.status]),
       r.completedByRole ? t(WHO[r.completedByRole] ?? r.completedByRole) : '',
-      r.assignedCleanerName ?? '',
       r.slotStart && r.slotEnd ? `${r.slotDate ?? ''} ${r.slotStart}-${r.slotEnd}`.trim() : formatFreeTimes(r.freeTimes),
       new Date(r.createdAt),
       r.assignedAt ? new Date(r.assignedAt) : null,

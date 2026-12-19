@@ -163,7 +163,7 @@ export default function Overview() {
                       </td>
                       <td className="px-3 py-3 tabular-nums">{fmtMin(b.avgAssignMinutes)}</td>
                       <td className="px-3 py-3 text-muted">
-                        {t('{s} sup · {c} hk', { s: b.supervisors, c: b.cleaners })}
+                        {t('{s} sup', { s: b.supervisors })}
                       </td>
                       <td className="px-3 py-3 pr-5 tabular-nums">{b.pendingApprovals || <span className="text-muted">0</span>}</td>
                     </tr>

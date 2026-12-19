@@ -20,8 +20,8 @@ export function DemoBar() {
   }, [show])
   if (api.mode !== 'mock' || !session) return null
 
-  const ROLES = ['student', 'cleaner', 'supervisor', 'superadmin'] as const
-  const nextRole = ROLES[(ROLES.indexOf(session.role) + 1) % ROLES.length]
+  const ROLES = ['student', 'supervisor', 'superadmin'] as const
+  const nextRole = ROLES[(ROLES.indexOf(session.role as (typeof ROLES)[number]) + 1) % ROLES.length]
   const switchRole = async () => {
     setBusy(true)
     try {
