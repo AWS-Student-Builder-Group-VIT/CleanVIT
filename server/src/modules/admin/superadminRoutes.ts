@@ -10,7 +10,7 @@ import { revokeAllUserSessions } from '../../lib/session.js';
 import { DEFAULT_TIME_SLOTS } from '../requests/allocation.js';
 import { roleEnum } from '../requests/schemas.js';
 
-/** Creates the first MH Director (SUPERADMIN) from env, if none exists. Returns true when it made one. */
+/** Creates the first Superadmin (SUPERADMIN) from env, if none exists. Returns true when it made one. */
 export async function bootstrapSuperadmin(prisma: PrismaClient): Promise<boolean> {
   const env = getEnv();
   if (!env.SUPERADMIN_USERNAME || !env.SUPERADMIN_INITIAL_PASSWORD) return false;

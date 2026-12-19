@@ -101,7 +101,7 @@ export function useSupervisor() {
 }
 
 /**
- * A block supervisor or the MH Director. They share the request, stats and approvals screens;
+ * A block supervisor or the Superadmin. They share the request, stats and approvals screens;
  * `base` is where those screens live for this person, and the Director sees every block.
  */
 export function useStaff() {

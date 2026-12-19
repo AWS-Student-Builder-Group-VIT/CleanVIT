@@ -45,7 +45,7 @@ async function resolveAuthorizedRequest(
     return req;
   }
 
-  // The MH Director can read and write on any block's request.
+  // The Superadmin can read and write on any block's request.
   if (user.role === 'SUPERADMIN' || user.role === 'ADMIN') {
     return req;
   }

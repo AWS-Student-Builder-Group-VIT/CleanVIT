@@ -22,7 +22,7 @@ const supervisorListQuerySchema = z.object({
   floor: z.coerce.number().int().min(0).max(30).optional(),
   slotDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   q: z.string().trim().max(50).optional(),
-  /** MH Director only: limit to one block. Supervisors always get their own. */
+  /** Superadmin only: limit to one block. Supervisors always get their own. */
   blockId: z.string().uuid().optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),

@@ -367,7 +367,7 @@ export const ta: Record<string, string> = {
   "Minutes to assign": "ஒதுக்க ஆன நிமிடங்கள்",
   "Stars": "நட்சத்திரங்கள்",
   "Messages": "செய்திகள்",
-  // MH Director, warden approvals, daily Excel
+  // Superadmin, warden approvals, daily Excel
   "Add supervisor": "மேற்பார்வையாளரைச் சேர்",
   "All blocks": "எல்லா பிளாக்குகளும்",
   "All hostels": "எல்லா விடுதிகளும்",

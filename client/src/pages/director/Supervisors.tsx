@@ -6,7 +6,7 @@ import { useBlocks, useCreateSupervisor, useResetSupervisorPassword, useSetUserA
 import { cn } from '@/lib/utils'
 import { Button, Card, ErrorNote, Input, Page, Spinner } from '@/components/ui'
 
-/** MH Director: block supervisor accounts. New and reset passwords are shown once, to hand over. */
+/** Superadmin: block supervisor accounts. New and reset passwords are shown once, to hand over. */
 export default function Supervisors() {
   const { data, isLoading, error } = useSupervisorAccounts()
   const blocks = useBlocks().data ?? []

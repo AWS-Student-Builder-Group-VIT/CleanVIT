@@ -106,7 +106,7 @@ export function useInsights(days: ReportDays) {
   return useQuery({ queryKey: ['requests', 'insights', days, blockId ?? 'all'], queryFn: () => api.supervisorInsights(token, days, blockId), refetchInterval: 5 * 60_000 })
 }
 
-/** MH Director: every block side by side. */
+/** Superadmin: every block side by side. */
 export function useDirectorOverview(days: ReportDays) {
   const token = useToken()
   return useQuery({ queryKey: ['requests', 'overview', days], queryFn: () => api.directorOverview(token, days), refetchInterval: 60_000 })
@@ -148,7 +148,7 @@ export function useDecideRoomChange() {
   return useMutation({ mutationFn: ({ id, approve }: { id: string; approve: boolean }) => api.decideRoomChange(token, id, approve), onSuccess: done })
 }
 
-// ---------- MH Director only ----------
+// ---------- Superadmin only ----------
 
 export function useSupervisorAccounts() {
   const token = useToken()

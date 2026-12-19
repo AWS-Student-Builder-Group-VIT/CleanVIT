@@ -254,7 +254,7 @@ export interface AuditLogItem {
 /** Report and stats period: today, or the last 7 or 30 days (India time). */
 export type ReportDays = 1 | 7 | 30
 
-/** One hostel block on the MH Director's overview (see the server's /director/overview). */
+/** One hostel block on the Superadmin's overview (see the server's /director/overview). */
 export interface BlockOverview {
   blockId: string
   blockName: string

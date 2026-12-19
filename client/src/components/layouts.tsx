@@ -160,7 +160,7 @@ const directorNav = [
   { to: '/admin/setup', label: 'Campus setup', icon: Settings2, end: false },
 ] as const
 
-/** MH Director: sidebar on laptops, a scrolling tab row on phones. */
+/** Superadmin: sidebar on laptops, a scrolling tab row on phones. */
 export function DirectorLayout() {
   const { session, signOut } = useAuth()
   const all = useBlockRequests()

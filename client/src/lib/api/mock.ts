@@ -36,7 +36,7 @@ import { parseVtopTimetable, WEEKDAYS } from '../timetable/vtopTimetable'
 // A fake backend that lives in localStorage, so the app works before Sohum's API is ready.
 // It follows the same rules the real backend must enforce (block access, one open request per room).
 
-const KEY = 'cleanvit-mock-db-v9' // v9: MH Director, approvals, supervisor accounts, more blocks
+const KEY = 'cleanvit-mock-db-v9' // v9: Superadmin, approvals, supervisor accounts, more blocks
 export const MOCK_DB_KEY = KEY
 
 type SupAccount = Supervisor & { password: string; isActive: boolean; mustChangePassword: boolean }

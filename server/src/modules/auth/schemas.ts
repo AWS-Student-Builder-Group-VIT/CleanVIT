@@ -29,7 +29,7 @@ export const staffLoginBodySchema = z.object({
   username: z.string().min(1).max(100),
   password: z.string().min(1).max(200),
   /**
-   * Which sign-in page was used. 'director' takes only MH Director (SUPERADMIN/ADMIN) accounts;
+   * Which sign-in page was used. 'director' takes only Superadmin (SUPERADMIN/ADMIN) accounts;
    * 'staff' takes only supervisors and cleaners. Left out (older app versions): any staff account.
    */
   portal: z.enum(['staff', 'director']).optional(),
