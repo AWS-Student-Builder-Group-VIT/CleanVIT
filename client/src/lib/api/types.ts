@@ -27,6 +27,7 @@ import type {
   SuperadminAnalytics,
   TimeSlotConfig,
   Worker,
+  RoomUsage,
 } from '@/lib/types'
 
 /**
@@ -61,6 +62,8 @@ export interface Api {
   saveTimetableEntries(token: string, entries: TimetableEntryInput[]): Promise<StudentTimetable>
   deleteTimetable(token: string): Promise<void>
 
+  /** Room cleanings the student's room has used this year, and the yearly limit (156). */
+  roomUsage(token: string): Promise<RoomUsage>
   slotAvailability(token: string, blockId: string, floor: number, date: string): Promise<SlotAvailabilityResponse>
   createRequest(token: string, input: NewRequestInput): Promise<CleaningRequest>
   myRequests(token: string): Promise<CleaningRequest[]>

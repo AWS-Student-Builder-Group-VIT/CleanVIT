@@ -111,6 +111,8 @@ export interface CleaningRequest {
   /** Supervisor's reason when it could not be completed. */
   closeReason: string | null
   feedbackCount: number
+  /** Staff view: room cleanings this room has used this year (null for corridor requests). */
+  roomUsage?: RoomUsage | null
   /** Student's 1-5 stars after confirming, and issue codes (see RATING_ISSUES). */
   rating: number | null
   ratingIssues: string[]
@@ -137,7 +139,7 @@ export interface RatingInput {
 /** Block numbers for the supervisor Stats page (see the server's /supervisor/insights). */
 export interface Insights {
   days: number
-  totals: { requests: number; done: number; unconfirmed: number; couldNotComplete: number; expired: number; cancelled: number; open: number }
+  totals: { requests: number; done: number; unconfirmed: number; couldNotComplete: number; expired: number; cancelled: number; cancelledByStaff?: number; open: number }
   minutesToAssign: { average: number | null; median: number | null }
   hoursToDone: { average: number | null }
   rating: { count: number; average: number | null; distribution: number[]; issues: { issue: string; count: number }[] }
@@ -462,4 +464,11 @@ export interface OperationsAnalytics {
     endedAt: string | null
     status: string
   }[]
+}
+
+/** Room cleaning is about 3 times a week: 3 x 52 = 156 a year per room (the server sets it). */
+export interface RoomUsage {
+  year: number
+  used: number
+  limit: number
 }

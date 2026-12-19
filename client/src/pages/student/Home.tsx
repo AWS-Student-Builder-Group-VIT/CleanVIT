@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useStudent } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
-import { useBlocks, useConfirmRequest, useMyRequests, useNow } from '@/lib/queries'
+import { useBlocks, useConfirmRequest, useMyRequests, useNow, useRoomUsage } from '@/lib/queries'
 import { isOpen, type CleaningRequest } from '@/lib/types'
 import { activeFreeTime, cn, firstName, formatDay, formatFreeTime, formatTime, greeting, shortId } from '@/lib/utils'
 import { AutoCloseNote, BeInRoomNote } from '@/components/FreeTime'
@@ -13,6 +13,7 @@ import { NotifyCard } from '@/components/NotifyCard'
 import { RatingPicker } from '@/components/RatingPicker'
 import type { RatingInput } from '@/lib/types'
 import { StatusTracker } from '@/components/StatusTracker'
+import { RoomUsageBar } from '@/components/RoomUsage'
 import { Button, Card, Page, Sheet, Spinner, StatusPill } from '@/components/ui'
 
 export function blockName(blocks: { id: string; name: string }[] | undefined, id: string | null) {
@@ -57,6 +58,7 @@ export default function Home() {
   const { user } = useStudent()
   const blocks = useBlocks()
   const { data, isLoading } = useMyRequests()
+  const { data: roomUsage } = useRoomUsage()
   const confirm = useConfirmRequest()
   const navigate = useNavigate()
   const [asking, setAsking] = useState(false)
@@ -113,6 +115,12 @@ export default function Home() {
       )}
 
       <NotifyCard who="student" className="mb-4" />
+
+      {roomUsage && (
+        <Card className="mb-4">
+          <RoomUsageBar usage={roomUsage} />
+        </Card>
+      )}
 
       {isLoading ? (
         <Spinner />

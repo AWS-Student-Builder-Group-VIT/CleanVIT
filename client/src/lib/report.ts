@@ -56,7 +56,7 @@ export function reportSheets({ scope, insights, analytics, requests, blocks, blo
       [t('Pending'), analytics?.overview.pending ?? 0],
       [t('In Progress'), analytics?.overview.inProgress ?? 0],
       [t('Unassigned'), analytics?.overview.unassigned ?? 0],
-      [t('Cancelled by student'), analytics?.overview.cancelled ?? totals.cancelled],
+      [t('Cancelled'), analytics?.overview.cancelled ?? totals.cancelled],
       [t('Not cleaned / Failed'), notCleaned],
       [t('Completion Rate (%)'), analytics?.overview.completionRate ?? (closed ? Math.round((totals.done / closed) * 100) : null)],
       [t('Assignment Rate (%)'), analytics?.overview.assignmentRate ?? null],

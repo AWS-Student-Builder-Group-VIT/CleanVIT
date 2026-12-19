@@ -8,6 +8,7 @@ import { Errors } from '../../lib/errors.js';
 import { toSkipTake } from '../../lib/pagination.js';
 import { getSlotAvailability } from './allocation.js';
 import { createRequest, moveToBackup, releaseBackup, transition } from './stateMachine.js';
+import { roomCleaningsThisYear } from './roomQuota.js';
 import type { Notifier } from '../notifications/notifier.js';
 import {
   cancelBodySchema,
@@ -79,6 +80,21 @@ export function registerRequestRoutes(
         floor: request.query.floor,
         dateStr: request.query.date,
       });
+    },
+  );
+
+  typedApp.get(
+    '/requests/room-usage',
+    {
+      schema: {
+        tags: ['Requests'],
+        summary: "How many room cleanings the student's room has used this year, and the yearly limit",
+        response: { 200: z.object({ year: z.number().int(), used: z.number().int(), limit: z.number().int() }) },
+      },
+    },
+    async (request) => {
+      const { roomId } = requireVerifiedStudent(request);
+      return roomCleaningsThisYear(prisma, roomId);
     },
   );
 

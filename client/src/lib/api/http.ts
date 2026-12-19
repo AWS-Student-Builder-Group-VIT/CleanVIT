@@ -24,6 +24,7 @@ import type {
   TimetableEntryInput,
   SuperadminAnalytics,
   TimeSlotConfig,
+  RoomUsage,
 } from '@/lib/types'
 import { t } from '@/lib/i18n'
 import { ApiError, type Api } from './types'
@@ -103,6 +104,7 @@ interface ApiRequest {
   closedAt: string | null
   roomNumber?: string | null
   feedbackCount?: number
+  roomUsage?: RoomUsage | null
   rating?: number | null
   ratingIssues?: string[]
 }
@@ -276,6 +278,7 @@ function toRequest(r: ApiRequest): CleaningRequest {
     doneAt: r.closedAt,
     closeReason: r.closeReason,
     feedbackCount: r.feedbackCount ?? 0,
+    roomUsage: r.roomUsage ?? null,
     rating: r.rating ?? null,
     ratingIssues: r.ratingIssues ?? [],
   }
@@ -435,6 +438,8 @@ export const httpApi: Api = {
   async deleteTimetable() {
     await call<void>('/me/timetable', { method: 'DELETE' })
   },
+
+  roomUsage: () => call<RoomUsage>('/requests/room-usage'),
 
   slotAvailability: (_token, blockId, floor, date) =>
     call<SlotAvailabilityResponse>(`/slots/availability?blockId=${encodeURIComponent(blockId)}&floor=${floor}&date=${encodeURIComponent(date)}`),

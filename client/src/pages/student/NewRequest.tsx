@@ -7,11 +7,65 @@ import { api } from '@/lib/api'
 import { DUSTBIN_WINGS, dustbinArea, extractFloor, FULL_ROOM, OLD_WASHROOM_AREA, washroomArea, WINGS, type DustbinWing, type Wing } from '@/lib/api/seed'
 import { useAuth, useStudent } from '@/lib/auth'
 import { t } from '@/lib/i18n'
-import { useBlocks, useCreateRequest, useMyRequests, useNow } from '@/lib/queries'
+import { useBlocks, useCreateRequest, useMyRequests, useNow, useRoomUsage } from '@/lib/queries'
+import { RoomUsageBar } from '@/components/RoomUsage'
 import { Button, Chip, ErrorNote, Page, Textarea } from '@/components/ui'
 import { cn, formatDay, localDate, shortId } from '@/lib/utils'
 import { isOpen, SERVICE_TYPE_LABEL, type CleaningRequest, type ServiceType } from '@/lib/types'
 import { blockName } from './Home'
+
+/** Slots run all day, so they are shown one part of the day at a time. Minutes from midnight. */
+const DAY_PARTS = [
+  { key: 'night', label: 'Night', hours: '12–6 AM', from: 0, to: 360 },
+  { key: 'morning', label: 'Morning', hours: '6 AM–12', from: 360, to: 720 },
+  { key: 'afternoon', label: 'Afternoon', hours: '12–5 PM', from: 720, to: 1020 },
+  { key: 'evening', label: 'Evening', hours: '5 PM–12 AM', from: 1020, to: 1440 },
+] as const
+type DayPart = (typeof DAY_PARTS)[number]['key']
+const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5))
+const partOf = (hhmm: string): DayPart => DAY_PARTS.find((p) => minutesOf(hhmm) >= p.from && minutesOf(hhmm) < p.to)?.key ?? 'evening'
+
+/**
+ * Tabs for the parts of the day that have slots, each with how many are still free. With
+ * nothing picked yet, the first daytime part with a free slot is shown (night last).
+ */
+function useDayParts<S extends { startTime: string; isFull: boolean }>(slots: S[], picked: DayPart | null, selectedStart?: string) {
+  const parts = DAY_PARTS.map((p) => {
+    const inPart = slots.filter((s) => partOf(s.startTime) === p.key)
+    return { ...p, count: inPart.length, free: inPart.filter((s) => !s.isFull).length }
+  }).filter((p) => p.count > 0)
+  const active: DayPart | undefined =
+    (picked && parts.some((p) => p.key === picked) ? picked : undefined) ??
+    (selectedStart ? partOf(selectedStart) : undefined) ??
+    // Daytime first; the night slots are offered last.
+    [...parts.filter((p) => p.key !== 'night'), ...parts.filter((p) => p.key === 'night')].find((p) => p.free > 0)?.key ??
+    parts[0]?.key
+  return { parts, active, shown: slots.filter((s) => partOf(s.startTime) === active) }
+}
+
+function DayPartTabs({ parts, active, onPick }: { parts: { key: DayPart; label: string; hours: string; free: number }[]; active?: DayPart; onPick: (p: DayPart) => void }) {
+  if (parts.length < 2) return null
+  return (
+    <div role="tablist" aria-label={t('Time of day')} className="grid grid-cols-4 gap-1.5">
+      {parts.map((p) => (
+        <button
+          key={p.key}
+          type="button"
+          role="tab"
+          aria-selected={active === p.key}
+          onClick={() => onPick(p.key)}
+          className={cn(
+            'rounded-xl px-1 py-2 text-center transition',
+            active === p.key ? 'bg-brand-500 text-ink' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
+          )}
+        >
+          <span className="block text-xs font-bold">{t(p.label)}</span>
+          <span className={cn('block text-[10px]', active === p.key ? 'text-ink/80' : 'text-muted')}>{t('{n} free', { n: p.free })}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
 
 /** The YYYY-MM-DD day after `date`. */
 function nextDay(date: string) {
@@ -71,6 +125,14 @@ export default function NewRequest() {
     const d = new Date(now)
     return Number(slot.startTime.slice(0, 2)) * 60 + Number(slot.startTime.slice(3, 5)) <= d.getHours() * 60 + d.getMinutes()
   }
+
+  const { data: roomUsage } = useRoomUsage()
+  // About 3 room cleanings a week: once the room has used its 156 for the year, only dustbin and corridor are left.
+  const roomLimitReached = serviceType === 'ROOM_CLEANING' && !!roomUsage && roomUsage.used >= roomUsage.limit
+  const [dayPart, setDayPart] = useState<DayPart | null>(null)
+  const [backupDayPart, setBackupDayPart] = useState<DayPart | null>(null)
+  const mainParts = useDayParts((availability?.slots ?? []).filter((s) => !hasStarted(s)), dayPart, selectedSlot?.startTime)
+  const backupParts = useDayParts(backupAvailability?.slots ?? [], backupDayPart, backupSlot?.startTime)
 
   const conflictsWithClass = (slot: { startTime: string; endTime: string }, date = slotDate) => {
     const timetable = timetableQuery.data
@@ -304,6 +366,8 @@ export default function NewRequest() {
                         setSlotDate(d)
                         setSelectedSlot(null)
                         setBackupSlot(null)
+                        setDayPart(null)
+                        setBackupDayPart(null)
                       }}
                       className={cn(
                         'rounded-full px-3 py-1 text-xs font-semibold',
@@ -333,8 +397,12 @@ export default function NewRequest() {
               </p>
             )}
 
+            <DayPartTabs parts={mainParts.parts} active={mainParts.active} onPick={setDayPart} />
+            {mainParts.parts.length > 0 && (
+              <p className="text-xs text-muted">{t(DAY_PARTS.find((p) => p.key === mainParts.active)?.hours ?? '')}</p>
+            )}
             <div className="grid grid-cols-2 gap-2">
-              {availability?.slots.filter((s) => !hasStarted(s)).map((s) => {
+              {mainParts.shown.map((s) => {
                 const classConflict = conflictsWithClass(s)
                 const recommended = !!timetableQuery.data && !s.isFull && !classConflict
                 const isSelected = selectedSlot?.startTime === s.startTime
@@ -378,8 +446,9 @@ export default function NewRequest() {
               <p className="rounded-xl bg-white px-3 py-2 text-xs text-muted ring-1 ring-line">
                 {t("If the first slot doesn't work out, the housekeeper comes at this time instead. Your place is kept for you and let go as soon as your room is clean.")}
               </p>
+              <DayPartTabs parts={backupParts.parts} active={backupParts.active} onPick={setBackupDayPart} />
               <div className="grid grid-cols-3 gap-2">
-                {backupAvailability?.slots.map((s) => {
+                {backupParts.shown.map((s) => {
                   const isSelected = backupSlot?.startTime === s.startTime
                   const recommended = serviceType === 'ROOM_CLEANING' && !!timetableQuery.data && !s.isFull && !conflictsWithClass(s, backupDate)
                   return (
@@ -420,9 +489,10 @@ export default function NewRequest() {
             <Textarea id="note" rows={3} placeholder={t('e.g. Key is with warden, or tap is leaking')} value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
 
+          {serviceType === 'ROOM_CLEANING' && roomUsage && <RoomUsageBar usage={roomUsage} className="rounded-2xl bg-white p-3 ring-1 ring-line" />}
           {error && <ErrorNote message={error} />}
 
-          <Button type="submit" size="lg" disabled={create.isPending}>
+          <Button type="submit" size="lg" disabled={create.isPending || roomLimitReached}>
             {create.isPending ? t('Sending…') : t('Send request')}
           </Button>
         </form>
