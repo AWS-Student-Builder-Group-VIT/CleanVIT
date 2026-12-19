@@ -62,6 +62,8 @@ export default function Home() {
   const now = useNow()
 
   const active = data?.find((r) => isOpen(r.status))
+  // Marked done by the supervisor while a backup slot is still kept: the student must answer.
+  const needsCheck = data?.find((r) => !!r.backupSlotDate && !!r.doneCheckAt && r.status === 'DONE')
   const lastDone = !active && data?.[0]?.status === 'DONE' ? data[0] : undefined
   const justFinished = lastDone?.doneAt && now - new Date(lastDone.doneAt).getTime() < 60 * 60 * 1000
   const recent = (data ?? []).filter((r) => r.id !== active?.id).slice(0, 3)
@@ -97,6 +99,15 @@ export default function Home() {
           <p className="font-bold text-amber-900">{t('Room waiting for approval')}</p>
           <p className="mt-1 text-sm text-amber-800">{t('The hostel office is checking that you live in room {room}. You can request cleaning once they approve it.', { room: user.roomNo ?? '' })}</p>
         </Card>
+      )}
+
+      {needsCheck && (
+        <Link to={`/student/requests/${needsCheck.id}`} className="mb-4 block">
+          <Card className="bg-brand-50 ring-brand-200">
+            <p className="font-extrabold">{t('Was your room cleaned today?')}</p>
+            <p className="mt-1 text-sm text-muted">{t('Tap to answer. Your backup slot is kept until you do.')}</p>
+          </Card>
+        </Link>
       )}
 
       <NotifyCard who="student" className="mb-4" />

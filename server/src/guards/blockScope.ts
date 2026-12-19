@@ -16,7 +16,7 @@ export function supervisorBlockWhere(session: ValidatedSession): Prisma.RequestW
   };
 }
 
-/** The MH Director signs in with a SUPERADMIN (or older ADMIN) account and oversees every block. */
+/** The Superadmin signs in with a SUPERADMIN (or older ADMIN) account and oversees every block. */
 export const DIRECTOR_ROLES = ['SUPERADMIN', 'ADMIN'] as const;
 
 export function isDirector(session: ValidatedSession): boolean {
@@ -25,7 +25,7 @@ export function isDirector(session: ValidatedSession): boolean {
 
 /**
  * Requests a staff member may see. A supervisor: only their own block (any blockId they
- * pass is ignored). The MH Director: every block, or just `blockId` when one is chosen.
+ * pass is ignored). The Superadmin: every block, or just `blockId` when one is chosen.
  */
 export function staffBlockWhere(session: ValidatedSession, blockId?: string): Prisma.RequestWhereInput {
   if (isDirector(session)) return blockId ? { OR: [{ blockId }, { room: { blockId } }] } : {};

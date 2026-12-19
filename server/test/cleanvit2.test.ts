@@ -41,7 +41,8 @@ describe('CleanVIT 2.0 – Floor Allocation & Services', () => {
         },
         $queryRaw: vi.fn().mockResolvedValue([{ id: 'fg-1' }]),
         request: {
-          count: vi.fn().mockResolvedValue(occupiedCount),
+          // First count: requests booked in this slot. Second: requests holding it as their backup.
+          count: vi.fn().mockResolvedValueOnce(occupiedCount).mockResolvedValueOnce(0),
         },
       }) as unknown as Parameters<typeof reserveFloorGroupSlot>[0];
 

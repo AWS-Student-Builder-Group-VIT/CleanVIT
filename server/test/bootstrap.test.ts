@@ -6,7 +6,7 @@ import { buildApp } from '../src/app.js';
 import { resetEnvCache } from '../src/config/env.js';
 import type { Notifier } from '../src/modules/notifications/notifier.js';
 
-describe('First MH Director account from env', () => {
+describe('First Superadmin account from env', () => {
   let prisma: PrismaClient;
   const notifier: Notifier = { async notify() {} };
 

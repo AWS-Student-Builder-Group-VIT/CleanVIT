@@ -131,7 +131,7 @@ export default function App() {
         <Route path="stats" element={lazyPage(<Stats />)} />
         <Route path="approvals" element={<Approvals />} />
       </Route>
-      {/* The MH Director's own sign-in link. */}
+      {/* The Superadmin's own sign-in link. */}
       <Route path="/director" element={session ? <Home0 /> : <Navigate to="/login?as=director" replace />} />
       <Route
         path="/admin"
