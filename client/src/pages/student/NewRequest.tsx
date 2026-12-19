@@ -294,18 +294,18 @@ export default function NewRequest() {
             </div>
 
             {timetableQuery.isLoading ? (
-              <p className="rounded-xl bg-white px-3 py-2 text-xs text-muted ring-1 ring-line">Checking your saved timetable…</p>
+              <p className="rounded-xl bg-white px-3 py-2 text-xs text-muted ring-1 ring-line">{t('Checking your saved timetable…')}</p>
             ) : timetableQuery.error ? (
               <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
-                Your timetable could not be loaded. All available slots remain selectable without timetable recommendations.
+                {t('Your timetable could not be loaded. All available slots remain selectable without timetable recommendations.')}
               </p>
             ) : timetableQuery.data && serviceType === 'ROOM_CLEANING' ? (
               <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-900 ring-1 ring-emerald-200">
-                <span className="font-bold">{recommendedCount} recommended slot(s).</span> Green-highlighted times have no class overlap (including a 10-minute buffer). You can still choose any available slot.
+                <span className="font-bold">{recommendedCount === 1 ? t('1 recommended slot.') : t('{n} recommended slots.', { n: recommendedCount })}</span> {t('Green-highlighted times have no class overlap (including a 10-minute buffer). You can still choose any available slot.')}
               </p>
             ) : (
               <p className="rounded-xl bg-white px-3 py-2 text-xs text-muted ring-1 ring-line">
-                <Link to="/student/profile" className="font-semibold text-coral-700 underline">Upload your VTOP timetable</Link> to get class-free slot recommendations.
+                <Link to="/student/profile" className="font-semibold text-brand-700 underline">{t('Upload your VTOP timetable')}</Link> {t('to get class-free slot recommendations.')}
               </p>
             )}
 
@@ -335,8 +335,8 @@ export default function NewRequest() {
                     )}
                   >
                     <span className="text-xs font-bold">{s.label}</span>
-                    {recommended && <span className="mt-1 w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Recommended</span>}
-                    {classConflict && <span className="mt-1 w-fit rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">Class overlap</span>}
+                    {recommended && <span className="mt-1 w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">{t('Recommended')}</span>}
+                    {classConflict && <span className="mt-1 w-fit rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">{t('Class overlap')}</span>}
                     <span className={cn('mt-1 text-[11px] font-semibold', s.isFull ? 'text-red-600' : 'text-emerald-700')}>
                       {s.isFull ? 'FULL (5/5)' : `${s.occupied}/${s.maxCapacity} occupied`}
                     </span>

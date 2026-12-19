@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import type { StudentTimetable, TimetableEntry, TimetableEntryInput } from '@/lib/types'
 import { Button, Card, ErrorNote, Spinner } from '@/components/ui'
+import { t } from '@/lib/i18n'
 
 const MAX_IMPORT_BYTES = 80 * 1024
 const VTOP_FORMAT_EXAMPLE = [
@@ -60,9 +61,9 @@ function ClassItem({
               disabled={saving}
               onClick={() => onRemove(entry.id)}
               className="rounded-full px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
-              aria-label={'Remove ' + entry.courseCode + ' class slot'}
+              aria-label={t('Remove {course} class slot', { course: entry.courseCode })}
             >
-              Remove
+              {t('Remove')}
             </button>
           )}
         </div>
@@ -104,7 +105,7 @@ export default function TimetableManager({ token, studentId }: { token: string; 
     onSuccess: async (saved) => {
       await queryClient.setQueryData(['student-timetable', studentId], saved)
       setSourceText('')
-      toast.success('Your VTOP timetable has been imported.')
+      toast.success(t('Your VTOP timetable has been imported.'))
     },
   })
 
@@ -112,7 +113,7 @@ export default function TimetableManager({ token, studentId }: { token: string; 
     mutationFn: (entries: TimetableEntryInput[]) => api.saveTimetableEntries(token, entries),
     onSuccess: async (saved) => {
       await queryClient.setQueryData(['student-timetable', studentId], saved)
-      toast.success('Your class slots have been updated.')
+      toast.success(t('Your class slots have been updated.'))
     },
   })
 
@@ -120,7 +121,7 @@ export default function TimetableManager({ token, studentId }: { token: string; 
     mutationFn: () => api.deleteTimetable(token),
     onSuccess: async () => {
       await queryClient.setQueryData(['student-timetable', studentId], null)
-      toast.success('Timetable removed.')
+      toast.success(t('Timetable removed.'))
     },
   })
 
@@ -133,7 +134,7 @@ export default function TimetableManager({ token, studentId }: { token: string; 
     event.preventDefault()
     if (!sourceText.trim()) return
     if (new Blob([sourceText]).size > MAX_IMPORT_BYTES) {
-      toast.error('The pasted timetable must be 80 KB or smaller.')
+      toast.error(t('The pasted timetable must be 80 KB or smaller.'))
       return
     }
     importMutation.mutate({
@@ -175,7 +176,7 @@ export default function TimetableManager({ token, studentId }: { token: string; 
 
     event.preventDefault()
     setSourceText(markdown)
-    toast.success('VTOP table pasted. Review it, then import.')
+    toast.success(t('VTOP table pasted. Review it, then import.'))
   }
 
   const toEditableEntries = (entries: TimetableEntry[]): TimetableEntryInput[] =>
@@ -198,11 +199,11 @@ export default function TimetableManager({ token, studentId }: { token: string; 
     const dayOfWeek = Number(manualClass.dayOfWeek)
 
     if (!courseCode || !courseTitle) {
-      toast.error('Enter a course code and course name.')
+      toast.error(t('Enter a course code and course name.'))
       return
     }
     if (!Number.isFinite(startMinute) || !Number.isFinite(endMinute) || endMinute <= startMinute) {
-      toast.error('Enter valid start and end times. The end time must be later.')
+      toast.error(t('Enter valid start and end times. The end time must be later.'))
       return
     }
 
@@ -229,7 +230,7 @@ export default function TimetableManager({ token, studentId }: { token: string; 
   }
 
   const removeTimetable = () => {
-    if (window.confirm('Remove your saved timetable? Cleaning requests will still work, but timetable recommendations will stop.')) {
+    if (window.confirm(t('Remove your saved timetable? Cleaning requests will still work, but timetable recommendations will stop.'))) {
       deleteMutation.mutate()
     }
   }
@@ -237,13 +238,13 @@ export default function TimetableManager({ token, studentId }: { token: string; 
   return (
     <Card className="mt-4">
       <div className="flex items-start gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-coral-50 text-coral-700">
+        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-700">
           <CalendarDays className="size-5" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-extrabold">My class timetable</h2>
+          <h2 className="text-lg font-extrabold">{t('My class timetable')}</h2>
           <p className="mt-1 text-sm text-muted">
-            Import your VTOP registered-course table. CleanVIT uses your weekly classes to recommend cleaning slots when you are free.
+            {t('Import your VTOP registered-course table. CleanVIT uses your weekly classes to recommend cleaning slots when you are free.')}
           </p>
         </div>
       </div>
@@ -259,26 +260,26 @@ export default function TimetableManager({ token, studentId }: { token: string; 
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-emerald-50 p-3 ring-1 ring-emerald-200">
                 <div>
                   <p className="text-sm font-bold text-emerald-900">
-                    {timetable.data.semester || 'Saved timetable'}
+                    {timetable.data.semester || t('Saved timetable')}
                   </p>
                   <p className="text-xs text-emerald-800">
-                    {timetable.data.courseCount} courses · {timetable.data.sessionCount} weekly class periods
+                    {t('{courses} courses · {periods} weekly class periods', { courses: timetable.data.courseCount, periods: timetable.data.sessionCount })}
                   </p>
                   <p className="mt-1 text-[11px] text-emerald-800">
-                    Updated {new Date(timetable.data.importedAt).toLocaleString()}
+                    {t('Updated {time}', { time: new Date(timetable.data.importedAt).toLocaleString() })}
                   </p>
                 </div>
                 <Button size="sm" variant="ghost" className="w-auto text-red-700" onClick={removeTimetable} loading={deleteMutation.isPending}>
                   <Trash2 className="size-4" aria-hidden />
-                  Remove
+                  {t('Remove')}
                 </Button>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
                 <div>
-                  <h3 className="text-sm font-bold">Your weekly class slots</h3>
+                  <h3 className="text-sm font-bold">{t('Your weekly class slots')}</h3>
                   <p className="mt-0.5 text-xs text-muted">
-                    You can change this list any time. Imported slots are not locked.
+                    {t('You can change this list any time. Imported slots are not locked.')}
                   </p>
                 </div>
                 <Button
@@ -289,109 +290,109 @@ export default function TimetableManager({ token, studentId }: { token: string; 
                   disabled={editEntriesMutation.isPending}
                   onClick={() => setEditingSlots((value) => !value)}
                 >
-                  {editingSlots ? 'Done editing' : 'Edit class slots'}
+                  {editingSlots ? t('Done editing') : t('Edit class slots')}
                 </Button>
               </div>
 
               {editingSlots && (
                 <div className="space-y-3 rounded-2xl bg-stone-50 p-3 ring-1 ring-line">
                   <div>
-                    <p className="text-sm font-bold">Add a class slot manually</p>
+                    <p className="text-sm font-bold">{t('Add a class slot manually')}</p>
                     <p className="mt-1 text-xs text-muted">
-                      Add a missing class, a changed class time, or any slot that was not in your VTOP copy.
+                      {t('Add a missing class, a changed class time, or any slot that was not in your VTOP copy.')}
                     </p>
                   </div>
                   <form onSubmit={addManualClass} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <label className="block text-xs font-semibold">
-                      Course code
+                      {t('Course code')}
                       <input
                         value={manualClass.courseCode}
                         required
                         onChange={(event) => setManualClass((current) => ({ ...current, courseCode: event.target.value }))}
                         maxLength={30}
-                        placeholder="e.g. BACSE201"
-                        className="mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm font-normal outline-none focus:border-coral-400"
+                        placeholder={t('e.g. {example}', { example: 'BACSE201' })}
+                        className="mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm font-normal outline-none focus:border-brand-400"
                       />
                     </label>
                     <label className="block text-xs font-semibold">
-                      Slot label
+                      {t('Slot label')}
                       <input
                         value={manualClass.slotCode}
                         onChange={(event) => setManualClass((current) => ({ ...current, slotCode: event.target.value }))}
                         maxLength={20}
-                        placeholder="e.g. MANUAL"
-                        className="mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm font-normal outline-none focus:border-coral-400"
+                        placeholder={t('e.g. {example}', { example: 'MANUAL' })}
+                        className="mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm font-normal outline-none focus:border-brand-400"
                       />
                     </label>
                     <label className="block text-xs font-semibold sm:col-span-2">
-                      Course name
+                      {t('Course name')}
                       <input
                         value={manualClass.courseTitle}
                         required
                         onChange={(event) => setManualClass((current) => ({ ...current, courseTitle: event.target.value }))}
                         maxLength={160}
-                        placeholder="e.g. Models of Computation"
-                        className="mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm font-normal outline-none focus:border-coral-400"
+                        placeholder={t('e.g. {example}', { example: 'Models of Computation' })}
+                        className="mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm font-normal outline-none focus:border-brand-400"
                       />
                     </label>
                     <label className="block text-xs font-semibold">
-                      Class type (optional)
+                      {t('Class type (optional)')}
                       <input
                         value={manualClass.classType}
                         onChange={(event) => setManualClass((current) => ({ ...current, classType: event.target.value }))}
                         maxLength={80}
-                        placeholder="Theory / Lab / Tutorial"
-                        className="mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm font-normal outline-none focus:border-coral-400"
+                        placeholder={t('Theory / Lab / Tutorial')}
+                        className="mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm font-normal outline-none focus:border-brand-400"
                       />
                     </label>
                     <label className="block text-xs font-semibold">
-                      Day
+                      {t('Day')}
                       <select
                         value={manualClass.dayOfWeek}
                         onChange={(event) => setManualClass((current) => ({ ...current, dayOfWeek: event.target.value }))}
-                        className="mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm font-normal outline-none focus:border-coral-400"
+                        className="mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm font-normal outline-none focus:border-brand-400"
                       >
-                        {DAYS.map((day, index) => <option key={day} value={index + 1}>{day}</option>)}
+                        {DAYS.map((day, index) => <option key={day} value={index + 1}>{t(day)}</option>)}
                       </select>
                     </label>
                     <label className="block text-xs font-semibold">
-                      Starts
+                      {t('Starts')}
                       <input
                         type="time"
                         required
                         value={manualClass.startTime}
                         onChange={(event) => setManualClass((current) => ({ ...current, startTime: event.target.value }))}
-                        className="mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm font-normal outline-none focus:border-coral-400"
+                        className="mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm font-normal outline-none focus:border-brand-400"
                       />
                     </label>
                     <label className="block text-xs font-semibold">
-                      Ends
+                      {t('Ends')}
                       <input
                         type="time"
                         required
                         value={manualClass.endTime}
                         onChange={(event) => setManualClass((current) => ({ ...current, endTime: event.target.value }))}
-                        className="mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm font-normal outline-none focus:border-coral-400"
+                        className="mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm font-normal outline-none focus:border-brand-400"
                       />
                     </label>
                     <label className="block text-xs font-semibold sm:col-span-2">
-                      Venue (optional)
+                      {t('Venue (optional)')}
                       <input
                         value={manualClass.venue}
                         onChange={(event) => setManualClass((current) => ({ ...current, venue: event.target.value }))}
                         maxLength={80}
-                        placeholder="e.g. PRP333"
-                        className="mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm font-normal outline-none focus:border-coral-400"
+                        placeholder={t('e.g. {example}', { example: 'PRP333' })}
+                        className="mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm font-normal outline-none focus:border-brand-400"
                       />
                     </label>
                     <div className="sm:col-span-2">
                       <Button type="submit" size="md" disabled={editEntriesMutation.isPending}>
-                        {editEntriesMutation.isPending ? 'Saving...' : 'Add class slot'}
+                        {editEntriesMutation.isPending ? t('Saving…') : t('Add class slot')}
                       </Button>
                     </div>
                   </form>
                   <p className="text-xs text-muted">
-                    To remove an imported or manually added class, use Remove on its card below.
+                    {t('To remove an imported or manually added class, use Remove on its card below.')}
                   </p>
                 </div>
               )}
@@ -404,9 +405,9 @@ export default function TimetableManager({ token, studentId }: { token: string; 
                   >
                     <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
                       <span className="min-w-0">
-                        <span className="block text-sm font-bold">{day}</span>
+                        <span className="block text-sm font-bold">{t(day)}</span>
                         <span className="mt-0.5 block text-xs text-muted">
-                          {entries.length} {entries.length === 1 ? 'class' : 'classes'}
+                          {entries.length === 1 ? t('1 class') : t('{n} classes', { n: entries.length })}
                         </span>
                       </span>
                       <ChevronDown
@@ -427,7 +428,7 @@ export default function TimetableManager({ token, studentId }: { token: string; 
                         ))
                       ) : (
                         <p className="rounded-xl bg-white px-3 py-2 text-xs text-muted">
-                          {editingSlots ? 'No classes. Add a slot above.' : 'No registered classes'}
+                          {editingSlots ? t('No classes. Add a slot above.') : t('No registered classes')}
                         </p>
                       )}
                     </div>
@@ -440,37 +441,36 @@ export default function TimetableManager({ token, studentId }: { token: string; 
               )}
 
               <div className="border-t border-line pt-4">
-                <p className="text-sm font-semibold">Replace timetable with a fresh VTOP copy</p>
+                <p className="text-sm font-semibold">{t('Replace timetable with a fresh VTOP copy')}</p>
               </div>
             </div>
           ) : (
             <div className="mt-4 rounded-2xl bg-stone-50 p-3 text-sm text-muted">
-              No timetable imported yet. Add it once and CleanVIT can suggest class-free cleaning slots.
+              {t('No timetable imported yet. Add it once and CleanVIT can suggest class-free cleaning slots.')}
             </div>
           )}
 
           <form onSubmit={importTable} className="mt-4 space-y-3">
-            <label htmlFor="timetable-semester" className="block text-sm font-semibold">Semester (optional)</label>
+            <label htmlFor="timetable-semester" className="block text-sm font-semibold">{t('Semester (optional)')}</label>
             <input
               id="timetable-semester"
               value={semester}
               onChange={(event) => setSemester(event.target.value)}
               maxLength={60}
-              placeholder="e.g. Winter Semester 2026–27"
-              className="h-11 w-full rounded-2xl border border-line bg-white px-3 text-sm outline-none focus:border-coral-400"
+              placeholder={t('e.g. {example}', { example: 'Winter Semester 2026–27' })}
+              className="h-11 w-full rounded-2xl border border-line bg-white px-3 text-sm outline-none focus:border-brand-400"
             />
 
             <div className="space-y-2">
               <label className="block text-sm font-semibold" htmlFor="vtop-timetable">
-                Paste the VTOP registered-course table
+                {t('Paste the VTOP registered-course table')}
               </label>
               <p className="text-xs leading-relaxed text-muted">
-                Copy the complete registered-course table directly from VTOP, including its column headings, then paste it here.
-                CleanVIT accepts the Markdown table or tab-separated text copied from the browser. Include every registered course row.
+                {t('Copy the complete registered-course table directly from VTOP, including its column headings, then paste it here. CleanVIT accepts the Markdown table or tab-separated text copied from the browser. Include every registered course row.')}
               </p>
               <details className="rounded-2xl bg-stone-50 ring-1 ring-line">
                 <summary className="cursor-pointer px-3 py-2 text-sm font-semibold">
-                  Show the required table format
+                  {t('Show the required table format')}
                 </summary>
                 <pre className="max-h-64 overflow-auto whitespace-pre px-3 pb-3 text-[11px] leading-relaxed text-muted">{VTOP_FORMAT_EXAMPLE}</pre>
               </details>
@@ -481,8 +481,8 @@ export default function TimetableManager({ token, studentId }: { token: string; 
               value={sourceText}
               onChange={(event) => setSourceText(event.target.value)}
               onPaste={handleTablePaste}
-              placeholder="Copy the complete registered-course table from VTOP and paste it here. Keep all columns and registered course rows."
-              className="w-full rounded-2xl border border-line bg-white p-3 text-sm leading-relaxed outline-none focus:border-coral-400"
+              placeholder={t('Copy the complete registered-course table from VTOP and paste it here. Keep all columns and registered course rows.')}
+              className="w-full rounded-2xl border border-line bg-white p-3 text-sm leading-relaxed outline-none focus:border-brand-400"
             />
 
             {importMutation.error && (
@@ -491,13 +491,13 @@ export default function TimetableManager({ token, studentId }: { token: string; 
 
             <Button type="submit" size="lg" disabled={!sourceText.trim() || importMutation.isPending}>
               {importMutation.isPending ? (
-                <><RefreshCw className="size-4 animate-spin" aria-hidden /> Importing timetable…</>
+                <><RefreshCw className="size-4 animate-spin" aria-hidden /> {t('Importing timetable…')}</>
               ) : (
-                <><UploadCloud className="size-4" aria-hidden /> Import VTOP timetable</>
+                <><UploadCloud className="size-4" aria-hidden /> {t('Import VTOP timetable')}</>
               )}
             </Button>
             <p className="text-xs leading-relaxed text-muted">
-              CleanVIT stores parsed course slots only. Do not enter your VTOP password here. Unknown slot codes are rejected instead of being treated as free time.
+              {t('CleanVIT stores parsed course slots only. Do not enter your VTOP password here. Unknown slot codes are rejected instead of being treated as free time.')}
             </p>
           </form>
         </>

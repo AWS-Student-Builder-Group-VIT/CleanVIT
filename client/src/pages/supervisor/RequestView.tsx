@@ -111,7 +111,7 @@ export default function RequestView() {
                     loading={completeBySupervisor.isPending}
                     onClick={() => completeBySupervisor.mutate()}
                   >
-                    <CheckCircle2 className="size-4" /> Mark Completed
+                    <CheckCircle2 className="size-4" /> {t('Mark completed')}
                   </Button>
                   <Button size="lg" variant="secondary" onClick={() => setReasonOpen(true)}>
                     {t("Couldn't clean it")}

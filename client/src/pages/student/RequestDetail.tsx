@@ -71,9 +71,9 @@ export default function RequestDetail() {
           <StatusTracker request={r} compact />
           {r.status === 'DONE' && r.completedByRole && (
             <Card className="text-sm">
-              <span className="text-muted">Completed by: </span>
-              <span className="font-semibold capitalize">{r.completedByRole}</span>
-              {r.completedAt && <span className="text-muted"> at {new Date(r.completedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
+              <span className="text-muted">{t('Completed by:')} </span>
+              <span className="font-semibold">{t(r.completedByRole === 'student' ? 'You' : r.completedByRole === 'supervisor' ? 'Supervisor' : r.completedByRole === 'superadmin' ? 'MH Director' : r.completedByRole)}</span>
+              {r.completedAt && <span className="text-muted"> {t('at {time}', { time: new Date(r.completedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}</span>}
             </Card>
           )}
           {r.status !== 'PENDING' && <WorkerCard request={r} />}
@@ -87,7 +87,7 @@ export default function RequestDetail() {
               </Button>
               <Button size="lg" variant="secondary" className="h-14 text-red-700" onClick={() => setReporting(true)}>
                 <AlertTriangle className="size-5" aria-hidden />
-                Not cleaned
+                {t('Not cleaned')}
               </Button>
             </div>
           )}
