@@ -33,7 +33,17 @@ import { ApiError, type Api } from './types'
 // `credentials: 'include'` and the "token" the app stores is just a marker.
 // The backend must list this app's origin in CORS_ORIGINS.
 
-const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? ''
+/** The server address from VITE_API_URL. It must be a web address (https://…) or a path on
+ *  this site (/api). Anything else, such as a Windows folder path that a shell slipped in at
+ *  build time, would break every request, so it falls back to /api. */
+export function apiBase(raw = import.meta.env.VITE_API_URL as string | undefined): string {
+  const value = (raw ?? '').trim().replace(/\/$/, '')
+  if (/^https?:\/\//i.test(value) || value.startsWith('/')) return value
+  if (value) console.warn(`VITE_API_URL "${value}" is not a web address or path; using /api`)
+  return '/api'
+}
+
+const BASE = apiBase()
 const COOKIE_TOKEN = 'cookie'
 
 // ---------- backend shapes ----------
