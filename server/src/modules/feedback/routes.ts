@@ -8,7 +8,10 @@ import { requestIdParamSchema } from '../requests/schemas.js';
 import type { Notifier } from '../notifications/notifier.js';
 
 const feedbackBodySchema = z.object({
-  body: z.string().trim().min(1).max(1000),
+  body: z.string().trim().min(1).max(1000).refine(
+    (body) => !/\b(?:[a-z][a-z\d+.-]{1,20}:\/\/\S+|www\.\S+|(?<![@\w])(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z]{2,}(?:\/[^\s]*)?)/i.test(body),
+    "Links aren't allowed in feedback messages.",
+  ),
 });
 
 const feedbackItemSchema = z.object({

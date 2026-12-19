@@ -178,10 +178,10 @@ export function registerAuthRoutes(
       // The right password on the wrong sign-in page: say which page to use instead.
       const isDirectorAccount = user.role === 'SUPERADMIN' || user.role === 'ADMIN';
       if (portal === 'director' && !isDirectorAccount) {
-        throw Errors.forbidden('USE_STAFF_LOGIN', 'This is not an MH Director account. Use the block supervisor sign-in.');
+        throw Errors.forbidden('USE_STAFF_LOGIN', 'This is not a Superadmin account. Use the block supervisor sign-in.');
       }
       if (portal === 'staff' && isDirectorAccount) {
-        throw Errors.forbidden('USE_DIRECTOR_LOGIN', 'This is an MH Director account. Use the MH Director sign-in.');
+        throw Errors.forbidden('USE_DIRECTOR_LOGIN', 'This is a Superadmin account. Use the Superadmin sign-in.');
       }
 
       await prisma.user.update({

@@ -35,7 +35,7 @@ export const SEED_CLEANERS = [
 export const SEED_SUPERADMIN = {
   id: 'sa-1',
   username: 'mhdirector',
-  name: 'MH Director',
+  name: 'Superadmin',
   blockId: null as string | null,
   password: DEMO_SUPERVISOR_PASSWORD,
 }

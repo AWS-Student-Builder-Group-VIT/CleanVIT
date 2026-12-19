@@ -8,17 +8,24 @@ import type { Role } from '@/lib/types'
 import { cn, formatDay, formatTime } from '@/lib/utils'
 import { Button, Spinner } from './ui'
 
+const LINK_PATTERN = /\b(?:[a-z][a-z\d+.-]{1,20}:\/\/\S+|www\.\S+|(?<![@\w])(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z]{2,}(?:\/[^\s]*)?)/i
+
 /** Messages between the student and the block supervisor about one request. */
 export function FeedbackThread({ requestId, viewer }: { requestId: string; viewer: Role }) {
   const { data, isLoading } = useFeedback(requestId)
   const post = usePostFeedback(requestId)
   const [text, setText] = useState('')
+  const [linkError, setLinkError] = useState(false)
 
   const send = (e: FormEvent) => {
     e.preventDefault()
     if (!text.trim()) return
+    if (LINK_PATTERN.test(text)) {
+      setLinkError(true)
+      return
+    }
     post.mutate(text, {
-      onSuccess: () => setText(''),
+      onSuccess: () => { setText(''); setLinkError(false) },
       onError: (err) => toast.error(err.message),
     })
   }
@@ -66,7 +73,7 @@ export function FeedbackThread({ requestId, viewer }: { requestId: string; viewe
           rows={1}
           value={text}
           maxLength={500}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => { setText(e.target.value); setLinkError(false) }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) send(e)
           }}
@@ -77,6 +84,7 @@ export function FeedbackThread({ requestId, viewer }: { requestId: string; viewe
           {!post.isPending && <SendHorizontal className="size-5" />}
         </Button>
       </form>
+      {linkError && <p role="alert" className="mt-2 text-sm text-red-700">Links aren't allowed in feedback messages.</p>}
     </section>
   )
 }

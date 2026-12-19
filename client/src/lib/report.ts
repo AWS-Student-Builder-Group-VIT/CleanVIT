@@ -19,7 +19,7 @@ const CLEANED: Record<RequestStatus, string> = {
   CLEANING_PENDING: 'Not yet',
 }
 
-const WHO: Record<string, string> = { student: 'Student', cleaner: 'Housekeeper', supervisor: 'Supervisor', superadmin: 'MH Director' }
+const WHO: Record<string, string> = { student: 'Student', cleaner: 'Housekeeper', supervisor: 'Supervisor', superadmin: 'Superadmin' }
 
 export interface ReportInput {
   /** What the file covers: a block name, or "All hostels". */

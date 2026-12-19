@@ -26,7 +26,7 @@ export default function NewRequest() {
 
   const [serviceType, setServiceType] = useState<ServiceType>(repeat?.serviceType ?? 'ROOM_CLEANING')
   const [corridorFloor, setCorridorFloor] = useState<number>(() => (user.roomNo ? extractFloor(user.roomNo) : 1))
-  const [fullRoom, setFullRoom] = useState(repeat ? repeat.areas.includes(FULL_ROOM) : true)
+  const [fullRoom, setFullRoom] = useState(repeat ? !repeatWing && repeat.areas.includes(FULL_ROOM) : true)
   const [washroom, setWashroom] = useState(!!repeatWing)
   const [wing, setWing] = useState<Wing | null>(repeatWing)
   const [dustbinWing, setDustbinWing] = useState<DustbinWing | null>(repeatDustbin)
@@ -68,9 +68,9 @@ export default function NewRequest() {
     )
   }
 
-  const recommendedCount = serviceType === 'ROOM_CLEANING'
-    ? availability?.slots.filter((slot) => !slot.isFull && !conflictsWithClass(slot)).length ?? 0
-    : 0
+  // VTOP availability is based on the student's class schedule, not the cleaning type.
+  // Apply the same class-free recommendations to room, dustbin and corridor requests.
+  const recommendedCount = availability?.slots.filter((slot) => !slot.isFull && !conflictsWithClass(slot)).length ?? 0
 
   const areas =
     serviceType === 'CORRIDOR_CLEANING'
@@ -209,10 +209,10 @@ export default function NewRequest() {
             <fieldset>
               <legend className="mb-3 text-sm font-semibold">{t('What needs cleaning?')}</legend>
               <div className="flex flex-wrap gap-2">
-                <Chip selected={fullRoom} onClick={() => (setError(''), setFullRoom(!fullRoom))}>
+                <Chip selected={fullRoom} onClick={() => { setError(''); setFullRoom(true); setWashroom(false) }}>
                   {t(FULL_ROOM)}
                 </Chip>
-                <Chip selected={washroom} onClick={() => (setError(''), setWashroom(!washroom))}>
+                <Chip selected={washroom} onClick={() => { setError(''); setWashroom(true); setFullRoom(false) }}>
                   {t('Washroom')}
                 </Chip>
               </div>
@@ -299,7 +299,7 @@ export default function NewRequest() {
               <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
                 {t('Your timetable could not be loaded. All available slots remain selectable without timetable recommendations.')}
               </p>
-            ) : timetableQuery.data && serviceType === 'ROOM_CLEANING' ? (
+            ) : timetableQuery.data ? (
               <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-900 ring-1 ring-emerald-200">
                 <span className="font-bold">{recommendedCount === 1 ? t('1 recommended slot.') : t('{n} recommended slots.', { n: recommendedCount })}</span> {t('Green-highlighted times have no class overlap (including a 10-minute buffer). You can still choose any available slot.')}
               </p>
@@ -312,7 +312,7 @@ export default function NewRequest() {
             <div className="grid grid-cols-2 gap-2">
               {availability?.slots.map((s) => {
                 const classConflict = conflictsWithClass(s)
-                const recommended = serviceType === 'ROOM_CLEANING' && !!timetableQuery.data && !s.isFull && !classConflict
+                const recommended = !!timetableQuery.data && !s.isFull && !classConflict
                 const isSelected = selectedSlot?.startTime === s.startTime
                 return (
                   <button

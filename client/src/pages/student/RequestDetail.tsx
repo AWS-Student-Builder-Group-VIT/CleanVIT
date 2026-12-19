@@ -72,7 +72,7 @@ export default function RequestDetail() {
           {r.status === 'DONE' && r.completedByRole && (
             <Card className="text-sm">
               <span className="text-muted">{t('Completed by:')} </span>
-              <span className="font-semibold">{t(r.completedByRole === 'student' ? 'You' : r.completedByRole === 'supervisor' ? 'Supervisor' : r.completedByRole === 'superadmin' ? 'MH Director' : r.completedByRole)}</span>
+              <span className="font-semibold">{t(r.completedByRole === 'student' ? 'You' : r.completedByRole === 'supervisor' ? 'Supervisor' : r.completedByRole === 'superadmin' ? 'Superadmin' : r.completedByRole)}</span>
               {r.completedAt && <span className="text-muted"> {t('at {time}', { time: new Date(r.completedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}</span>}
             </Card>
           )}

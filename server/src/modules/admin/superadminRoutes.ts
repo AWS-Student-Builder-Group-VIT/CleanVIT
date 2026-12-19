@@ -25,7 +25,7 @@ export async function bootstrapSuperadmin(prisma: PrismaClient): Promise<boolean
   await prisma.user.create({
     data: {
       role: 'SUPERADMIN',
-      name: 'MH Director',
+      name: 'Superadmin',
       username: env.SUPERADMIN_USERNAME,
       passwordHash,
       mustChangePassword: true,

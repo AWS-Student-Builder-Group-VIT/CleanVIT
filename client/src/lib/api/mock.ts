@@ -246,7 +246,7 @@ export const mockApi: Api = {
     const db = load()
     const isDirector = SEED_SUPERADMIN.username.toLowerCase() === cleanUser && SEED_SUPERADMIN.password === password
     // Same rule as the server: each sign-in page takes only its own kind of account.
-    if (portal === 'staff' && isDirector) throw new ApiError('This is an MH Director account. Use the MH Director sign-in.', 403, 'USE_DIRECTOR_LOGIN')
+    if (portal === 'staff' && isDirector) throw new ApiError('This is a Superadmin account. Use the Superadmin sign-in.', 403, 'USE_DIRECTOR_LOGIN')
     if (isDirector) {
       const { password: _pw, ...user } = SEED_SUPERADMIN
       void _pw
@@ -254,7 +254,7 @@ export const mockApi: Api = {
     }
     if (portal === 'director') {
       const known = db.cleaners.some((c) => c.username.toLowerCase() === cleanUser && c.password === password) || db.supervisors.some((s) => s.username.toLowerCase() === cleanUser && s.password === password)
-      if (known) throw new ApiError('This is not an MH Director account. Use the block supervisor sign-in.', 403, 'USE_STAFF_LOGIN')
+      if (known) throw new ApiError('This is not a Superadmin account. Use the block supervisor sign-in.', 403, 'USE_STAFF_LOGIN')
       throw new ApiError('Wrong username or password.', 401)
     }
     // Housekeeper (cleaner) logins are switched off, same as the server.

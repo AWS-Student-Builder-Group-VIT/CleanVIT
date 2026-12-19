@@ -262,7 +262,7 @@ export default function Login() {
               </Button>
               <Button size="lg" variant="ghost" onClick={() => go('director')}>
                 <Shield className="size-4" aria-hidden />
-                {t("I'm the MH Director")}
+                {t("I'm the Superadmin")}
               </Button>
               {api.mode === 'mock' && (
                 <div className="mt-4 rounded-3xl border border-brand-100 bg-white/70 p-3">
@@ -270,7 +270,7 @@ export default function Login() {
                   <div className="grid grid-cols-2 gap-2 [&>*:last-child]:col-span-2">
                     <DemoButton icon={<GraduationCap className="size-4" aria-hidden />} title={t('Student')} sub={`${SEED_STUDENTS[0].name.split(' ')[0]} · A-${SEED_STUDENTS[0].roomNo}`} disabled={busy} onClick={() => demoSignIn('student')} />
                     <DemoButton icon={<ClipboardList className="size-4" aria-hidden />} title={t('Supervisor')} sub={t('{block}-block', { block: 'A' })} disabled={busy} onClick={() => demoSignIn('supervisor')} />
-                    <DemoButton icon={<Shield className="size-4" aria-hidden />} title={t('MH Director')} sub={t('All hostels')} disabled={busy} onClick={() => demoSignIn('superadmin')} />
+                    <DemoButton icon={<Shield className="size-4" aria-hidden />} title={t('Superadmin')} sub={t('All hostels')} disabled={busy} onClick={() => demoSignIn('superadmin')} />
                   </div>
                   {error && <ErrorNote message={error} />}
                 </div>
@@ -377,7 +377,7 @@ export default function Login() {
                   <Shield className="size-5" aria-hidden />
                 </span>
                 <div>
-                  <h2 className="font-bold">{t('MH Director sign-in')}</h2>
+                  <h2 className="font-bold">{t('Superadmin sign-in')}</h2>
                   <p className="text-sm text-muted">{t('Every hostel block: requests, approvals, supervisors and reports.')}</p>
                 </div>
               </div>
