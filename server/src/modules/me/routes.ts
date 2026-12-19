@@ -122,7 +122,14 @@ export function registerMeRoutes(app: FastifyInstance, prisma: PrismaClient): vo
       }
 
       const resolved = await manualProvider.resolve(request.body);
-      const status = resolved.verified ? 'VERIFIED' : 'PENDING_APPROVAL';
+      // Auto-approve only into an empty room, and never after a supervisor said no. Otherwise
+      // anyone could attach themselves to another student's room and act on its requests.
+      const previous = await prisma.studentProfile.findUnique({ where: { userId: session.userId }, select: { status: true } });
+      const roomTaken = await prisma.studentProfile.count({
+        where: { roomId: resolved.roomId, status: 'VERIFIED', userId: { not: session.userId } },
+      });
+      const autoOk = resolved.verified && previous?.status !== 'REJECTED' && roomTaken === 0;
+      const status = autoOk ? 'VERIFIED' : 'PENDING_APPROVAL';
 
       const saved = await prisma.studentProfile.upsert({
         where: { userId: session.userId },

@@ -3,6 +3,7 @@ import { getEnv } from '../config/env.js';
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12;
+const TAG_LENGTH = 16;
 const KEY_VERSION = 'v1';
 
 function getEncryptionKey(): Buffer {
@@ -44,11 +45,12 @@ export function decrypt(cipherText: string): string {
   const tag = Buffer.from(tagB64, 'base64');
   const data = Buffer.from(dataB64, 'base64');
 
-  if (iv.length !== IV_LENGTH || tag.length !== 16) {
+  if (iv.length !== IV_LENGTH || tag.length !== TAG_LENGTH) {
     throw new Error('Invalid IV or auth tag length');
   }
 
-  const decipher = createDecipheriv(ALGORITHM, key, iv);
+  // Pin the tag length so a shortened (forgeable) tag can never be accepted.
+  const decipher = createDecipheriv(ALGORITHM, key, iv, { authTagLength: TAG_LENGTH });
   decipher.setAuthTag(tag);
   const decrypted = Buffer.concat([decipher.update(data), decipher.final()]);
   return decrypted.toString('utf8');

@@ -215,8 +215,21 @@ export class PushNotifier implements Notifier {
   }
 }
 
+// The server POSTs to whatever endpoint is saved, so only accept the real browser push
+// services (otherwise a user could make the server call internal addresses).
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /\.push\.services\.mozilla\.com$/, /\.notify\.windows\.com$/, /^web\.push\.apple\.com$/, /\.push\.apple\.com$/];
+const MAX_PHONES_PER_USER = 5;
+function isPushServiceUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' && PUSH_HOSTS.some((re) => re.test(u.hostname));
+  } catch {
+    return false;
+  }
+}
+
 const subscriptionBody = z.object({
-  endpoint: z.string().url().max(1000),
+  endpoint: z.string().url().max(1000).refine(isPushServiceUrl, 'Not a browser push service address'),
   keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
 });
 
@@ -254,6 +267,14 @@ export function registerPushRoutes(app: FastifyInstance, prisma: PrismaClient): 
         create: { userId: session.userId, endpoint, p256dh: keys.p256dh, auth: keys.auth },
         update: { userId: session.userId, p256dh: keys.p256dh, auth: keys.auth },
       });
+      // Keep only the newest few phones per account.
+      const extra = await prisma.pushSubscription.findMany({
+        where: { userId: session.userId },
+        orderBy: { createdAt: 'desc' },
+        skip: MAX_PHONES_PER_USER,
+        select: { id: true },
+      });
+      if (extra.length) await prisma.pushSubscription.deleteMany({ where: { id: { in: extra.map((e) => e.id) } } });
       return reply.status(204).send(null);
     },
   );

@@ -275,11 +275,14 @@ export function registerRequestRoutes(
   );
 
   async function saveRating(id: string, roomId: string | null, rating: number, issues: string[]) {
+    const before = await prisma.request.findUnique({ where: { id }, select: { rating: true } });
     const rated = await prisma.request.update({
       where: { id },
       data: { rating, ratingIssues: [...new Set(issues)], ratedAt: new Date() },
     });
-    if (rating <= 2) await notifier.notify('low-rating', { requestId: id, roomId });
+    // Tell supervisors once per request, not every time the rating is saved again.
+    const alreadyLow = before?.rating != null && before.rating <= 2;
+    if (rating <= 2 && !alreadyLow) await notifier.notify('low-rating', { requestId: id, roomId });
     return rated;
   }
 
