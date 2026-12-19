@@ -92,6 +92,9 @@ describe('MH Director and block warden controls', () => {
     const { h, reqA } = await campus();
     await app.inject({ method: 'POST', url: `/supervisor/requests/${reqA}/assign`, headers: h.supA, payload: {} });
     await app.inject({ method: 'POST', url: `/requests/${reqA}/confirm`, headers: h.stuA, payload: { rating: 2 } });
+    // Fixed times: requested 6 min ago, assigned 4 min ago (2 min wait), confirmed 1 min ago (3 min to reply).
+    const t = (minAgo: number) => new Date(Date.now() - minAgo * 60_000);
+    await prisma.request.update({ where: { id: reqA }, data: { createdAt: t(6), assignedAt: t(4), completedAt: t(1) } });
 
     const res = await app.inject({ method: 'GET', url: '/director/overview?days=1', headers: h.dir });
     expect(res.statusCode).toBe(200);
@@ -99,6 +102,7 @@ describe('MH Director and block warden controls', () => {
     expect(body.totals).toMatchObject({ requests: 2, done: 1, open: 1, supervisors: 2, lowRatings: 1 });
     const blockA = body.blocks.find((b: { blockName: string }) => b.blockName === 'A');
     expect(blockA).toMatchObject({ requests: 1, done: 1, doneRate: 100, avgRating: 2, supervisors: 1 });
+    expect(blockA).toMatchObject({ avgAssignMinutes: 2, medianAssignMinutes: 2, slowestAssignMinutes: 2, avgStudentResponseMinutes: 3, studentConfirmed: 1, noStudentReply: 0 });
 
     expect((await app.inject({ method: 'GET', url: '/director/overview', headers: h.supA })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/director/overview', headers: h.stuA })).statusCode).toBe(404);

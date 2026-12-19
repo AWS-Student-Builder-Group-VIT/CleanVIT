@@ -827,6 +827,12 @@ export const mockApi: Api = {
       const ratings = mine.flatMap((r) => (r.rating ? [r.rating] : []))
       const assign = mine.flatMap((r) => (r.assignedAt ? [(Date.parse(r.assignedAt) - Date.parse(r.createdAt)) / 60000] : []))
       const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null)
+      const sorted = [...assign].sort((a, b) => a - b)
+      const mid = Math.floor(sorted.length / 2)
+      const median = sorted.length ? Math.round((sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2) * 10) / 10 : null
+      const reply = mine.flatMap((r) =>
+        r.completedByRole === 'student' && r.assignedAt && r.completedAt ? [(Date.parse(r.completedAt) - Date.parse(r.assignedAt)) / 60000] : [],
+      )
       const inBlock = <T extends { blockId: string | null }>(x: T) => !blockId || x.blockId === blockId
       return {
         requests: mine.length,
@@ -838,6 +844,11 @@ export const mockApi: Api = {
         ratedCount: ratings.length,
         lowRatings: ratings.filter((x) => x <= 2).length,
         avgAssignMinutes: avg(assign),
+        medianAssignMinutes: median,
+        slowestAssignMinutes: sorted.length ? Math.round(sorted[sorted.length - 1] * 10) / 10 : null,
+        avgStudentResponseMinutes: avg(reply),
+        studentConfirmed: reply.length,
+        noStudentReply: mine.filter((r) => r.status === 'UNCONFIRMED').length,
         supervisors: db.supervisors.filter((x) => x.isActive && inBlock(x)).length,
         cleaners: db.cleaners.filter((x) => x.isActive && (blockId ? x.blockId === blockId : true)).length,
         pendingApprovals: db.students.filter((x) => x.profileStatus === 'PENDING_APPROVAL' && inBlock(x)).length,

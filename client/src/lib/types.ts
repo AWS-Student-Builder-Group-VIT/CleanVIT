@@ -259,6 +259,14 @@ export interface BlockOverview {
   ratedCount: number
   lowRatings: number
   avgAssignMinutes: number | null
+  /** Typical (median) and slowest wait from request to housekeeper assigned. */
+  medianAssignMinutes: number | null
+  slowestAssignMinutes: number | null
+  /** From housekeeper assigned to the student confirming it clean. */
+  avgStudentResponseMinutes: number | null
+  studentConfirmed: number
+  /** Closed without the student ever answering. */
+  noStudentReply: number
   supervisors: number
   cleaners: number
   pendingApprovals: number
