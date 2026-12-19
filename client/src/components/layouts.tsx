@@ -223,7 +223,7 @@ export function DirectorLayout() {
               to={to}
               end={end}
               className={({ isActive }) =>
-                cn('flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold ring-1 transition', isActive ? 'bg-brand-500 text-ink ring-brand-500' : 'bg-white text-ink ring-line')
+                cn('flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold ring-1 transition', isActive ? 'bg-brand-500 text-white ring-brand-500' : 'bg-white text-ink ring-line')
               }
             >
               <Icon className="size-4" aria-hidden />
