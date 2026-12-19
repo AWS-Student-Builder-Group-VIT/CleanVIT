@@ -3,19 +3,19 @@
 @import '@astryxdesign/core/astryx.css';
 @import '@astryxdesign/theme-neutral/theme.css';
 
-/* CleanVIT amber on top of Astryx's neutral theme: only its own tokens are changed. */
+/* CleanVIT navy on top of Astryx's neutral theme: only its own tokens are changed. */
 @layer brand {
   [data-astryx-theme] {
-    --color-accent: #ff9900;
-    --color-accent-muted: #fff7eb;
-    --color-text-accent: #a35f00;
-    --color-icon-accent: #e08600;
-    --color-on-accent: #161d26;
+    --color-accent: #17398f;
+    --color-accent-muted: #eef3fc;
+    --color-text-accent: #0f2a6b;
+    --color-icon-accent: #17398f;
+    --color-on-accent: #ffffff;
   }
 }
 
 html, body, #root { min-height: 100%; }
-body { background: #f7f8fa; }
+body { background: #f3f6fb; }
 
 .page {
   position: relative;
