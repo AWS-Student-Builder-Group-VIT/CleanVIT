@@ -27,12 +27,13 @@ export interface ReportInput {
   days: ReportDays
   insights: Insights
   requests: CleaningRequest[]
-  /** Director only: one row per block. */
+  /** Director only: one row per block, and the all-hostels totals. */
   blocks?: BlockOverview[]
+  blockTotals?: Omit<BlockOverview, 'blockId' | 'blockName'>
 }
 
 /** Summary, (Director) a block-by-block sheet, and one row per request. */
-export function reportSheets({ scope, insights, requests, blocks }: ReportInput): Sheet[] {
+export function reportSheets({ scope, insights, requests, blocks, blockTotals }: ReportInput): Sheet[] {
   const { totals, rating } = insights
   const closed = totals.requests - totals.open
   const from = insights.perDay[0]?.date ?? localDate(1 - insights.days)
@@ -70,8 +71,27 @@ export function reportSheets({ scope, insights, requests, blocks }: ReportInput)
 
   const sheets: Sheet[] = [summary]
   if (blocks) {
+    type Row = Omit<BlockOverview, 'blockId' | 'blockName'>
+    const row = (name: string, b: Row) => [
+      name,
+      b.requests,
+      b.done,
+      b.failed,
+      b.open,
+      b.doneRate,
+      b.avgAssignMinutes,
+      b.medianAssignMinutes,
+      b.slowestAssignMinutes,
+      b.avgStudentResponseMinutes,
+      b.studentConfirmed,
+      b.noStudentReply,
+      b.avgRating,
+      b.lowRatings,
+      b.supervisors,
+      b.pendingApprovals,
+    ]
     sheets.push({
-      name: t('Blocks'),
+      name: t('Hostels compared'),
       filter: true,
       columns: [
         { header: t('Block'), width: 12 },
@@ -80,13 +100,18 @@ export function reportSheets({ scope, insights, requests, blocks }: ReportInput)
         { header: t('Not cleaned'), width: 12 },
         { header: t('Still open'), width: 11 },
         { header: t('Cleaned %'), width: 11 },
+        { header: t('Supervisor: average minutes to assign'), width: 18, wrap: true },
+        { header: t('Supervisor: typical minutes to assign (median)'), width: 18, wrap: true },
+        { header: t('Supervisor: slowest assign (minutes)'), width: 18, wrap: true },
+        { header: t('Students: average minutes to confirm'), width: 18, wrap: true },
+        { header: t('Confirmed by student'), width: 14, wrap: true },
+        { header: t('Student never replied'), width: 14, wrap: true },
         { header: t('Average rating'), width: 14 },
         { header: t('Low ratings (1-2 stars)'), width: 14 },
-        { header: t('Average wait to assign (minutes)'), width: 16 },
         { header: t('Supervisors'), width: 12 },
         { header: t('Waiting for approval'), width: 14 },
       ],
-      rows: blocks.map((b) => [b.blockName, b.requests, b.done, b.failed, b.open, b.doneRate, b.avgRating, b.lowRatings, b.avgAssignMinutes, b.supervisors, b.pendingApprovals]),
+      rows: [...blocks.map((b) => row(b.blockName, b)), ...(blockTotals ? [row(t('All hostels'), blockTotals)] : [])],
     })
   }
 
@@ -110,6 +135,7 @@ export function reportSheets({ scope, insights, requests, blocks }: ReportInput)
       { header: t('Assigned at'), width: 19 },
       { header: t('Closed at'), width: 19 },
       { header: t('Minutes to assign'), width: 12 },
+      { header: t('Minutes for student to confirm'), width: 14, wrap: true },
       { header: t('Stars'), width: 8 },
       { header: t('What could be better?'), width: 28, wrap: true },
       { header: t("Why it couldn't be cleaned"), width: 28, wrap: true },
@@ -133,6 +159,7 @@ export function reportSheets({ scope, insights, requests, blocks }: ReportInput)
       r.assignedAt ? new Date(r.assignedAt) : null,
       r.doneAt ? new Date(r.doneAt) : null,
       minutesBetween(r.createdAt, r.assignedAt),
+      r.completedByRole === 'student' && r.assignedAt && r.completedAt ? minutesBetween(r.assignedAt, r.completedAt) : null,
       r.rating,
       issueText(r.ratingIssues),
       r.closeReason ? t(r.closeReason) : '',

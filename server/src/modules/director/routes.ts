@@ -23,6 +23,14 @@ const blockRowSchema = z.object({
   ratedCount: z.number().int(),
   lowRatings: z.number().int(),
   avgAssignMinutes: z.number().nullable(),
+  /** Typical (median) and slowest wait from request to housekeeper assigned. */
+  medianAssignMinutes: z.number().nullable(),
+  slowestAssignMinutes: z.number().nullable(),
+  /** From housekeeper assigned to the student confirming it clean (student-confirmed requests). */
+  avgStudentResponseMinutes: z.number().nullable(),
+  studentConfirmed: z.number().int(),
+  /** Closed without the student ever answering. */
+  noStudentReply: z.number().int(),
   supervisors: z.number().int(),
   cleaners: z.number().int(),
   pendingApprovals: z.number().int(),
@@ -30,6 +38,13 @@ const blockRowSchema = z.object({
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const avg = (xs: number[]) => (xs.length ? round1(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
+const median = (xs: number[]) => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return round1(s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2);
+};
+const max = (xs: number[]) => (xs.length ? round1(Math.max(...xs)) : null);
 
 /** The MH Director's view: every hostel block side by side. */
 export function registerDirectorRoutes(app: FastifyInstance, prisma: PrismaClient): void {
@@ -66,6 +81,8 @@ export function registerDirectorRoutes(app: FastifyInstance, prisma: PrismaClien
             status: true,
             createdAt: true,
             assignedAt: true,
+            completedAt: true,
+            completedByRole: true,
             rating: true,
             blockId: true,
             room: { select: { blockId: true } },
@@ -82,8 +99,13 @@ export function registerDirectorRoutes(app: FastifyInstance, prisma: PrismaClien
         }),
       ]);
 
-      type Acc = { requests: number; done: number; open: number; failed: number; ratings: number[]; assign: number[]; supervisors: number; cleaners: number; pendingApprovals: number };
-      const fresh = (): Acc => ({ requests: 0, done: 0, open: 0, failed: 0, ratings: [], assign: [], supervisors: 0, cleaners: 0, pendingApprovals: 0 });
+      type Acc = {
+        requests: number; done: number; open: number; failed: number; ratings: number[]; assign: number[];
+        studentReply: number[]; noReply: number; supervisors: number; cleaners: number; pendingApprovals: number;
+      };
+      const fresh = (): Acc => ({
+        requests: 0, done: 0, open: 0, failed: 0, ratings: [], assign: [], studentReply: [], noReply: 0, supervisors: 0, cleaners: 0, pendingApprovals: 0,
+      });
       const byBlock = new Map(blocks.map((b) => [b.id, fresh()]));
       const all = fresh();
 
@@ -97,6 +119,10 @@ export function registerDirectorRoutes(app: FastifyInstance, prisma: PrismaClien
           else if (FAILED.includes(r.status)) acc.failed++;
           if (r.rating != null) acc.ratings.push(r.rating);
           if (r.assignedAt) acc.assign.push((r.assignedAt.getTime() - r.createdAt.getTime()) / 60_000);
+          if (r.completedByRole === 'STUDENT' && r.assignedAt && r.completedAt) {
+            acc.studentReply.push((r.completedAt.getTime() - r.assignedAt.getTime()) / 60_000);
+          }
+          if (r.status === 'UNCONFIRMED') acc.noReply++;
         }
       }
       for (const u of staff) {
@@ -124,6 +150,11 @@ export function registerDirectorRoutes(app: FastifyInstance, prisma: PrismaClien
           ratedCount: a.ratings.length,
           lowRatings: a.ratings.filter((x) => x <= 2).length,
           avgAssignMinutes: avg(a.assign),
+          medianAssignMinutes: median(a.assign),
+          slowestAssignMinutes: max(a.assign),
+          avgStudentResponseMinutes: avg(a.studentReply),
+          studentConfirmed: a.studentReply.length,
+          noStudentReply: a.noReply,
           supervisors: a.supervisors,
           cleaners: a.cleaners,
           pendingApprovals: a.pendingApprovals,

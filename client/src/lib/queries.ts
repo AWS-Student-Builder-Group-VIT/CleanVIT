@@ -81,13 +81,20 @@ export function useRateRequest() {
 export function useDownloadReport() {
   const token = useToken()
   return useMutation({
-    mutationFn: async (input: { days: ReportDays; scope: string; blockId?: string; insights?: Insights; blocks?: BlockOverview[] }) => {
+    mutationFn: async (input: {
+      days: ReportDays
+      scope: string
+      blockId?: string
+      insights?: Insights
+      blocks?: BlockOverview[]
+      blockTotals?: Omit<BlockOverview, 'blockId' | 'blockName'>
+    }) => {
       const [requests, insights, report] = await Promise.all([
         api.supervisorReport(token, input.days, input.blockId),
         input.insights ?? api.supervisorInsights(token, input.days, input.blockId),
         import('@/lib/report'),
       ])
-      report.downloadReport({ scope: input.scope, days: input.days, insights, requests, blocks: input.blocks })
+      report.downloadReport({ scope: input.scope, days: input.days, insights, requests, blocks: input.blocks, blockTotals: input.blockTotals })
     },
   })
 }

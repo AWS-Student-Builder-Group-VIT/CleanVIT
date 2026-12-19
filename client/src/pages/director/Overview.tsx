@@ -9,7 +9,7 @@ import type { BlockOverview, ReportDays } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Button, Card, Chip, ErrorNote, Page, Spinner } from '@/components/ui'
 
-type SortKey = 'blockName' | 'requests' | 'doneRate' | 'avgRating' | 'avgAssignMinutes' | 'open'
+type SortKey = 'blockName' | 'requests' | 'doneRate' | 'avgRating' | 'avgAssignMinutes' | 'avgStudentResponseMinutes' | 'open'
 
 /** A block needs a look when under 70% of finished requests were cleaned, or a student gave 1-2 stars. */
 const needsLook = (b: BlockOverview) => (b.doneRate !== null && b.doneRate < 70) || b.lowRatings > 0
@@ -27,7 +27,7 @@ export default function Overview() {
   const getExcel = () =>
     data &&
     download.mutate(
-      { days, scope: t('All hostels'), blocks: data.blocks },
+      { days, scope: t('All hostels'), blocks: data.blocks, blockTotals: data.totals },
       { onSuccess: () => toast.success(t('Excel report downloaded')), onError: (e) => toast.error(e.message) },
     )
 
@@ -45,7 +45,7 @@ export default function Overview() {
     const cmp = typeof x === 'string' ? x.localeCompare(y as string) : (x as number) - (y as number)
     return sort.desc ? -cmp : cmp
   })
-  const sortBy = (key: SortKey) => setSort((s) => ({ key, desc: s.key === key ? !s.desc : key !== 'blockName' && key !== 'avgAssignMinutes' }))
+  const sortBy = (key: SortKey) => setSort((s) => ({ key, desc: s.key === key ? !s.desc : key !== 'blockName' && key !== 'avgAssignMinutes' && key !== 'avgStudentResponseMinutes' }))
   const th = (key: SortKey, label: string, className?: string) => (
     <th scope="col" className={cn('px-3 py-3 font-semibold', className)} aria-sort={sort.key === key ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
       <button type="button" onClick={() => sortBy(key)} className="inline-flex items-center gap-1 hover:text-ink">
@@ -93,7 +93,11 @@ export default function Overview() {
               icon={tot.avgRating !== null}
               sub={tot.lowRatings ? t('{n} low (1-2 stars)', { n: tot.lowRatings }) : t('{n} ratings', { n: tot.ratedCount })}
             />
-            <Tile label={t('Wait to assign')} value={fmtMin(tot.avgAssignMinutes)} sub={t('average')} />
+            <Tile
+              label={t('Wait to assign')}
+              value={fmtMin(tot.avgAssignMinutes)}
+              sub={tot.avgStudentResponseMinutes === null ? t('average') : t('Students reply in {time}', { time: fmtMin(tot.avgStudentResponseMinutes) })}
+            />
             <Link to="/admin/approvals" className="rounded-3xl bg-white p-4 ring-1 ring-line transition hover:ring-coral-300">
               <div className="text-2xl font-extrabold tabular-nums">{tot.pendingApprovals}</div>
               <div className="text-sm font-semibold text-muted">{t('Waiting for approval')}</div>
@@ -106,7 +110,7 @@ export default function Overview() {
 
           <Card className="mt-6 overflow-hidden p-0">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[820px] text-left text-sm">
+              <table className="w-full min-w-[920px] text-left text-sm">
                 <caption className="sr-only">{t('Every hostel block compared')}</caption>
                 <thead className="border-b border-line text-xs uppercase tracking-wide text-muted">
                   <tr>
@@ -117,6 +121,7 @@ export default function Overview() {
                     {th('open', t('Still open'))}
                     {th('avgRating', t('Rating'))}
                     {th('avgAssignMinutes', t('Wait to assign'))}
+                    {th('avgStudentResponseMinutes', t('Student reply'))}
                     <th scope="col" className="px-3 py-3 font-semibold">{t('Staff')}</th>
                     <th scope="col" className="px-3 py-3 pr-5 font-semibold">{t('Approvals')}</th>
                   </tr>
@@ -162,6 +167,7 @@ export default function Overview() {
                         )}
                       </td>
                       <td className="px-3 py-3 tabular-nums">{fmtMin(b.avgAssignMinutes)}</td>
+                      <td className="px-3 py-3 tabular-nums">{fmtMin(b.avgStudentResponseMinutes)}</td>
                       <td className="px-3 py-3 text-muted">
                         {t('{s} sup', { s: b.supervisors })}
                       </td>
