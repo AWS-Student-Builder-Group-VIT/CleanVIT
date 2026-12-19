@@ -37,6 +37,7 @@ export function StatusTracker({ request, compact }: { request: CleaningRequest; 
   const active = activeFreeTime(request.freeTimes, now)
   const next = active ? request.freeTimes[request.freeTimes.indexOf(active) + 1] : undefined
   const since = !open ? request.doneAt : request.status === 'ASSIGNED' ? request.assignedAt : request.createdAt
+  const cancelledByStaff = request.status === 'CANCELLED' && (request.completedByRole === 'supervisor' || request.completedByRole === 'superadmin')
   return (
     <div className={cn('rounded-[28px] bg-brand-50 text-brand-900 ring-1 ring-brand-100', compact ? 'p-4' : 'p-5')}>
       <div className="flex items-center justify-between gap-2">
@@ -49,7 +50,7 @@ export function StatusTracker({ request, compact }: { request: CleaningRequest; 
         animate={{ opacity: 1, y: 0 }}
         className={cn('mt-1 font-bold tracking-tight text-brand-900', compact ? 'text-xl' : 'text-2xl')}
       >
-        {open ? formatFreeTime(active) : t(copy[request.status])}
+        {open ? formatFreeTime(active) : t(cancelledByStaff ? 'Your supervisor cancelled this request' : copy[request.status])}
       </motion.div>
       {open && next && <p className="text-sm text-brand-700">{t('Backup: {time}', { time: formatFreeTime(next) })}</p>}
       {open && <p className="mt-0.5 text-sm text-brand-700">{t(copy[request.status])}</p>}

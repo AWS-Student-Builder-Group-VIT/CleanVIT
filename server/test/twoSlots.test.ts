@@ -186,6 +186,9 @@ describe('Two slots (today + backup), the done check, and cancelling', () => {
     });
     expect(res.json()).toMatchObject({ status: 'CANCELLED', closeReason: 'Water supply is off in A-block today' });
     expect(sent.at(-1)).toMatchObject({ event: 'cancel', payload: { fromRole: 'SUPERVISOR' } });
+    // The student sees the reason and that their supervisor cancelled it.
+    const mine = await app.inject({ method: 'GET', url: `/requests/${id}`, headers: { authorization: studentAuth } });
+    expect(mine.json()).toMatchObject({ status: 'CANCELLED', closeReason: 'Water supply is off in A-block today', completedByRole: 'SUPERVISOR' });
   });
 
   it('timer: asks once after today’s slot ends, then moves an unconfirmed request when the backup day starts', async () => {

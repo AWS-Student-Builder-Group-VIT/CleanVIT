@@ -610,4 +610,7 @@ export const hi: Record<string, string> = {
   "Cancel request for room {room}?": "कमरा {room} का अनुरोध रद्द करें?",
   "The student is told why and can make a new request. Any backup slot is let go.": "छात्र को कारण बताया जाएगा और वे नया अनुरोध कर सकते हैं। बैकअप स्लॉट छोड़ दिया जाएगा।",
   "e.g. Water supply is off in the block today": "जैसे, आज ब्लॉक में पानी नहीं है",
+  "Pick an available 15-minute time slot.": "कोई खाली 15 मिनट का स्लॉट चुनें।",
+  "Your supervisor cancelled this request": "आपके सुपरवाइज़र ने यह अनुरोध रद्द किया",
+  "Cancelled by your supervisor: {reason}": "सुपरवाइज़र ने रद्द किया: {reason}",
 }
