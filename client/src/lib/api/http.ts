@@ -339,11 +339,23 @@ export const httpApi: Api = {
     // The login reply already has everything a supervisor session needs, so skip the extra
     // /me round trip (about 0.3 s from India to the server). Other roles still go through /me.
     const u = res.user
+    // A new account (or one the Director reset) must set its own password before anything else.
+    // The server already signed it in, but only to change the password.
+    if (u.mustChangePassword) throw new ApiError('Set a new password to finish signing in.', 403, 'MUST_CHANGE_PASSWORD')
     if (u.role === 'SUPERVISOR' && u.blockId) {
       current = toSession({ id: u.id, role: u.role, name: u.name, mustChangePassword: u.mustChangePassword, block: { id: u.blockId, name: '' }, profile: null })
       return current
     }
     return loadSessionAfterLogin()
+  },
+
+  async changePassword(currentPassword, newPassword) {
+    try {
+      await call('/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } })
+    } catch (err) {
+      if ((err as ApiError).status === 401) throw new ApiError('Your sign-in expired. Go back and sign in again with the temporary password.', 401)
+      throw err
+    }
   },
 
   getSession: () => loadSession(),
