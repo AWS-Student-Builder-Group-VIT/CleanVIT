@@ -7,10 +7,13 @@ import { requireAuth } from '../../guards/requireAuth.js';
 import { Errors } from '../../lib/errors.js';
 import { toSkipTake } from '../../lib/pagination.js';
 import { getSlotAvailability } from './allocation.js';
-import { createRequest, transition } from './stateMachine.js';
+import { createRequest, moveToBackup, releaseBackup, transition } from './stateMachine.js';
 import type { Notifier } from '../notifications/notifier.js';
 import {
+  cancelBodySchema,
   confirmBodySchema,
+  dayCheckBodySchema,
+  reasonBodySchema,
   createRequestBodySchema,
   listRequestsQuerySchema,
   RATING_WINDOW_DAYS,
@@ -327,19 +330,105 @@ export function registerRequestRoutes(
     {
       schema: {
         tags: ['Requests'],
-        summary: 'Cancel a pending cleaning request',
+        summary: 'Cancel a cleaning request (any time before it is done), with the reason',
         params: requestIdParamSchema,
+        body: cancelBodySchema,
         response: { 200: requestDtoSchema },
       },
     },
     async (request) => {
       const { session, roomId } = requireVerifiedStudent(request);
-      const cancelled = await transition(prisma, request.params.id, 'cancel', {
-        type: 'STUDENT',
-        userId: session.userId,
-        roomId,
+      const cancelled = await transition(
+        prisma,
+        request.params.id,
+        'cancel',
+        { type: 'STUDENT', userId: session.userId, roomId },
+        { reason: request.body.reason },
+      );
+      await notifier.notify('cancel', {
+        requestId: cancelled.id,
+        roomId: cancelled.roomId,
+        blockId: cancelled.blockId ?? undefined,
+        fromRole: 'STUDENT',
+        reason: request.body.reason,
       });
       return formatRequestDto(cancelled);
+    },
+  );
+
+  typedApp.post(
+    '/requests/:id/skip-today',
+    {
+      schema: {
+        tags: ['Requests'],
+        summary: "Can't make today's slot: move to the backup slot (tomorrow), with the reason",
+        params: requestIdParamSchema,
+        body: reasonBodySchema,
+        response: { 200: requestDtoSchema },
+      },
+    },
+    async (request) => {
+      const { session, roomId } = requireVerifiedStudent(request);
+      const { request: moved } = await moveToBackup(
+        prisma,
+        request.params.id,
+        { type: 'STUDENT', userId: session.userId, roomId },
+        request.body.reason,
+      );
+      await notifier.notify('moved-to-backup', {
+        requestId: moved.id,
+        roomId: moved.roomId,
+        blockId: moved.blockId ?? undefined,
+        fromRole: 'STUDENT',
+        reason: request.body.reason,
+      });
+      return formatRequestDto(moved);
+    },
+  );
+
+  typedApp.post(
+    '/requests/:id/day-check',
+    {
+      schema: {
+        tags: ['Requests'],
+        summary: 'Answer "was your room cleaned today?": yes frees the backup slot, no moves the request to it',
+        params: requestIdParamSchema,
+        body: dayCheckBodySchema,
+        response: { 200: requestDtoSchema },
+      },
+    },
+    async (request) => {
+      const { session, roomId } = requireVerifiedStudent(request);
+      const actor = { type: 'STUDENT' as const, userId: session.userId, roomId };
+      const existing = await prisma.request.findFirst({
+        where: { id: request.params.id, OR: [{ roomId }, { roomId: null, createdById: session.userId }] },
+        select: { status: true },
+      });
+      if (!existing) throw Errors.notFound('Request not found');
+
+      if (request.body.done) {
+        if (existing.status === 'CLEANING_DONE') {
+          return formatRequestDto(await releaseBackup(prisma, request.params.id, actor));
+        }
+        const confirmed = await transition(prisma, request.params.id, 'confirm', actor);
+        await notifier.notify('completed', {
+          requestId: confirmed.id,
+          roomId: confirmed.roomId,
+          blockId: confirmed.blockId ?? undefined,
+          fromRole: 'STUDENT',
+        });
+        return formatRequestDto(confirmed);
+      }
+
+      const { request: moved } = await moveToBackup(prisma, request.params.id, actor, request.body.reason);
+      await notifier.notify('moved-to-backup', {
+        requestId: moved.id,
+        roomId: moved.roomId,
+        blockId: moved.blockId ?? undefined,
+        fromRole: 'STUDENT',
+        reason: request.body.reason ? `Not cleaned: ${request.body.reason}` : 'Not cleaned today',
+      });
+      return formatRequestDto(moved);
     },
   );
 

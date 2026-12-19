@@ -11,7 +11,10 @@ export type NotificationEvent =
   | 'expire'
   | 'new-request'
   | 'pending-reminder'
-  | 'low-rating';
+  | 'low-rating'
+  | 'cancel'
+  | 'moved-to-backup'
+  | 'done-check';
 
 export interface NotificationPayload {
   requestId: string;
@@ -19,6 +22,8 @@ export interface NotificationPayload {
   blockId?: string;
   /** For feedback: who wrote it, so the other side is told. */
   fromRole?: 'STUDENT' | 'CLEANER' | 'SUPERVISOR' | 'ADMIN' | 'SUPERADMIN';
+  /** For cancel / moved-to-backup: why, in the person's own words. */
+  reason?: string;
 }
 
 export interface Notifier {

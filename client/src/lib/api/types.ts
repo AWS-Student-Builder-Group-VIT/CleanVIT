@@ -72,7 +72,12 @@ export interface Api {
   ): Promise<{ reported: CleaningRequest; followUp: CleaningRequest | null }>
   /** Rate (or re-rate) a confirmed cleaning, up to RATING_WINDOW_DAYS later. */
   rateRequest(token: string, id: string, rating: RatingInput): Promise<CleaningRequest>
-  cancelRequest(token: string, id: string): Promise<CleaningRequest>
+  /** Cancel an open request; the supervisor is told why. */
+  cancelRequest(token: string, id: string, reason: string): Promise<CleaningRequest>
+  /** Can't make today's slot: move to the backup slot (needs a reason). */
+  skipToday(token: string, id: string, reason: string): Promise<CleaningRequest>
+  /** Answer "was your room cleaned today?". No moves it to the backup slot. */
+  dayCheck(token: string, id: string, done: boolean, reason?: string): Promise<CleaningRequest>
 
   /** Cleaner endpoints */
   cleanerRequests(token: string): Promise<CleaningRequest[]>
@@ -90,6 +95,8 @@ export interface Api {
   reassignRequest(token: string, id: string, cleanerId: string, note?: string): Promise<CleaningRequest>
   supervisorComplete(token: string, id: string): Promise<CleaningRequest>
   couldNotComplete(token: string, id: string, reason: string): Promise<CleaningRequest>
+  /** Supervisor/Director cancels an open request; the student is told why. */
+  supervisorCancel(token: string, id: string, reason: string): Promise<CleaningRequest>
   supervisorInsights(token: string, days: ReportDays, blockId?: string): Promise<Insights>
   /** Every request in the block (Director: every block, or one) for the period, oldest first, for the Excel download. */
   supervisorReport(token: string, days: ReportDays, blockId?: string): Promise<CleaningRequest[]>

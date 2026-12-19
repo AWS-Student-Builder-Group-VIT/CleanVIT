@@ -452,6 +452,38 @@ export function registerSupervisorRoutes(
     },
   );
 
+  typedApp.post(
+    '/supervisor/requests/:id/cancel',
+    {
+      schema: {
+        tags: ['Supervisor'],
+        summary: 'Cancel a request (any time before it is done), with the reason the student sees',
+        params: requestIdParamSchema,
+        body: couldNotCompleteBodySchema,
+        response: { 200: requestDtoSchema },
+      },
+    },
+    async (request) => {
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      const blockId = await actingBlockId(prisma, session, request.params.id);
+      const updated = await transition(
+        prisma,
+        request.params.id,
+        'cancel',
+        { type: 'SUPERVISOR', userId: session.userId, blockId },
+        { reason: request.body.reason },
+      );
+      await notifier.notify('cancel', {
+        requestId: updated.id,
+        roomId: updated.roomId,
+        blockId,
+        fromRole: 'SUPERVISOR',
+        reason: request.body.reason,
+      });
+      return updated;
+    },
+  );
+
   typedApp.get(
     '/supervisor/report',
     {

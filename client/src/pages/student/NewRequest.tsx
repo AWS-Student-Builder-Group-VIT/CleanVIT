@@ -9,9 +9,14 @@ import { useAuth, useStudent } from '@/lib/auth'
 import { t } from '@/lib/i18n'
 import { useBlocks, useCreateRequest, useMyRequests } from '@/lib/queries'
 import { Button, Chip, ErrorNote, Page, Textarea } from '@/components/ui'
-import { cn, localDate, shortId } from '@/lib/utils'
+import { cn, formatDay, localDate, shortId } from '@/lib/utils'
 import { isOpen, SERVICE_TYPE_LABEL, type CleaningRequest, type ServiceType } from '@/lib/types'
 import { blockName } from './Home'
+
+/** The YYYY-MM-DD day after `date`. */
+function nextDay(date: string) {
+  return localDate(1, new Date(date + 'T12:00:00'))
+}
 
 export default function NewRequest() {
   const { session } = useAuth()
@@ -32,6 +37,8 @@ export default function NewRequest() {
   const [dustbinWing, setDustbinWing] = useState<DustbinWing | null>(repeatDustbin)
   const [slotDate, setSlotDate] = useState(localDate())
   const [selectedSlot, setSelectedSlot] = useState<{ startTime: string; endTime: string } | null>(null)
+  // Optional backup slot on the next day: holds a place until today's cleaning is confirmed.
+  const [backupSlot, setBackupSlot] = useState<{ startTime: string; endTime: string } | null>(null)
   const [note, setNote] = useState(repeat?.note ?? '')
   const [error, setError] = useState('')
 
@@ -44,19 +51,23 @@ export default function NewRequest() {
     enabled: !!user.blockId && !!session?.token && activeFloor !== null,
   })
 
+  const backupDate = nextDay(slotDate)
+  const { data: backupAvailability } = useQuery({
+    queryKey: ['slot-availability', user.blockId, activeFloor, backupDate],
+    queryFn: () => api.slotAvailability(session?.token ?? '', user.blockId!, activeFloor!, backupDate),
+    enabled: !!user.blockId && !!session?.token && activeFloor !== null && !!selectedSlot,
+  })
+
   const timetableQuery = useQuery({
     queryKey: ['student-timetable', user.id],
     queryFn: () => api.getTimetable(session?.token ?? ''),
     enabled: !!session?.token && session.role === 'student',
   })
 
-  const weekday = (() => {
-    const jsDay = new Date(slotDate + 'T12:00:00').getDay()
-    return jsDay === 0 ? 7 : jsDay
-  })()
-
-  const conflictsWithClass = (slot: { startTime: string; endTime: string }) => {
+  const conflictsWithClass = (slot: { startTime: string; endTime: string }, date = slotDate) => {
     const timetable = timetableQuery.data
+    const jsDay = new Date(date + 'T12:00:00').getDay()
+    const weekday = jsDay === 0 ? 7 : jsDay
     if (!timetable || weekday > 5) return false
     const start = Number(slot.startTime.slice(0, 2)) * 60 + Number(slot.startTime.slice(3, 5))
     const end = Number(slot.endTime.slice(0, 2)) * 60 + Number(slot.endTime.slice(3, 5))
@@ -102,7 +113,11 @@ export default function NewRequest() {
         slotEnd: selectedSlot.endTime,
         areas,
         note,
-        freeTimes: [{ date: slotDate, from: selectedSlot.startTime, to: selectedSlot.endTime }],
+        ...(backupSlot ? { backupSlotDate: backupDate, backupSlotStart: backupSlot.startTime, backupSlotEnd: backupSlot.endTime } : {}),
+        freeTimes: [
+          { date: slotDate, from: selectedSlot.startTime, to: selectedSlot.endTime },
+          ...(backupSlot ? [{ date: backupDate, from: backupSlot.startTime, to: backupSlot.endTime }] : []),
+        ],
       },
       {
         onSuccess: (r) => {
@@ -280,13 +295,14 @@ export default function NewRequest() {
                       onClick={() => {
                         setSlotDate(d)
                         setSelectedSlot(null)
+                        setBackupSlot(null)
                       }}
                       className={cn(
                         'rounded-full px-3 py-1 text-xs font-semibold',
                         slotDate === d ? 'bg-brand-500 text-ink' : 'bg-white text-muted ring-1 ring-line',
                       )}
                     >
-                      {offset === 0 ? 'Today' : 'Tomorrow'}
+                      {offset === 0 ? t('Today') : t('Tomorrow')}
                     </button>
                   )
                 })}
@@ -345,6 +361,49 @@ export default function NewRequest() {
               })}
             </div>
           </fieldset>
+
+          {selectedSlot && (
+            <fieldset className="space-y-3">
+              <legend className="text-sm font-semibold">
+                {t('Backup slot (optional)')} · {formatDay(backupDate + 'T12:00:00')}
+              </legend>
+              <p className="rounded-xl bg-white px-3 py-2 text-xs text-muted ring-1 ring-line">
+                {t("If the first slot doesn't work out, the housekeeper comes at this time instead. Your place is kept for you and let go as soon as your room is clean.")}
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {backupAvailability?.slots.map((s) => {
+                  const isSelected = backupSlot?.startTime === s.startTime
+                  const recommended = serviceType === 'ROOM_CLEANING' && !!timetableQuery.data && !s.isFull && !conflictsWithClass(s, backupDate)
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      disabled={s.isFull}
+                      aria-pressed={isSelected}
+                      onClick={() => setBackupSlot(isSelected ? null : { startTime: s.startTime, endTime: s.endTime })}
+                      className={cn(
+                        'rounded-xl border px-2 py-2 text-center text-[11px] font-bold transition',
+                        s.isFull
+                          ? 'cursor-not-allowed border-stone-200 bg-stone-100 text-stone-400 line-through'
+                          : isSelected
+                            ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500'
+                            : recommended
+                              ? 'border-emerald-300 bg-emerald-50'
+                              : 'border-line bg-white hover:border-brand-300',
+                      )}
+                    >
+                      {s.startTime}–{s.endTime}
+                    </button>
+                  )
+                })}
+              </div>
+              {backupSlot && (
+                <button type="button" className="text-xs font-semibold text-muted underline" onClick={() => setBackupSlot(null)}>
+                  {t('No backup slot')}
+                </button>
+              )}
+            </fieldset>
+          )}
 
           <div>
             <label className="mb-2 block text-sm font-semibold" htmlFor="note">

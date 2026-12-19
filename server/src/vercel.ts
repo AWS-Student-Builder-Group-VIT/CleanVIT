@@ -38,8 +38,9 @@ async function autoCloseIfDue(app: FastifyInstance): Promise<void> {
   if (now - lastAutoClose < AUTO_CLOSE_EVERY_MS) return;
   lastAutoClose = now;
   try {
-    const { closedCount, expiredCount, remindedCount } = await runAutoClose(getPrisma(), new PushNotifier(getPrisma(), app.log), app.log);
-    if (closedCount + expiredCount + remindedCount > 0) app.log.info({ closedCount, expiredCount, remindedCount }, 'Request timers ran');
+    const { closedCount, expiredCount, remindedCount, backup } = await runAutoClose(getPrisma(), new PushNotifier(getPrisma(), app.log), app.log);
+    const backupCount = backup.asked + backup.moved + backup.released;
+    if (closedCount + expiredCount + remindedCount + backupCount > 0) app.log.info({ closedCount, expiredCount, remindedCount, backup }, 'Request timers ran');
   } catch (err) {
     app.log.error({ err }, 'Auto-close failed');
   }
