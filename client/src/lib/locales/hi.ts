@@ -584,4 +584,5 @@ export const hi: Record<string, string> = {
   "at {time}": "{time} पर",
   "e.g. {example}": "जैसे {example}",
   "{courses} courses · {periods} weekly class periods": "{courses} कोर्स · हफ़्ते में {periods} क्लास पीरियड",
+  "Pick an available 15-minute time slot.": "कोई खाली 15 मिनट का स्लॉट चुनें।",
 }

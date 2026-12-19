@@ -584,4 +584,5 @@ export const ta: Record<string, string> = {
   "at {time}": "{time} மணிக்கு",
   "e.g. {example}": "எ.கா. {example}",
   "{courses} courses · {periods} weekly class periods": "{courses} பாடங்கள் · வாரத்தில் {periods} வகுப்பு நேரங்கள்",
+  "Pick an available 15-minute time slot.": "காலியான 15 நிமிட நேரத்தைத் தேர்ந்தெடுக்கவும்.",
 }

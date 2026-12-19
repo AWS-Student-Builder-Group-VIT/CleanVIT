@@ -65,10 +65,10 @@ describe('Security hardening', () => {
     expect(startOnly.statusCode).toBe(400);
     expect(startOnly.json().error.code).toBe('INVALID_SLOT');
     expect((await book({ slotDate: istDay(1), slotStart: '10:01', slotEnd: '10:31' })).json().error.code).toBe('INVALID_SLOT');
-    expect((await book({ slotDate: istDay(-1), slotStart: '10:00', slotEnd: '10:30' })).json().error.code).toBe('INVALID_SLOT');
-    expect((await book({ slotDate: istDay(30), slotStart: '10:00', slotEnd: '10:30' })).json().error.code).toBe('INVALID_SLOT');
+    expect((await book({ slotDate: istDay(-1), slotStart: '10:00', slotEnd: '10:15' })).json().error.code).toBe('INVALID_SLOT');
+    expect((await book({ slotDate: istDay(30), slotStart: '10:00', slotEnd: '10:15' })).json().error.code).toBe('INVALID_SLOT');
 
-    const good = await book({ slotDate: istDay(1), slotStart: '10:00', slotEnd: '10:30', floor: 9 });
+    const good = await book({ slotDate: istDay(1), slotStart: '10:00', slotEnd: '10:15', floor: 9 });
     expect(good.statusCode).toBe(201);
     // The floor the app sent is ignored for room cleaning: the room's own floor (4) is used.
     expect(good.json().floor).toBe(4);
