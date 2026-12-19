@@ -40,6 +40,11 @@ async function resolveAuthorizedRequest(
     return req;
   }
 
+  // The MH Director can read and write on any block's request.
+  if (user.role === 'SUPERADMIN' || user.role === 'ADMIN') {
+    return req;
+  }
+
   if (user.role === 'SUPERVISOR') {
     const reqBlockId = req.blockId ?? req.room?.blockId;
     if (!user.blockId || reqBlockId !== user.blockId) {

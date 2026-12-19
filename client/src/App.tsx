@@ -4,7 +4,7 @@ import { useAuth } from '@/lib/auth'
 import { api } from '@/lib/api'
 import { useLang } from '@/lib/i18n'
 import { DemoBar } from '@/components/DemoBar'
-import { StudentLayout, SupervisorLayout } from '@/components/layouts'
+import { DirectorLayout, StudentLayout, SupervisorLayout } from '@/components/layouts'
 import { Logo } from '@/components/ui'
 import Login from '@/pages/Login'
 import Privacy from '@/pages/Privacy'
@@ -17,10 +17,16 @@ import Setup from '@/pages/student/Setup'
 import Dashboard from '@/pages/supervisor/Dashboard'
 import RequestView from '@/pages/supervisor/RequestView'
 import CleanerDashboard from '@/pages/cleaner/Dashboard'
-import SuperadminDashboard from '@/pages/admin/Dashboard'
+import Approvals from '@/pages/staff/Approvals'
 
-// Only supervisors open Stats, so its code loads on first visit instead of with the app.
+// Only staff open these, so their code loads on first visit instead of with the app.
 const Stats = lazy(() => import('@/pages/supervisor/Stats'))
+const DirectorOverview = lazy(() => import('@/pages/director/Overview'))
+const Supervisors = lazy(() => import('@/pages/director/Supervisors'))
+const Import = lazy(() => import('@/pages/director/Import'))
+const CampusSetup = lazy(() => import('@/pages/admin/Dashboard'))
+
+const lazyPage = (el: ReactNode) => <Suspense fallback={null}>{el}</Suspense>
 
 function Splash() {
   return (
@@ -113,14 +119,8 @@ export default function App() {
       >
         <Route index element={<Dashboard />} />
         <Route path="requests/:id" element={<RequestView />} />
-        <Route
-          path="stats"
-          element={
-            <Suspense fallback={null}>
-              <Stats />
-            </Suspense>
-          }
-        />
+        <Route path="stats" element={lazyPage(<Stats />)} />
+        <Route path="approvals" element={<Approvals />} />
       </Route>
       <Route
         path="/cleaner"
@@ -130,14 +130,25 @@ export default function App() {
           </CleanerOnly>
         }
       />
+      {/* The MH Director's own sign-in link. */}
+      <Route path="/director" element={session ? <Home0 /> : <Navigate to="/login?as=director" replace />} />
       <Route
         path="/admin"
         element={
           <SuperadminOnly>
-            <SuperadminDashboard />
+            <DirectorLayout />
           </SuperadminOnly>
         }
-      />
+      >
+        <Route index element={lazyPage(<DirectorOverview />)} />
+        <Route path="requests" element={<Dashboard />} />
+        <Route path="requests/:id" element={<RequestView />} />
+        <Route path="stats" element={lazyPage(<Stats />)} />
+        <Route path="approvals" element={<Approvals />} />
+        <Route path="supervisors" element={lazyPage(<Supervisors />)} />
+        <Route path="import" element={lazyPage(<Import />)} />
+        <Route path="setup" element={lazyPage(<CampusSetup />)} />
+      </Route>
       <Route path="*" element={<Home0 />} />
     </Routes>
     </>

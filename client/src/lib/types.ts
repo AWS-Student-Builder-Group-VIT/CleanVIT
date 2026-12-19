@@ -77,6 +77,8 @@ export interface CleaningRequest {
   /** The backend does not send names; the UI falls back to the room number. */
   studentName: string | null
   blockId: string
+  /** Sent with report rows, so an all-blocks Excel can say which block. */
+  blockName?: string
   roomNo: string
   serviceType?: ServiceType
   floor?: number
@@ -229,4 +231,75 @@ export interface AuditLogItem {
   action: string
   target: string | null
   at: string
+}
+
+/** Report and stats period: today, or the last 7 or 30 days (India time). */
+export type ReportDays = 1 | 7 | 30
+
+/** One hostel block on the MH Director's overview (see the server's /director/overview). */
+export interface BlockOverview {
+  blockId: string
+  blockName: string
+  requests: number
+  done: number
+  open: number
+  failed: number
+  /** Cleaned as a % of finished requests; null when none finished. */
+  doneRate: number | null
+  avgRating: number | null
+  ratedCount: number
+  lowRatings: number
+  avgAssignMinutes: number | null
+  supervisors: number
+  cleaners: number
+  pendingApprovals: number
+}
+
+export interface DirectorOverview {
+  days: number
+  totals: Omit<BlockOverview, 'blockId' | 'blockName'>
+  blocks: BlockOverview[]
+}
+
+/** A new student waiting for their room to be approved. */
+export interface PendingProfile {
+  userId: string
+  studentName: string
+  blockName: string
+  roomNumber: string
+  updatedAt: string
+}
+
+/** A student asking to move rooms. */
+export interface RoomChange {
+  id: string
+  userId: string
+  studentName: string
+  toBlock: string
+  toRoom: string
+  createdAt: string
+}
+
+export interface SupervisorAccount {
+  id: string
+  username: string | null
+  name: string
+  blockId: string | null
+  blockName: string | null
+  isActive: boolean
+  mustChangePassword: boolean
+}
+
+export interface ImportResult {
+  created: number
+  updated: number
+  skipped: number
+}
+
+export interface StudentImportRow {
+  regNo: string
+  email: string
+  name: string
+  block: string
+  room: string
 }

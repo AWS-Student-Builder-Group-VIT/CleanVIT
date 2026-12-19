@@ -34,7 +34,7 @@ export function DemoBar() {
     }
   }
 
-  const labelMap = { student: 'Student', cleaner: 'Cleaner', supervisor: 'Supervisor', superadmin: 'Superadmin' }
+  const labelMap = { student: 'Student', cleaner: 'Cleaner', supervisor: 'Supervisor', superadmin: 'MH Director' }
 
   return (
     <div className="sticky top-0 z-50 box-content flex h-10 items-center pt-[env(safe-area-inset-top)] gap-2 bg-coral-500 px-3 text-[13px] text-white">

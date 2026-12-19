@@ -129,7 +129,7 @@ export function registerAuthRoutes(
       },
     },
     async (request, reply) => {
-      const { username, password } = request.body;
+      const { username, password, portal } = request.body;
       const now = new Date();
 
       const user = await prisma.user.findUnique({
@@ -168,6 +168,15 @@ export function registerAuthRoutes(
           });
         }
         throw Errors.unauthorized('Invalid username or password');
+      }
+
+      // The right password on the wrong sign-in page: say which page to use instead.
+      const isDirectorAccount = user.role === 'SUPERADMIN' || user.role === 'ADMIN';
+      if (portal === 'director' && !isDirectorAccount) {
+        throw Errors.forbidden('USE_STAFF_LOGIN', 'This is not an MH Director account. Use the block supervisor sign-in.');
+      }
+      if (portal === 'staff' && isDirectorAccount) {
+        throw Errors.forbidden('USE_DIRECTOR_LOGIN', 'This is an MH Director account. Use the MH Director sign-in.');
       }
 
       await prisma.user.update({

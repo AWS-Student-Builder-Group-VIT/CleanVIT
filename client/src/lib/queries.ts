@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
-import type { Insights, NewRequestInput, RatingInput } from '@/lib/types'
+import { useDirectorBlock } from '@/lib/directorBlock'
+import type { BlockOverview, Insights, NewRequestInput, RatingInput, ReportDays, StudentImportRow } from '@/lib/types'
 
 const LIVE = 15_000 // refresh lists every 15 s so new requests show up without reloading
 
@@ -31,10 +32,18 @@ export function useRequest(id: string) {
   return useQuery({ queryKey: keys.request(id), queryFn: () => api.getRequest(token, id), refetchInterval: LIVE })
 }
 
-/** All requests in the supervisor's block; pages filter by tab. */
+/** The block the shared staff screens show: the supervisor's own, or the Director's pick ('' = all). */
+export function useStaffBlock(): string | undefined {
+  const { session } = useAuth()
+  const [picked] = useDirectorBlock()
+  return session?.role === 'superadmin' ? picked || undefined : undefined
+}
+
+/** All requests in the supervisor's block (the Director: the picked block, or all); pages filter by tab. */
 export function useBlockRequests() {
   const token = useToken()
-  return useQuery({ queryKey: keys.block, queryFn: () => api.supervisorRequests(token), refetchInterval: LIVE })
+  const blockId = useStaffBlock()
+  return useQuery({ queryKey: [...keys.block, blockId ?? 'all'], queryFn: () => api.supervisorRequests(token, blockId), refetchInterval: LIVE })
 }
 
 export function useFeedback(id: string) {
@@ -65,21 +74,107 @@ export function useRateRequest() {
   return useMutation({ mutationFn: ({ id, rating }: { id: string; rating: RatingInput }) => api.rateRequest(token, id, rating), onSuccess: done })
 }
 
-/** Downloads the block's Excel report. The file-writing code loads only when first used. */
+/**
+ * Downloads the Excel report: one row per request (room, cleaned yes/no, times, stars …) plus a
+ * summary, and for the Director a sheet comparing blocks. The file-writing code loads only when first used.
+ */
 export function useDownloadReport() {
   const token = useToken()
   return useMutation({
-    mutationFn: async ({ days, block, insights }: { days: 7 | 30; block: string; insights: Insights }) => {
-      const [requests, report] = await Promise.all([api.supervisorReport(token, days), import('@/lib/report')])
-      report.downloadReport(block, insights, requests)
+    mutationFn: async (input: { days: ReportDays; scope: string; blockId?: string; insights?: Insights; blocks?: BlockOverview[] }) => {
+      const [requests, insights, report] = await Promise.all([
+        api.supervisorReport(token, input.days, input.blockId),
+        input.insights ?? api.supervisorInsights(token, input.days, input.blockId),
+        import('@/lib/report'),
+      ])
+      report.downloadReport({ scope: input.scope, days: input.days, insights, requests, blocks: input.blocks })
     },
   })
 }
 
-/** Block numbers for the Stats page; refreshed every few minutes. */
-export function useInsights(days: 7 | 30) {
+/** Block numbers for the Stats page (the Director: picked block, or all); refreshed every few minutes. */
+export function useInsights(days: ReportDays) {
   const token = useToken()
-  return useQuery({ queryKey: ['requests', 'insights', days], queryFn: () => api.supervisorInsights(token, days), refetchInterval: 5 * 60_000 })
+  const blockId = useStaffBlock()
+  return useQuery({ queryKey: ['requests', 'insights', days, blockId ?? 'all'], queryFn: () => api.supervisorInsights(token, days, blockId), refetchInterval: 5 * 60_000 })
+}
+
+/** MH Director: every block side by side. */
+export function useDirectorOverview(days: ReportDays) {
+  const token = useToken()
+  return useQuery({ queryKey: ['requests', 'overview', days], queryFn: () => api.directorOverview(token, days), refetchInterval: 60_000 })
+}
+
+// ---------- warden controls (supervisor: own block; Director: all) ----------
+
+export function usePendingProfiles() {
+  const token = useToken()
+  return useQuery({ queryKey: ['approvals', 'profiles'], queryFn: () => api.pendingProfiles(token), refetchInterval: 60_000 })
+}
+
+export function useRoomChanges() {
+  const token = useToken()
+  return useQuery({ queryKey: ['approvals', 'rooms'], queryFn: () => api.roomChanges(token), refetchInterval: 60_000 })
+}
+
+/** How many approvals wait, for the badge in the menu. */
+export function useApprovalCount() {
+  const profiles = usePendingProfiles()
+  const rooms = useRoomChanges()
+  return (profiles.data?.length ?? 0) + (rooms.data?.length ?? 0)
+}
+
+function useInvalidate(...prefixes: string[]) {
+  const qc = useQueryClient()
+  return () => prefixes.forEach((p) => qc.invalidateQueries({ queryKey: [p] }))
+}
+
+export function useDecideProfile() {
+  const token = useToken()
+  const done = useInvalidate('approvals', 'requests')
+  return useMutation({ mutationFn: ({ userId, approve }: { userId: string; approve: boolean }) => api.decideProfile(token, userId, approve), onSuccess: done })
+}
+
+export function useDecideRoomChange() {
+  const token = useToken()
+  const done = useInvalidate('approvals')
+  return useMutation({ mutationFn: ({ id, approve }: { id: string; approve: boolean }) => api.decideRoomChange(token, id, approve), onSuccess: done })
+}
+
+// ---------- MH Director only ----------
+
+export function useSupervisorAccounts() {
+  const token = useToken()
+  return useQuery({ queryKey: ['staff', 'supervisors'], queryFn: () => api.supervisors(token) })
+}
+
+export function useCreateSupervisor() {
+  const token = useToken()
+  const done = useInvalidate('staff', 'requests')
+  return useMutation({ mutationFn: (input: { username: string; name: string; blockId: string }) => api.createSupervisor(token, input), onSuccess: done })
+}
+
+export function useResetSupervisorPassword() {
+  const token = useToken()
+  const done = useInvalidate('staff')
+  return useMutation({ mutationFn: (id: string) => api.resetSupervisorPassword(token, id), onSuccess: done })
+}
+
+export function useSetUserActive() {
+  const token = useToken()
+  const done = useInvalidate('staff', 'requests')
+  return useMutation({ mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) => api.setUserActive(token, id, isActive), onSuccess: done })
+}
+
+export function useImportStudents() {
+  const token = useToken()
+  const done = useInvalidate('approvals', 'requests')
+  return useMutation({ mutationFn: (rows: StudentImportRow[]) => api.importStudents(token, rows), onSuccess: done })
+}
+
+export function useImportRooms() {
+  const token = useToken()
+  return useMutation({ mutationFn: (rows: { block: string; number: string }[]) => api.importRooms(token, rows) })
 }
 
 export function useCancelRequest() {

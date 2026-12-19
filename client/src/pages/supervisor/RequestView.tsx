@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { useAuth } from '@/lib/auth'
+import { useStaff } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
 import { useAssignRequest, useCouldNotComplete, useNow, useRequest } from '@/lib/queries'
 import { shortId, waitingLabel } from '@/lib/utils'
@@ -17,9 +17,10 @@ import { Button, Card, ErrorNote, Page, Sheet, Spinner, StatusPill, Textarea } f
 
 export default function RequestView() {
   const id = useParams().id ?? ''
-  const { session } = useAuth()
+  const session = useStaff()
   const qc = useQueryClient()
-  const token = session?.token ?? ''
+  const token = session.token
+  const listPath = session.isDirector ? '/admin/requests' : '/supervisor'
   const { data: r, isLoading, error } = useRequest(id)
   const assign = useAssignRequest()
   const notDone = useCouldNotComplete()
@@ -28,10 +29,12 @@ export default function RequestView() {
   const [reason, setReason] = useState('')
   const now = useNow()
 
+  // The Director picks from the request's own block's housekeepers.
+  const cleanerBlock = session.isDirector ? r?.blockId : undefined
   const { data: cleaners = [] } = useQuery({
-    queryKey: ['supervisor-cleaners', token],
-    queryFn: () => api.supervisorCleaners(token),
-    enabled: !!token,
+    queryKey: ['supervisor-cleaners', token, cleanerBlock ?? ''],
+    queryFn: () => api.supervisorCleaners(token, cleanerBlock),
+    enabled: !!token && (!session.isDirector || !!r),
   })
 
   const assignWithCleaner = useMutation({
@@ -67,7 +70,7 @@ export default function RequestView() {
     <Page className="min-w-0 px-5 pb-10 pt-safe md:px-10">
       <header className="flex items-center gap-3 pb-6 pt-6 md:pt-10">
         <Link
-          to={`/supervisor?tab=${tabOf(r?.status ?? 'PENDING').toLowerCase()}`}
+          to={`${listPath}?tab=${tabOf(r?.status ?? 'PENDING').toLowerCase()}`}
           aria-label={t('Back')}
           className="grid size-11 place-items-center rounded-full bg-white ring-1 ring-line"
         >

@@ -3,7 +3,7 @@ import { ArrowLeft, ClipboardList, GraduationCap, Lock, Shield, Sparkles } from 
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '@/lib/api'
-import { DEMO_SUPERVISOR_PASSWORD, SEED_BLOCKS, SEED_STUDENTS } from '@/lib/api/seed'
+import { DEMO_SUPERVISOR_PASSWORD, SEED_BLOCKS, SEED_STUDENTS, SEED_SUPERADMIN } from '@/lib/api/seed'
 import { useAuth } from '@/lib/auth'
 import { demoLogin } from '@/lib/demo'
 import { t } from '@/lib/i18n'
@@ -41,7 +41,7 @@ function DemoButton({ icon, title, sub, disabled, onClick }: { icon: ReactNode; 
   )
 }
 
-type Mode = 'start' | 'student' | 'supervisor'
+type Mode = 'start' | 'student' | 'supervisor' | 'director'
 
 // With the real backend, students use the Google button. The email form is only for the mock,
 // or for a local backend with DEV_LOGIN_ENABLED=true (sign in as a seeded student).
@@ -49,8 +49,12 @@ const DEV_LOGIN = import.meta.env.VITE_DEV_LOGIN === 'true'
 const showEmailForm = api.mode === 'mock' || DEV_LOGIN
 const showGoogle = api.mode === 'http' && !!GOOGLE_CLIENT_ID
 
-/** Opens on the supervisor form when the user came from "Switch block". Read once, then cleared. */
+/**
+ * Opens on the supervisor form when the user came from "Switch block" (read once, then cleared),
+ * and on the MH Director form from the /director link.
+ */
 function initialMode(): Mode {
+  if (new URLSearchParams(window.location.search).get('as') === 'director') return 'director'
   try {
     if (sessionStorage.getItem(OPEN_SUPERVISOR_KEY)) {
       sessionStorage.removeItem(OPEN_SUPERVISOR_KEY)
@@ -78,6 +82,7 @@ export default function Login() {
   const [name, setName] = useState('')
   const [username, setUsername] = useState(COMMON_SUPERVISOR_ID)
   const [password, setPassword] = useState('')
+  const [directorId, setDirectorId] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   // The free server can take up to a minute to wake up; say so instead of a silent spinner.
@@ -146,7 +151,7 @@ export default function Login() {
     setBusy(true)
     setError('')
     try {
-      signIn(await api.loginSupervisor(account, password))
+      signIn(await api.loginSupervisor(account, password, 'staff'))
       if (common) {
         try {
           localStorage.setItem(LAST_BLOCK_KEY, block)
@@ -154,6 +159,21 @@ export default function Login() {
           /* ignore */
         }
       }
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // The MH Director has a sign-in of their own: it takes only Director accounts.
+  const directorSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!directorId.trim() || !password) return setError(t('Enter your username and password.'))
+    setBusy(true)
+    setError('')
+    try {
+      signIn(await api.loginSupervisor(directorId, password, 'director'))
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -204,6 +224,10 @@ export default function Login() {
                 <Lock className="size-4" aria-hidden />
                 {t("I'm a block supervisor")}
               </Button>
+              <Button size="lg" variant="ghost" onClick={() => go('director')}>
+                <Shield className="size-4" aria-hidden />
+                {t("I'm the MH Director")}
+              </Button>
               {api.mode === 'mock' && (
                 <div className="mt-4 rounded-3xl border border-coral-100 bg-white/70 p-3">
                   <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-coral-700">{t('Try the demo · no sign-in')}</p>
@@ -211,7 +235,7 @@ export default function Login() {
                     <DemoButton icon={<GraduationCap className="size-4" aria-hidden />} title={t('Student')} sub={`${SEED_STUDENTS[0].name.split(' ')[0]} · A-${SEED_STUDENTS[0].roomNo}`} disabled={busy} onClick={() => demoSignIn('student')} />
                     <DemoButton icon={<Sparkles className="size-4" aria-hidden />} title={t('Cleaner')} sub="Ramesh · A-block" disabled={busy} onClick={() => demoSignIn('cleaner')} />
                     <DemoButton icon={<ClipboardList className="size-4" aria-hidden />} title={t('Supervisor')} sub={t('{block}-block', { block: 'A' })} disabled={busy} onClick={() => demoSignIn('supervisor')} />
-                    <DemoButton icon={<Shield className="size-4" aria-hidden />} title={t('Superadmin')} sub="Campus Control" disabled={busy} onClick={() => demoSignIn('superadmin')} />
+                    <DemoButton icon={<Shield className="size-4" aria-hidden />} title={t('MH Director')} sub={t('All hostels')} disabled={busy} onClick={() => demoSignIn('superadmin')} />
                   </div>
                   {error && <ErrorNote message={error} />}
                 </div>
@@ -304,6 +328,41 @@ export default function Login() {
               {slow && <p className="text-center text-sm text-muted">{t('Waking up the server. The first sign-in can take up to a minute.')}</p>}
               <Button size="lg" type="submit" loading={busy} className="h-14">
                 {block && username.trim().toLowerCase() === COMMON_SUPERVISOR_ID ? t('Sign in to {block}-block', { block }) : t('Sign in')}
+              </Button>
+              <Button size="lg" variant="ghost" type="button" onClick={() => go('start')}>
+                <ArrowLeft className="size-4" aria-hidden />
+                {t('Back')}
+              </Button>
+            </motion.form>
+          )}
+          {mode === 'director' && (
+            <motion.form key="director" onSubmit={directorSubmit} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-8 space-y-3">
+              <div className="flex items-center gap-3 rounded-3xl bg-white p-4 ring-1 ring-line">
+                <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-coral-50 text-coral-700">
+                  <Shield className="size-5" aria-hidden />
+                </span>
+                <div>
+                  <h2 className="font-bold">{t('MH Director sign-in')}</h2>
+                  <p className="text-sm text-muted">{t('Every hostel block: requests, approvals, supervisors and reports.')}</p>
+                </div>
+              </div>
+              <label className="block text-sm font-semibold" htmlFor="director-username">
+                {t('Username')}
+              </label>
+              <Input id="director-username" autoComplete="username" autoCapitalize="none" value={directorId} onChange={(e) => setDirectorId(e.target.value)} autoFocus />
+              <label className="block text-sm font-semibold" htmlFor="director-password">
+                {t('Password')}
+              </label>
+              <Input id="director-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              {api.mode === 'mock' && (
+                <p className="rounded-2xl bg-coral-50 px-4 py-3 text-sm text-coral-800">
+                  {t('Demo: username "{user}" · password {password}', { user: SEED_SUPERADMIN.username, password: DEMO_SUPERVISOR_PASSWORD })}
+                </p>
+              )}
+              {error && <ErrorNote message={error} />}
+              {slow && <p className="text-center text-sm text-muted">{t('Waking up the server. The first sign-in can take up to a minute.')}</p>}
+              <Button size="lg" type="submit" loading={busy} className="h-14">
+                {t('Sign in')}
               </Button>
               <Button size="lg" variant="ghost" type="button" onClick={() => go('start')}>
                 <ArrowLeft className="size-4" aria-hidden />
