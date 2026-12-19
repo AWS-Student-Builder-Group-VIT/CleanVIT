@@ -130,6 +130,23 @@ export async function createRequest(
       const resolvedFloor = floor ?? (actor.roomNumber ? extractFloorFromRoom(actor.roomNumber) : 1);
       const effectiveRoomId = serviceType === 'CORRIDOR_CLEANING' ? null : actor.roomId;
 
+      // One open request per student, whatever the service (room, dustbin or corridor).
+      // The room index can't see corridor requests (they have no room), so check here,
+      // holding a per-student lock so two taps at once can't both get through.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${actor.userId}))`;
+      const openOfMine = await tx.request.findFirst({
+        where: {
+          OR: [{ createdById: actor.userId }, ...(actor.roomId ? [{ roomId: actor.roomId }] : [])],
+          status: { in: ['PENDING', 'ASSIGNED', 'CLEANING_PENDING'] },
+        },
+        select: { id: true },
+      });
+      if (openOfMine) {
+        throw Errors.conflict('OPEN_REQUEST_EXISTS', 'You already have an open cleaning request. Finish or cancel it first.', {
+          existingRequestId: openOfMine.id,
+        });
+      }
+
       let floorGroupId: string | null = null;
       let slotDate: Date | null = null;
 
