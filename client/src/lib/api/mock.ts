@@ -209,6 +209,9 @@ function canSee(who: Who, r: Db['requests'][number]) {
   return r.blockId === who.user.blockId
 }
 
+/** The supervisor who just signed in with a temporary password and must set a new one. */
+let mustChangeFor: string | null = null
+
 export const mockApi: Api = {
   mode: 'mock',
 
@@ -248,6 +251,10 @@ export const mockApi: Api = {
     // Housekeeper (cleaner) logins are switched off, same as the server.
     const sup = db.supervisors.find((s) => s.username.toLowerCase() === cleanUser && s.isActive)
     if (!sup || sup.password !== password) throw new ApiError('Wrong username or password.', 401)
+    if (sup.mustChangePassword) {
+      mustChangeFor = sup.id
+      throw new ApiError('Set a new password to finish signing in.', 403, 'MUST_CHANGE_PASSWORD')
+    }
     return { token: `mock.supervisor.${sup.id}`, role: 'supervisor', user: { id: sup.id, username: sup.username, name: sup.name, blockId: sup.blockId } }
   },
 
@@ -258,6 +265,19 @@ export const mockApi: Api = {
   },
 
   async logout() {},
+
+  async changePassword(currentPassword, newPassword) {
+    await wait()
+    const db = load()
+    const sup = db.supervisors.find((s) => s.id === mustChangeFor)
+    if (!sup) throw new ApiError('Your sign-in expired. Go back and sign in again with the temporary password.', 401)
+    if (sup.password !== currentPassword) throw new ApiError('Current password is incorrect', 401)
+    if (newPassword.length < 10) throw new ApiError('Password must be at least 10 characters long', 400)
+    sup.password = newPassword
+    sup.mustChangePassword = false
+    mustChangeFor = null
+    save(db)
+  },
 
   async getBlocks() {
     return SEED_BLOCKS

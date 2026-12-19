@@ -42,6 +42,11 @@ export interface Api {
    * accounts, 'staff' only supervisors and housekeepers.
    */
   loginSupervisor(username: string, password: string, portal?: 'staff' | 'director'): Promise<Session>
+  /**
+   * Staff whose account still has its temporary password: right after loginSupervisor fails
+   * with MUST_CHANGE_PASSWORD, set a new one (then sign in again with it).
+   */
+  changePassword(currentPassword: string, newPassword: string): Promise<void>
   getSession(token: string): Promise<Session>
   logout(token: string): Promise<void>
 

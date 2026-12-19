@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ClipboardList, GraduationCap, Lock, Shield } from 'lucide-react'
+import { ArrowLeft, ClipboardList, GraduationCap, KeyRound, Lock, Shield } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '@/lib/api'
@@ -41,7 +41,10 @@ function DemoButton({ icon, title, sub, disabled, onClick }: { icon: ReactNode; 
   )
 }
 
-type Mode = 'start' | 'student' | 'supervisor' | 'director'
+type Mode = 'start' | 'student' | 'supervisor' | 'director' | 'newPassword'
+
+/** A staff sign-in that worked but must set a new password first. */
+type PendingSignIn = { account: string; portal: 'staff' | 'director'; current: string; back: Mode }
 
 // With the real backend, students use the Google button. The email form is only for the mock,
 // or for a local backend with DEV_LOGIN_ENABLED=true (sign in as a seeded student).
@@ -85,6 +88,9 @@ export default function Login() {
   const [directorId, setDirectorId] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<PendingSignIn | null>(null)
+  const [newPassword, setNewPassword] = useState('')
+  const [newPassword2, setNewPassword2] = useState('')
   // The free server can take up to a minute to wake up; say so instead of a silent spinner.
   const [slow, setSlow] = useState(false)
   useEffect(() => {
@@ -160,7 +166,7 @@ export default function Login() {
         }
       }
     } catch (err) {
-      setError((err as Error).message)
+      if (!needsNewPassword(err, { account, portal: 'staff', current: password, back: 'supervisor' })) setError((err as Error).message)
     } finally {
       setBusy(false)
     }
@@ -174,6 +180,36 @@ export default function Login() {
     setError('')
     try {
       signIn(await api.loginSupervisor(directorId, password, 'director'))
+    } catch (err) {
+      if (!needsNewPassword(err, { account: directorId, portal: 'director', current: password, back: 'director' })) setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** The account still has its temporary password: switch to "set a new password". */
+  const needsNewPassword = (err: unknown, p: PendingSignIn) => {
+    if ((err as { code?: string }).code !== 'MUST_CHANGE_PASSWORD') return false
+    setPending(p)
+    setNewPassword('')
+    setNewPassword2('')
+    go('newPassword')
+    return true
+  }
+
+  const newPasswordSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!pending) return go('start')
+    if (newPassword.length < 10) return setError(t('Use at least 10 characters.'))
+    if (newPassword !== newPassword2) return setError(t("The two passwords don't match."))
+    if (newPassword === pending.current) return setError(t('Pick a password different from the temporary one.'))
+    setBusy(true)
+    setError('')
+    try {
+      await api.changePassword(pending.current, newPassword)
+      signIn(await api.loginSupervisor(pending.account, newPassword, pending.portal))
+      setPending(null)
+      setPassword('')
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -364,6 +400,45 @@ export default function Login() {
                 {t('Sign in')}
               </Button>
               <Button size="lg" variant="ghost" type="button" onClick={() => go('start')}>
+                <ArrowLeft className="size-4" aria-hidden />
+                {t('Back')}
+              </Button>
+            </motion.form>
+          )}
+          {mode === 'newPassword' && pending && (
+            <motion.form key="newPassword" onSubmit={newPasswordSubmit} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-8 space-y-3">
+              <div className="flex items-center gap-3 rounded-3xl bg-white p-4 ring-1 ring-line">
+                <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-coral-50 text-coral-700">
+                  <KeyRound className="size-5" aria-hidden />
+                </span>
+                <div>
+                  <h2 className="font-bold">{t('Set your own password')}</h2>
+                  <p className="text-sm text-muted">{t('You signed in with a temporary password. Choose a new one to continue. You will use it from now on.')}</p>
+                </div>
+              </div>
+              <label className="block text-sm font-semibold" htmlFor="new-password">
+                {t('New password')}
+              </label>
+              <Input id="new-password" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoFocus />
+              <p className="text-xs text-muted">{t('At least 10 characters. Not your username, and not a common password.')}</p>
+              <label className="block text-sm font-semibold" htmlFor="new-password-2">
+                {t('Type it again')}
+              </label>
+              <Input id="new-password-2" type="password" autoComplete="new-password" value={newPassword2} onChange={(e) => setNewPassword2(e.target.value)} />
+              {error && <ErrorNote message={error} />}
+              <Button size="lg" type="submit" loading={busy} className="h-14">
+                {t('Save and sign in')}
+              </Button>
+              <Button
+                size="lg"
+                variant="ghost"
+                type="button"
+                onClick={() => {
+                  const back = pending.back
+                  setPending(null)
+                  go(back)
+                }}
+              >
                 <ArrowLeft className="size-4" aria-hidden />
                 {t('Back')}
               </Button>
