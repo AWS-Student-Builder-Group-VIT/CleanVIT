@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowLeftRight, BarChart3, ChevronRight, LogOut, MessageCircle, RefreshCw, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, BarChart3, LogOut, MessageCircle, RefreshCw, ShieldCheck } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
@@ -8,7 +8,7 @@ import { areasLabel, t } from '@/lib/i18n'
 import { LanguagePicker } from '@/components/LanguagePicker'
 import { useApprovalCount, useBlockRequests, useBlocks, useNow, useStaffBlock } from '@/lib/queries'
 import { isOpen, tabOf, type CleaningRequest, type TabStatus } from '@/lib/types'
-import { cn, formatDay, formatTime, minutesSince, waitingLabel } from '@/lib/utils'
+import { cn, formatDay, formatRange, formatTime, localDate, minutesSince, waitingLabel } from '@/lib/utils'
 import { supervisorTabs, useSupervisorTab, useSwitchBlock } from '@/components/layouts'
 import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
 import { NotifyCard } from '@/components/NotifyCard'
@@ -33,72 +33,130 @@ function Row({ r, now, base, blockLabel }: { r: CleaningRequest; now: number; ba
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, x: 40, transition: { duration: 0.2 } }}
       className={cn(
-        'flex flex-wrap items-center gap-x-4 gap-y-3 rounded-3xl bg-white p-4 ring-1 ring-line xl:flex-nowrap',
-        r.status === 'PENDING' && 'border-l-[5px] border-red-500',
-        late && 'bg-red-50/60',
+        'rounded-3xl bg-white p-4 shadow-[0_1px_2px_rgba(35,26,22,.04),0_4px_16px_rgba(35,26,22,.05)] ring-1 ring-line',
+        late && 'ring-red-200',
       )}
     >
-      <Link to={`${base}/requests/${r.id}`} className="flex min-w-0 flex-1 items-center gap-4">
-        <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-coral-50 text-coral-800">
-          <span className="text-center leading-tight">
-            {blockLabel && <span className="block text-[11px] font-bold uppercase opacity-70">{blockLabel}</span>}
-            <span className="text-lg font-extrabold">{r.roomNo}</span>
-          </span>
-        </div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="truncate font-bold">{r.studentName ?? t('Room {room}', { room: r.roomNo })}</span>
-            {!isOpen(r.status) && r.status !== 'DONE' && <StatusPill status={r.status} />}
-            {r.rating && <Stars rating={r.rating} />}
-            {r.feedbackCount > 0 && (
-              <span className="flex items-center gap-1 text-xs font-semibold text-muted">
-                <MessageCircle className="size-3.5" aria-hidden />
-                {r.feedbackCount}
-              </span>
-            )}
+      <Link to={`${base}/requests/${r.id}`} className="block min-w-0">
+        <div className="flex items-start gap-3">
+          <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-coral-50 text-coral-800">
+            <span className="text-center leading-tight">
+              {blockLabel && <span className="block text-[10px] font-bold uppercase opacity-70">{blockLabel}</span>}
+              <span className="text-base font-extrabold">{r.roomNo}</span>
+            </span>
           </div>
-          {/* What to clean (and which wing's washroom) always shows in full; the note may be cut. */}
-          <p className="text-sm font-semibold text-ink/80">{areasLabel(r.areas) || t('Cleaning')}</p>
-          {(r.note || r.closeReason) && (
-            <p className="truncate text-sm text-muted">
-              {r.note && `"${r.note}"`}
-              {r.note && r.closeReason && ' · '}
-              {r.closeReason && t(r.closeReason)}
-            </p>
-          )}
-          {isOpen(r.status) && <FreeTimeBadge request={r} className="mt-1.5" />}
-          <AutoCloseNote request={r} who="supervisor" className="mt-1.5" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              {/* What to clean (and which wing) always shows in full. */}
+              <p className="min-w-0 font-bold leading-snug">{areasLabel(r.areas) || t('Cleaning')}</p>
+              {r.status === 'PENDING' && (
+                <span
+                  className={cn(
+                    'shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ring-1',
+                    late ? 'bg-red-50 text-red-700 ring-red-200' : 'bg-amber-50 text-amber-800 ring-amber-200',
+                  )}
+                >
+                  {waitingLabel(r.createdAt, now)}
+                </span>
+              )}
+              {!isOpen(r.status) && <StatusPill status={r.status} className="shrink-0" />}
+            </div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+              <span className="min-w-0 break-words">{r.studentName ?? t('Room {room}', { room: r.roomNo })}</span>
+              {r.rating && <Stars rating={r.rating} />}
+              {r.feedbackCount > 0 && (
+                <span className="flex items-center gap-1 text-xs font-semibold">
+                  <MessageCircle className="size-3.5" aria-hidden />
+                  {r.feedbackCount}
+                </span>
+              )}
+            </div>
+          </div>
         </div>
-      </Link>
-      <div className="whitespace-nowrap text-right text-sm">
-        {r.status === 'PENDING' && (
-          <span className={cn('font-semibold tabular-nums', late ? 'text-red-600' : 'text-muted')}>{t('waiting {time}', { time: waitingLabel(r.createdAt, now) })}</span>
+        {(r.note || r.closeReason) && (
+          <p className="mt-2 line-clamp-2 text-sm text-ink/80">
+            {r.note && `"${r.note}"`}
+            {r.note && r.closeReason && ' · '}
+            {r.closeReason && t(r.closeReason)}
+          </p>
         )}
+        {isOpen(r.status) && <FreeTimeBadge request={r} className="mt-2" />}
         {r.status === 'ASSIGNED' && (
-          <span className="text-muted">
+          <p className="mt-2 text-sm text-muted">
             {t('assigned {time}', { time: formatTime(r.assignedAt) })}
             {r.workerName && ` · ${r.workerName}${r.workerEmpId ? ` (${r.workerEmpId})` : ''}`}
-          </span>
+          </p>
         )}
         {!isOpen(r.status) && r.doneAt && (
-          <span className="text-muted">
-            {formatDay(r.doneAt!)} · {formatTime(r.doneAt)}
-          </span>
+          <p className="mt-2 text-sm text-muted">
+            {formatDay(r.doneAt)} · {formatTime(r.doneAt)}
+          </p>
         )}
-      </div>
-      {r.status === 'PENDING' ? (
+        <AutoCloseNote request={r} who="supervisor" className="mt-2" />
+      </Link>
+      {r.status === 'PENDING' && (
         <>
-          <Button size="sm" className="h-10 w-full xl:w-auto" onClick={() => setAssigning(true)}>
-            {t('Mark assigned')}
+          <Button size="sm" className="mt-3 h-11 w-full md:w-auto md:px-8" onClick={() => setAssigning(true)}>
+            {t('Assign housekeeper')}
           </Button>
           <AssignSheet request={assigning ? r : null} onClose={() => setAssigning(false)} />
         </>
-      ) : (
-        <Link to={`${base}/requests/${r.id}`} aria-label={t('Open request {id}', { id: r.id })} className="hidden text-muted xl:block">
-          <ChevronRight className="size-5" />
-        </Link>
       )}
     </motion.li>
+  )
+}
+
+/** Same grouping as the server: floors 0-1, then threes (2-4, 5-7, ...). Each group has 5 places per slot. */
+function floorGroup(floor: number) {
+  if (floor <= 1) return { key: 0, label: t('Floors {range}', { range: '0-1' }) }
+  const min = 2 + Math.floor((floor - 2) / 3) * 3
+  return { key: min, label: t('Floors {range}', { range: `${min}-${min + 2}` }) }
+}
+const SLOT_CAPACITY = 5
+const USES_A_PLACE = new Set(['PENDING', 'ASSIGNED', 'CLEANING_PENDING', 'DONE', 'REPORTED_UNCLEANED', 'UNCONFIRMED'])
+
+/** Today's booked slots per floor group, so a full slot is obvious at a glance. */
+function SlotUsage({ requests }: { requests: CleaningRequest[] }) {
+  const today = localDate()
+  const rows = new Map<string, { time: string; group: string; used: number }>()
+  for (const r of requests) {
+    if (!r.slotStart || !r.slotDate || r.slotDate.slice(0, 10) !== today || !USES_A_PLACE.has(r.status)) continue
+    const g = floorGroup(r.floor ?? 1)
+    const key = `${r.slotStart}|${g.key}`
+    const row = rows.get(key) ?? { time: formatRange(r.slotStart, r.slotEnd ?? r.slotStart), group: g.label, used: 0 }
+    row.used++
+    rows.set(key, row)
+  }
+  const list = [...rows.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, v]) => v)
+  if (list.length === 0) return null
+  return (
+    <section className="mt-4 rounded-3xl bg-white p-4 ring-1 ring-line md:max-w-xl">
+      <h2 className="mb-3 font-bold">{t("Today's slots")}</h2>
+      <ul className="space-y-3">
+        {list.map((row) => {
+          const pct = Math.min(100, (row.used / SLOT_CAPACITY) * 100)
+          const full = row.used >= SLOT_CAPACITY
+          return (
+            <li key={`${row.time}${row.group}`}>
+              <div className="flex justify-between gap-2 text-sm">
+                <span className="truncate">
+                  <span className="font-semibold">{row.time}</span> <span className="text-muted">· {row.group}</span>
+                </span>
+                <span className={cn('shrink-0 font-semibold tabular-nums', full ? 'text-red-700' : 'text-muted')}>
+                  {full ? t('{n}/{max} full', { n: row.used, max: SLOT_CAPACITY }) : `${row.used}/${SLOT_CAPACITY}`}
+                </span>
+              </div>
+              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-coral-50">
+                <div
+                  className={cn('h-full rounded-full', full ? 'bg-red-500' : row.used === SLOT_CAPACITY - 1 ? 'bg-amber-500' : 'bg-coral-500')}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 
@@ -168,7 +226,7 @@ export default function Dashboard() {
             to={`${base === '/admin' ? '/admin/requests' : base}?tab=${status.toLowerCase()}`}
             className={cn(
               'rounded-3xl p-3 ring-1 transition md:p-4',
-              status === 'PENDING' ? 'bg-red-50 text-red-700 ring-red-200' : status === 'ASSIGNED' ? 'bg-amber-50 text-amber-800 ring-amber-200' : 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+              status === 'PENDING' ? 'bg-amber-50 text-amber-800 ring-amber-200' : status === 'ASSIGNED' ? 'bg-coral-50 text-coral-700 ring-coral-200' : 'bg-emerald-50 text-emerald-700 ring-emerald-200',
               tab === status ? 'ring-2' : 'opacity-80 hover:opacity-100',
             )}
           >
@@ -190,12 +248,13 @@ export default function Dashboard() {
         </Link>
       )}
       {!isDirector && <NotifyCard who="supervisor" className="mt-4 md:max-w-xl" />}
+      {(!isDirector || pickedBlock) && all.data && <SlotUsage requests={all.data} />}
 
       <div className="mt-8 flex items-end justify-between gap-4">
         <div>
           <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{t(tab === 'PENDING' ? 'Pending requests' : tab === 'ASSIGNED' ? 'Assigned requests' : 'Closed requests')}</h1>
           <p className="text-sm text-muted">
-            {t(tab === 'PENDING' ? 'Oldest first. Call a housekeeper, then mark it assigned.' : tab === 'ASSIGNED' ? 'Waiting for the student to confirm.' : 'Cleaned, cancelled or closed. Newest first.')}
+            {t(tab === 'PENDING' ? 'Oldest first. Call a housekeeper, then assign them here.' : tab === 'ASSIGNED' ? 'Waiting for the student to confirm.' : 'Cleaned, cancelled or closed. Newest first.')}
           </p>
         </div>
         <button

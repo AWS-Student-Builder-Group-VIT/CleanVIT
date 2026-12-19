@@ -1,4 +1,4 @@
-import { ChevronRight, MessageCircle, Plus, RotateCcw, Sparkles } from 'lucide-react'
+import { ChevronRight, MessageCircle, Plus, RotateCcw, Sparkles, X } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -7,7 +7,7 @@ import { useStudent } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
 import { useBlocks, useConfirmRequest, useMyRequests, useNow } from '@/lib/queries'
 import { isOpen, type CleaningRequest } from '@/lib/types'
-import { firstName, formatDay, formatTime, greeting, shortId } from '@/lib/utils'
+import { activeFreeTime, cn, firstName, formatDay, formatFreeTime, formatTime, greeting, shortId } from '@/lib/utils'
 import { AutoCloseNote, BeInRoomNote } from '@/components/FreeTime'
 import { NotifyCard } from '@/components/NotifyCard'
 import { RatingPicker } from '@/components/RatingPicker'
@@ -19,18 +19,25 @@ export function blockName(blocks: { id: string; name: string }[] | undefined, id
   return blocks?.find((b) => b.id === id)?.name ?? (id && /^[A-Z0-9]{1,3}$/i.test(id) ? t('{block}-block', { block: id }) : '')
 }
 
+/** One line under the title that says something useful for this request. */
+function rowDetail(r: CleaningRequest) {
+  if (isOpen(r.status)) return formatFreeTime(activeFreeTime(r.freeTimes))
+  if (r.status === 'DONE') return [r.workerName, r.rating ? '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating) : t('Not rated yet')].filter(Boolean).join(' · ')
+  if (r.closeReason) return t(r.closeReason)
+  if (r.status === 'CANCELLED') return t('Cancelled at {time}', { time: formatTime(r.doneAt) })
+  return `${formatTime(r.createdAt)}${r.doneAt ? ` → ${formatTime(r.doneAt)}` : ''}`
+}
+
 export function RequestRow({ r }: { r: CleaningRequest }) {
   return (
-    <Link to={`/student/requests/${r.id}`} className="flex items-center gap-3 rounded-3xl bg-white p-4 ring-1 ring-line transition hover:ring-coral-200">
+    <Link to={`/student/requests/${r.id}`} className="flex items-center gap-3 rounded-3xl bg-white p-4 shadow-[0_1px_2px_rgba(35,26,22,.04),0_4px_16px_rgba(35,26,22,.05)] ring-1 ring-line transition hover:ring-coral-200">
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="font-bold">{formatDay(r.createdAt)}</span>
-          <span className="text-sm text-muted">#{shortId(r.id)}</span>
+        <div className="flex items-baseline gap-2">
+          <span className="truncate font-bold">
+            {formatDay(r.createdAt)} · {areasLabel(r.areas) || t('Cleaning')}
+          </span>
         </div>
-        <p className="truncate text-sm text-muted">
-          {areasLabel(r.areas) || t('Cleaning')} · {formatTime(r.createdAt)}
-          {r.doneAt && ` → ${formatTime(r.doneAt)}`}
-        </p>
+        <p className={cn('truncate text-sm', r.status === 'DONE' && r.rating ? 'text-coral-600' : 'text-muted')}>{rowDetail(r)}</p>
       </div>
       {r.feedbackCount > 0 && (
         <span className="flex items-center gap-1 text-xs font-semibold text-muted">
@@ -38,8 +45,8 @@ export function RequestRow({ r }: { r: CleaningRequest }) {
           {r.feedbackCount}
         </span>
       )}
-      <StatusPill status={r.status} />
-      <ChevronRight className="size-4 text-muted" aria-hidden />
+      <StatusPill status={r.status} className="shrink-0" />
+      <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
     </Link>
   )
 }
@@ -101,20 +108,28 @@ export default function Home() {
           <Link to={`/student/requests/${active.id}`} className="block">
             <StatusTracker request={active} />
           </Link>
-          <BeInRoomNote request={active} />
-          <AutoCloseNote request={active} who="student" className="px-2" />
-          {active.status === 'ASSIGNED' ? (
+          <BeInRoomNote request={active} compact />
+          {active.status === 'ASSIGNED' && (
             <Button size="lg" className="h-14" onClick={() => setAsking(true)}>
               <Sparkles className="size-5" aria-hidden />
               {t('Mark cleaning done')}
             </Button>
-          ) : (
-            <p className="px-2 text-center text-sm text-muted">{t('You can mark it done once a housekeeper is assigned.')}</p>
           )}
-          <Button size="lg" variant="secondary" onClick={() => navigate(`/student/requests/${active.id}`)}>
-            <MessageCircle className="size-4" aria-hidden />
-            {t('Details and feedback')}
-          </Button>
+          <div className="grid grid-cols-2 gap-3">
+            <Button size="lg" variant="secondary" onClick={() => navigate(`/student/requests/${active.id}`)}>
+              <MessageCircle className="size-4" aria-hidden />
+              {t('Details')}
+            </Button>
+            {active.status === 'PENDING' || active.status === 'ASSIGNED' ? (
+              <Button size="lg" variant="secondary" className="text-red-700" onClick={() => navigate(`/student/requests/${active.id}#cancel`)}>
+                <X className="size-4" aria-hidden />
+                {t('Cancel')}
+              </Button>
+            ) : (
+              <span />
+            )}
+          </div>
+          <AutoCloseNote request={active} who="student" className="justify-center px-2 text-center" />
         </section>
       ) : (
         <motion.section initial={{ scale: 0.97, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>

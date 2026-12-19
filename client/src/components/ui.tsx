@@ -76,23 +76,23 @@ export function Card({ className, children }: { className?: string; children: Re
 }
 
 const statusStyle: Record<RequestStatus, string> = {
-  PENDING: 'bg-red-50 text-red-700 ring-red-200',
-  ASSIGNED: 'bg-amber-50 text-amber-800 ring-amber-200',
-  CLEANING_PENDING: 'bg-blue-50 text-blue-800 ring-blue-200',
+  PENDING: 'bg-amber-50 text-amber-800 ring-amber-200',
+  ASSIGNED: 'bg-coral-50 text-coral-700 ring-coral-200',
+  CLEANING_PENDING: 'bg-coral-50 text-coral-700 ring-coral-200',
   DONE: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
   REPORTED_UNCLEANED: 'bg-red-50 text-red-700 ring-red-200',
-  CANCELLED: 'bg-stone-100 text-stone-600 ring-stone-200',
-  NOT_DONE: 'bg-stone-100 text-stone-700 ring-stone-300',
+  CANCELLED: 'bg-red-50 text-red-700 ring-red-200',
+  NOT_DONE: 'bg-red-50 text-red-800 ring-red-300',
   UNCONFIRMED: 'bg-stone-100 text-stone-600 ring-stone-200',
 }
 const statusDot: Record<RequestStatus, string> = {
-  PENDING: 'bg-red-500',
-  ASSIGNED: 'bg-amber-500',
-  CLEANING_PENDING: 'bg-blue-500',
+  PENDING: 'bg-amber-500',
+  ASSIGNED: 'bg-coral-500',
+  CLEANING_PENDING: 'bg-coral-500',
   DONE: 'bg-emerald-500',
   REPORTED_UNCLEANED: 'bg-red-600',
-  CANCELLED: 'bg-stone-400',
-  NOT_DONE: 'bg-stone-500',
+  CANCELLED: 'bg-red-400',
+  NOT_DONE: 'bg-red-600',
   UNCONFIRMED: 'bg-stone-400',
 }
 export const statusLabel: Record<RequestStatus, string> = {
