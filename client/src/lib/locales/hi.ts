@@ -518,4 +518,5 @@ export const hi: Record<string, string> = {
   "{n}/{max} full": "{n}/{max} भरा",
   "Assign housekeeper": "हाउसकीपर भेजें",
   "Oldest first. Call a housekeeper, then assign them here.": "सबसे पुराने पहले। हाउसकीपर को बुलाएँ, फिर यहाँ असाइन करें।",
+  "My Timetable": "मेरा टाइमटेबल",
 }

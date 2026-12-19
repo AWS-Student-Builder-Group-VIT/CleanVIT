@@ -76,7 +76,7 @@ export default function Profile() {
               : 'text-muted hover:text-ink')
           }
         >
-          Profile
+          {t('Profile')}
         </button>
         <button
           type="button"
@@ -92,7 +92,7 @@ export default function Profile() {
               : 'text-muted hover:text-ink')
           }
         >
-          MY Timetable
+          {t('My Timetable')}
         </button>
       </div>
 
