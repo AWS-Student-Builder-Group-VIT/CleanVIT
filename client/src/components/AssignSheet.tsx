@@ -83,17 +83,17 @@ function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: (
     <form onSubmit={submit}>
       <h2 className="text-2xl font-extrabold">{t('Assign a housekeeper')}</h2>
       <div className="mt-4 grid grid-cols-2 gap-2">
-        <div className="flex items-center gap-2.5 rounded-2xl bg-coral-50 px-3.5 py-3 text-coral-900">
-          <DoorOpen className="size-5 shrink-0 text-coral-600" aria-hidden />
+        <div className="flex items-center gap-2.5 rounded-2xl bg-brand-50 px-3.5 py-3 text-brand-900">
+          <DoorOpen className="size-5 shrink-0 text-brand-600" aria-hidden />
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-coral-700">{t('Room')}</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-brand-700">{t('Room')}</div>
             <div className="truncate font-bold">{request.roomNo}</div>
           </div>
         </div>
-        <div className="flex items-center gap-2.5 rounded-2xl bg-coral-50 px-3.5 py-3 text-coral-900">
-          <Clock className="size-5 shrink-0 text-coral-600" aria-hidden />
+        <div className="flex items-center gap-2.5 rounded-2xl bg-brand-50 px-3.5 py-3 text-brand-900">
+          <Clock className="size-5 shrink-0 text-brand-600" aria-hidden />
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-coral-700">{t('Slot')}</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-brand-700">{t('Slot')}</div>
             <div className="text-sm font-bold leading-snug">{slotLabel(request) || t('Anytime')}</div>
           </div>
         </div>
@@ -117,8 +117,8 @@ function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: (
                   }}
                   className={
                     picked
-                      ? 'rounded-full bg-coral-500 px-3.5 py-2 text-sm font-semibold text-white'
-                      : 'rounded-full bg-white px-3.5 py-2 text-sm font-semibold ring-1 ring-line hover:ring-coral-300'
+                      ? 'rounded-full bg-brand-500 px-3.5 py-2 text-sm font-semibold text-ink'
+                      : 'rounded-full bg-white px-3.5 py-2 text-sm font-semibold ring-1 ring-line hover:ring-brand-300'
                   }
                 >
                   {w.name} · {w.empId}
@@ -179,7 +179,7 @@ export function WorkerCard({ request, className }: { request: CleaningRequest; c
   if (!request.workerName) return null
   return (
     <div className={`flex items-center gap-3 rounded-3xl bg-white p-4 ring-1 ring-line ${className ?? ''}`}>
-      <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-coral-50 text-coral-700">
+      <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-700">
         <UserRound className="size-5" aria-hidden />
       </span>
       <div className="min-w-0">

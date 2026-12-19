@@ -101,18 +101,18 @@ function Importer({ title, help, example, kind }: { title: string; help: string;
   return (
     <Card>
       <h2 className="flex items-center gap-2 text-lg font-bold">
-        <FileUp className="size-5 text-coral-600" aria-hidden />
+        <FileUp className="size-5 text-brand-600" aria-hidden />
         {title}
       </h2>
       <p className="mt-1 text-sm text-muted">{help}</p>
       <pre className="mt-3 overflow-x-auto rounded-2xl bg-sand p-3 text-xs text-ink/80">{example}</pre>
-      <label className="mt-4 flex h-11 cursor-pointer items-center justify-center gap-2 rounded-full bg-white px-5 text-[15px] font-semibold ring-1 ring-line hover:bg-coral-50">
+      <label className="mt-4 flex h-11 cursor-pointer items-center justify-center gap-2 rounded-full bg-white px-5 text-[15px] font-semibold ring-1 ring-line hover:bg-brand-50">
         <Upload className="size-4" aria-hidden />
         {file ? t('Pick another file') : t('Pick CSV file')}
         <input type="file" accept=".csv,text/csv,.txt" className="sr-only" onChange={onFile} />
       </label>
       {file && (
-        <div className="mt-3 rounded-2xl bg-coral-50 p-3 text-sm text-coral-900">
+        <div className="mt-3 rounded-2xl bg-brand-50 p-3 text-sm text-brand-900">
           {t('{file}: {n} rows ready', { file, n: ready })}
           {rows.length > ready && ` · ${t('{n} rows missing a column will be left out', { n: rows.length - ready })}`}
         </div>

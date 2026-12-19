@@ -1,10 +1,12 @@
 import { motion } from 'motion/react'
+import { UserRound } from 'lucide-react'
 import { isOpen, type CleaningRequest, type RequestStatus } from '@/lib/types'
-import { cn, formatTime } from '@/lib/utils'
-import { t } from '@/lib/i18n'
-import { statusLabel } from './ui'
+import { activeFreeTime, cn, formatFreeTime, formatTime } from '@/lib/utils'
+import { areasLabel, t } from '@/lib/i18n'
+import { useNow } from '@/lib/queries'
+import { StatusPill } from './ui'
 
-const STEPS = ['PENDING', 'ASSIGNED', 'DONE'] as const
+const STEPS = ['Booked', 'Assigned', 'Cleaning', 'Done'] as const
 
 const copy: Record<RequestStatus, string> = {
   PENDING: 'Waiting for your supervisor to assign a housekeeper',
@@ -17,40 +19,85 @@ const copy: Record<RequestStatus, string> = {
   UNCONFIRMED: 'Closed because it was never marked done',
 }
 
-/** The big coral status block: current status, three animated bars, and when it changed. */
+function stepOf(r: CleaningRequest) {
+  if (r.status === 'DONE') return 3
+  if (r.status === 'CLEANING_PENDING') return 2
+  if (r.status === 'ASSIGNED' || (!isOpen(r.status) && r.assignedAt)) return 1
+  return 0
+}
+
+/**
+ * The request card: what and when first (that's what a student needs), then a labelled
+ * 4-step tracker, then the housekeeper once one is assigned.
+ */
 export function StatusTracker({ request, compact }: { request: CleaningRequest; compact?: boolean }) {
-  // Closed without cleaning (cancelled etc.): show how far it got before it stopped.
-  const step = request.status === 'DONE' ? 2 : request.status === 'ASSIGNED' || (!isOpen(request.status) && request.assignedAt) ? 1 : 0
-  const since = !isOpen(request.status) ? request.doneAt : request.status === 'ASSIGNED' ? request.assignedAt : request.createdAt
+  const now = useNow(60_000)
+  const open = isOpen(request.status)
+  const step = stepOf(request)
+  const active = activeFreeTime(request.freeTimes, now)
+  const next = active ? request.freeTimes[request.freeTimes.indexOf(active) + 1] : undefined
+  const since = !open ? request.doneAt : request.status === 'ASSIGNED' ? request.assignedAt : request.createdAt
   return (
-    <div className={cn('rounded-[28px] bg-coral-50 text-coral-900', compact ? 'p-4' : 'p-5')}>
-      <div className="text-xs font-semibold text-coral-700">{t('Right now')}</div>
+    <div className={cn('rounded-[28px] bg-brand-50 text-brand-900 ring-1 ring-brand-100', compact ? 'p-4' : 'p-5')}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="truncate text-sm font-semibold text-brand-800">{areasLabel(request.areas) || t('Cleaning')}</span>
+        <StatusPill status={request.status} className="shrink-0 bg-white" />
+      </div>
       <motion.div
         key={request.status}
-        initial={{ opacity: 0, y: 8 }}
+        initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
-        className={cn('font-bold tracking-tight', compact ? 'text-2xl' : 'text-3xl')}
+        className={cn('mt-1 font-bold tracking-tight text-brand-900', compact ? 'text-xl' : 'text-2xl')}
       >
-        {t(statusLabel[request.status])}
+        {open ? formatFreeTime(active) : t(copy[request.status])}
       </motion.div>
-      <p className="mt-1 text-sm text-coral-800">{t(copy[request.status])}</p>
-      {request.closeReason && <p className="mt-1 text-sm font-semibold text-coral-900">{t('Reason: {reason}', { reason: t(request.closeReason) })}</p>}
-      <div className="mt-4 flex gap-1.5" aria-label={t('Step {n} of 3', { n: step + 1 })}>
-        {STEPS.map((s, i) => (
-          <div key={s} className="h-2 flex-1 overflow-hidden rounded-full bg-coral-200/70">
-            <motion.div
-              className="h-full origin-left rounded-full bg-coral-500"
-              initial={{ scaleX: 0 }}
-              animate={{ scaleX: i <= step ? 1 : 0 }}
-              transition={{ delay: 0.15 + i * 0.18, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-            />
+      {open && next && <p className="text-sm text-brand-700">{t('Backup: {time}', { time: formatFreeTime(next) })}</p>}
+      {open && <p className="mt-0.5 text-sm text-brand-700">{t(copy[request.status])}</p>}
+      {request.closeReason && <p className="mt-1 text-sm font-semibold text-brand-900">{t('Reason: {reason}', { reason: t(request.closeReason) })}</p>}
+
+      <ol className="mt-4 grid grid-cols-4" aria-label={t('Step {n} of 4', { n: step + 1 })}>
+        {STEPS.map((label, i) => {
+          const done = i < step || (i === step && request.status === 'DONE')
+          const current = i === step && request.status !== 'DONE'
+          return (
+            <li key={label} className="relative flex flex-col items-center text-center">
+              {i > 0 && (
+                <span aria-hidden className="absolute right-1/2 top-[6px] h-0.5 w-full -translate-x-[7px] overflow-hidden rounded bg-brand-200">
+                  <motion.span
+                    className="block h-full origin-left bg-brand-500"
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: i <= step ? 1 : 0 }}
+                    transition={{ delay: 0.1 + i * 0.15, duration: 0.4 }}
+                  />
+                </span>
+              )}
+              <span
+                className={cn(
+                  'relative z-10 size-3.5 rounded-full',
+                  done ? 'bg-brand-500' : current ? 'bg-white ring-[3px] ring-brand-500' : 'bg-brand-200',
+                )}
+              />
+              <span className={cn('mt-1.5 text-[11px] font-semibold', i <= step ? 'text-brand-800' : 'text-muted')}>{t(label)}</span>
+            </li>
+          )
+        })}
+      </ol>
+      <p className="mt-2 text-right text-xs font-medium text-brand-700">{t('since {time}', { time: formatTime(since) })}</p>
+
+      {request.workerName && (
+        <div className="mt-3 flex items-center gap-3 border-t border-brand-100 pt-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-brand-700">
+            <UserRound className="size-4" aria-hidden />
+          </span>
+          <div className="min-w-0 text-sm">
+            <div className="truncate font-bold text-brand-900">{request.workerName}</div>
+            <div className="text-brand-700">
+              {t('Housekeeper')}
+              {request.workerEmpId ? ` · ${request.workerEmpId}` : ''}
+            </div>
           </div>
-        ))}
-      </div>
-      <div className="mt-2 flex justify-between text-xs font-medium text-coral-700">
-        <span>{t('Step {n} of 3', { n: step + 1 })}</span>
-        <span>{t('since {time}', { time: formatTime(since) })}</span>
-      </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -77,7 +124,7 @@ export function Timeline({ request }: { request: CleaningRequest }) {
     <ol className="space-y-3">
       {rows.map((r) => (
         <li key={r.label} className="flex items-center gap-3 text-sm">
-          <span className={cn('size-2.5 rounded-full', r.at ? 'bg-coral-500' : 'bg-line')} />
+          <span className={cn('size-2.5 rounded-full', r.at ? 'bg-brand-500' : 'bg-line')} />
           <span className={cn('flex-1', r.at ? 'text-ink' : 'text-muted')}>{t(r.label)}</span>
           <span className="whitespace-nowrap font-semibold tabular-nums text-muted">{formatTime(r.at)}</span>
         </li>

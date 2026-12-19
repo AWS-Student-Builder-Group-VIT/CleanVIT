@@ -72,7 +72,7 @@ export default function Privacy() {
       <Section title="Contact">
         <p>
           Questions or deletion requests: open an issue at{' '}
-          <a href={REPO} className="font-semibold text-coral-600 underline" target="_blank" rel="noreferrer">
+          <a href={REPO} className="font-semibold text-brand-700 underline" target="_blank" rel="noreferrer">
             github.com/AWS-Student-Builder-Group-VIT/CleanVIT
           </a>{' '}
           or speak to any member of the AWS Student Builder Group VIT.

@@ -104,7 +104,7 @@ function DayPicker({ day, value, onChange, now }: { day: Day; value: DayChoice; 
   const tile = (selected: boolean) =>
     cn(
       'flex h-14 flex-col items-center justify-center rounded-2xl text-sm font-bold transition active:scale-95',
-      selected ? 'bg-coral-500 text-white' : 'bg-white text-ink ring-1 ring-line hover:ring-coral-300',
+      selected ? 'bg-brand-500 text-ink' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
     )
 
   return (
@@ -121,7 +121,7 @@ function DayPicker({ day, value, onChange, now }: { day: Day; value: DayChoice; 
               return (
                 <button key={key} type="button" aria-pressed={value.slot === key} onClick={() => onChange({ ...value, slot: key })} className={tile(value.slot === key)}>
                   <span className="whitespace-nowrap">{formatRange(s.from, s.to)}</span>
-                  {isNow && <span className={cn('text-[11px] font-semibold', value.slot === key ? 'text-coral-100' : 'text-coral-600')}>{t('Free now')}</span>}
+                  {isNow && <span className={cn('text-[11px] font-semibold', value.slot === key ? 'text-ink/70' : 'text-brand-700')}>{t('Free now')}</span>}
                 </button>
               )
             })}
@@ -181,11 +181,11 @@ export function FreeTimePicker({ value, onChange }: { value: FreeTimeValue; onCh
   return (
     <fieldset>
       <legend className="mb-1 flex items-center gap-2 text-sm font-semibold">
-        <Clock className="size-4 text-coral-500" aria-hidden />
+        <Clock className="size-4 text-brand-500" aria-hidden />
         {t('When are you free?')}
       </legend>
-      <p className="mb-3 flex gap-2 rounded-2xl bg-coral-50 px-4 py-3 text-sm text-coral-900">
-        <Info className="mt-0.5 size-4 shrink-0 text-coral-600" aria-hidden />
+      <p className="mb-3 flex gap-2 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-900">
+        <Info className="mt-0.5 size-4 shrink-0 text-brand-600" aria-hidden />
         <span>
           <b className="font-bold">{t('Give a time for today and for tomorrow.')}</b> {t("If the housekeeper can't come today, they come in your time tomorrow. Please be in your room then.")}
         </span>

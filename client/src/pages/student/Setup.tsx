@@ -36,7 +36,7 @@ export default function Setup() {
       <form onSubmit={submit} className="flex flex-1 flex-col">
         <LanguagePicker className="mt-5 justify-end" />
         <div className="mt-8">
-          <p className="text-sm font-semibold text-coral-600">{t('Hi {name}', { name: firstName(user.name) })}</p>
+          <p className="text-sm font-semibold text-brand-700">{t('Hi {name}', { name: firstName(user.name) })}</p>
           <h1 className="mt-1 text-[34px] font-extrabold leading-tight tracking-tight">{t('Where do you stay?')}</h1>
           <p className="mt-2 text-muted">{t("We send your requests to your block's supervisor. You only do this once.")}</p>
         </div>

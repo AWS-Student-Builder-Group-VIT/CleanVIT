@@ -42,11 +42,11 @@ export function FeedbackThread({ requestId, viewer }: { requestId: string; viewe
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   className={cn(
                     'max-w-[85%] rounded-3xl px-4 py-2.5 text-[15px]',
-                    mine ? 'self-end rounded-br-md bg-coral-500 text-white' : 'self-start rounded-bl-md bg-white ring-1 ring-line',
+                    mine ? 'self-end rounded-br-md bg-brand-500 text-ink' : 'self-start rounded-bl-md bg-white ring-1 ring-line',
                   )}
                 >
                   <p>{f.message}</p>
-                  <p className={cn('mt-0.5 text-xs', mine ? 'text-coral-100' : 'text-muted')}>
+                  <p className={cn('mt-0.5 text-xs', mine ? 'text-ink/60' : 'text-muted')}>
                     {mine ? t('You') : (f.authorName ?? (f.authorRole === 'student' ? t('Student') : t('Supervisor')))} · {formatDay(f.createdAt)} {formatTime(f.createdAt)}
                   </p>
                 </motion.li>
@@ -71,7 +71,7 @@ export function FeedbackThread({ requestId, viewer }: { requestId: string; viewe
             if (e.key === 'Enter' && !e.shiftKey) send(e)
           }}
           placeholder={viewer === 'student' ? t('The bathroom was missed') : t('Housekeeper will come at 2 PM')}
-          className="max-h-32 min-h-12 flex-1 resize-none rounded-3xl bg-white px-4 py-3 text-base ring-1 ring-line placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-coral-400"
+          className="max-h-32 min-h-12 flex-1 resize-none rounded-3xl bg-white px-4 py-3 text-base ring-1 ring-line placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-brand-400"
         />
         <Button type="submit" size="icon" loading={post.isPending} aria-label={t('Send message')}>
           {!post.isPending && <SendHorizontal className="size-5" />}

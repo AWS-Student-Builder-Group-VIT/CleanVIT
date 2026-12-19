@@ -11,10 +11,10 @@ const button = cva(
   {
     variants: {
       variant: {
-        primary: 'bg-coral-500 text-white hover:bg-coral-600 shadow-[0_6px_16px_-6px_rgba(216,90,48,0.6)]',
-        secondary: 'bg-white text-ink ring-1 ring-line hover:bg-coral-50',
-        soft: 'bg-coral-50 text-coral-800 hover:bg-coral-100',
-        ghost: 'text-muted hover:bg-coral-50 hover:text-ink',
+        primary: 'bg-brand-500 text-ink hover:bg-brand-400 shadow-[0_6px_16px_-6px_rgba(255,153,0,0.55)]',
+        secondary: 'bg-white text-ink ring-1 ring-line hover:bg-brand-50',
+        soft: 'bg-brand-50 text-brand-800 hover:bg-brand-100',
+        ghost: 'text-muted hover:bg-brand-50 hover:text-ink',
         success: 'bg-emerald-600 text-white hover:bg-emerald-700',
       },
       size: {
@@ -47,7 +47,7 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
     <input
       ref={ref}
       className={cn(
-        'h-12 w-full rounded-2xl bg-white px-4 text-base ring-1 ring-line placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-coral-400',
+        'h-12 w-full rounded-2xl bg-white px-4 text-base ring-1 ring-line placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-brand-400',
         className,
       )}
       {...props}
@@ -63,7 +63,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
     <textarea
       ref={ref}
       className={cn(
-        'min-h-24 w-full resize-none rounded-2xl bg-white p-4 text-base ring-1 ring-line placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-coral-400',
+        'min-h-24 w-full resize-none rounded-2xl bg-white p-4 text-base ring-1 ring-line placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-brand-400',
         className,
       )}
       {...props}
@@ -76,23 +76,23 @@ export function Card({ className, children }: { className?: string; children: Re
 }
 
 const statusStyle: Record<RequestStatus, string> = {
-  PENDING: 'bg-red-50 text-red-700 ring-red-200',
-  ASSIGNED: 'bg-amber-50 text-amber-800 ring-amber-200',
-  CLEANING_PENDING: 'bg-blue-50 text-blue-800 ring-blue-200',
-  DONE: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-  REPORTED_UNCLEANED: 'bg-red-50 text-red-700 ring-red-200',
-  CANCELLED: 'bg-stone-100 text-stone-600 ring-stone-200',
-  NOT_DONE: 'bg-stone-100 text-stone-700 ring-stone-300',
+  PENDING: 'bg-sky-50 text-sky-800 ring-sky-200',
+  ASSIGNED: 'bg-purple-50 text-purple-800 ring-purple-200',
+  CLEANING_PENDING: 'bg-purple-50 text-purple-800 ring-purple-200',
+  DONE: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
+  REPORTED_UNCLEANED: 'bg-fuchsia-50 text-fuchsia-800 ring-fuchsia-200',
+  CANCELLED: 'bg-stone-100 text-stone-700 ring-stone-200',
+  NOT_DONE: 'bg-fuchsia-50 text-fuchsia-800 ring-fuchsia-300',
   UNCONFIRMED: 'bg-stone-100 text-stone-600 ring-stone-200',
 }
 const statusDot: Record<RequestStatus, string> = {
-  PENDING: 'bg-red-500',
-  ASSIGNED: 'bg-amber-500',
-  CLEANING_PENDING: 'bg-blue-500',
-  DONE: 'bg-emerald-500',
-  REPORTED_UNCLEANED: 'bg-red-600',
+  PENDING: 'bg-aws-blue',
+  ASSIGNED: 'bg-aws-purple',
+  CLEANING_PENDING: 'bg-aws-purple',
+  DONE: 'bg-aws-mint',
+  REPORTED_UNCLEANED: 'bg-aws-magenta',
   CANCELLED: 'bg-stone-400',
-  NOT_DONE: 'bg-stone-500',
+  NOT_DONE: 'bg-aws-magenta',
   UNCONFIRMED: 'bg-stone-400',
 }
 export const statusLabel: Record<RequestStatus, string> = {
@@ -123,7 +123,7 @@ export function Chip({ selected, onClick, children }: { selected: boolean; onCli
       aria-pressed={selected}
       className={cn(
         'h-10 rounded-full px-4 text-sm font-semibold transition active:scale-95',
-        selected ? 'bg-coral-500 text-white' : 'bg-white text-muted ring-1 ring-line hover:text-ink',
+        selected ? 'bg-brand-500 text-ink' : 'bg-white text-muted ring-1 ring-line hover:text-ink',
       )}
     >
       {children}
@@ -177,7 +177,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
 
 export function Spinner({ className }: { className?: string }) {
   return (
-    <div className={cn('flex justify-center py-10 text-coral-500', className)}>
+    <div className={cn('flex justify-center py-10 text-brand-500', className)}>
       <Loader2 className="size-6 animate-spin" aria-label={t('Loading')} />
     </div>
   )

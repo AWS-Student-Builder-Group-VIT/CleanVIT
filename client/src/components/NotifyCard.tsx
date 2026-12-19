@@ -45,7 +45,7 @@ export function NotifyCard({ who, className }: { who: 'student' | 'supervisor'; 
 
   return (
     <div className={cn('relative flex gap-3 rounded-3xl bg-white p-4 pr-11 ring-1 ring-line', className)}>
-      <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-coral-50 text-coral-600">
+      <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600">
         {state === 'denied' ? <BellOff className="size-5" aria-hidden /> : <Bell className="size-5" aria-hidden />}
       </span>
       <div className="min-w-0 text-sm">

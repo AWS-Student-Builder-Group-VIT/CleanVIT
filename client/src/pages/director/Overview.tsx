@@ -50,7 +50,7 @@ export default function Overview() {
     <th scope="col" className={cn('px-3 py-3 font-semibold', className)} aria-sort={sort.key === key ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
       <button type="button" onClick={() => sortBy(key)} className="inline-flex items-center gap-1 hover:text-ink">
         {label}
-        <ArrowDownUp className={cn('size-3', sort.key === key ? 'text-coral-600' : 'opacity-40')} aria-hidden />
+        <ArrowDownUp className={cn('size-3', sort.key === key ? 'text-brand-600' : 'opacity-40')} aria-hidden />
       </button>
     </th>
   )
@@ -98,10 +98,10 @@ export default function Overview() {
               value={fmtMin(tot.avgAssignMinutes)}
               sub={tot.avgStudentResponseMinutes === null ? t('average') : t('Students reply in {time}', { time: fmtMin(tot.avgStudentResponseMinutes) })}
             />
-            <Link to="/admin/approvals" className="rounded-3xl bg-white p-4 ring-1 ring-line transition hover:ring-coral-300">
+            <Link to="/admin/approvals" className="rounded-3xl bg-white p-4 ring-1 ring-line transition hover:ring-brand-300">
               <div className="text-2xl font-extrabold tabular-nums">{tot.pendingApprovals}</div>
               <div className="text-sm font-semibold text-muted">{t('Waiting for approval')}</div>
-              <div className="mt-1 flex items-center gap-1 text-xs font-semibold text-coral-700">
+              <div className="mt-1 flex items-center gap-1 text-xs font-semibold text-brand-700">
                 {t('Open approvals')}
                 <ChevronRight className="size-3.5" aria-hidden />
               </div>
@@ -128,9 +128,9 @@ export default function Overview() {
                 </thead>
                 <tbody>
                   {rows.map((b) => (
-                    <tr key={b.blockId} onClick={() => openBlock(b.blockId)} className="cursor-pointer border-b border-line/60 last:border-0 hover:bg-coral-50/50">
+                    <tr key={b.blockId} onClick={() => openBlock(b.blockId)} className="cursor-pointer border-b border-line/60 last:border-0 hover:bg-brand-50/50">
                       <th scope="row" className="py-3 pl-5 pr-3 font-bold">
-                        <button type="button" onClick={(e) => (e.stopPropagation(), openBlock(b.blockId))} className="flex items-center gap-2 whitespace-nowrap text-left hover:text-coral-700">
+                        <button type="button" onClick={(e) => (e.stopPropagation(), openBlock(b.blockId))} className="flex items-center gap-2 whitespace-nowrap text-left hover:text-brand-700">
                           {b.blockName}
                           {needsLook(b) && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
@@ -147,7 +147,7 @@ export default function Overview() {
                         ) : (
                           <div className="flex items-center gap-2" title={t('{done} of {n} finished', { done: b.done, n: b.done + b.failed })}>
                             <div className="h-2 w-20 overflow-hidden rounded-full bg-sand" aria-hidden>
-                              <div className="h-full rounded-full bg-coral-500" style={{ width: `${b.doneRate}%` }} />
+                              <div className="h-full rounded-full bg-brand-500" style={{ width: `${b.doneRate}%` }} />
                             </div>
                             <span className="tabular-nums font-semibold">{b.doneRate}%</span>
                           </div>
@@ -160,7 +160,7 @@ export default function Overview() {
                           <span className="text-muted">–</span>
                         ) : (
                           <span className="inline-flex items-center gap-1">
-                            <Star className="size-3.5 fill-coral-500 text-coral-500" aria-hidden />
+                            <Star className="size-3.5 fill-brand-500 text-brand-500" aria-hidden />
                             {b.avgRating}
                             {b.lowRatings > 0 && <span className="text-xs text-muted">({t('{n} low', { n: b.lowRatings })})</span>}
                           </span>
@@ -191,7 +191,7 @@ function Tile({ label, value, sub, icon }: { label: string; value: string | numb
   return (
     <div className="rounded-3xl bg-white p-4 ring-1 ring-line">
       <div className="flex items-center gap-1 text-2xl font-extrabold tabular-nums">
-        {icon && <Star className="size-5 fill-coral-500 text-coral-500" aria-hidden />}
+        {icon && <Star className="size-5 fill-brand-500 text-brand-500" aria-hidden />}
         {value}
       </div>
       <div className="text-sm font-semibold text-muted">{label}</div>

@@ -108,7 +108,7 @@ export default function NewRequest() {
         <form onSubmit={submit} className="space-y-6">
           {repeat && (
             <p className="flex items-center gap-2 rounded-2xl bg-white px-4 py-3 text-sm ring-1 ring-line">
-              <RotateCcw className="size-4 shrink-0 text-coral-600" aria-hidden />
+              <RotateCcw className="size-4 shrink-0 text-brand-600" aria-hidden />
               {t('Filled in from request #{id}. Check the times, then send.', { id: shortId(repeat.id) })}
             </p>
           )}
@@ -134,8 +134,8 @@ export default function NewRequest() {
                   className={cn(
                     'flex flex-col items-center gap-1.5 rounded-2xl border p-3 text-xs font-bold transition',
                     serviceType === type
-                      ? 'border-coral-500 bg-coral-50 text-coral-700 ring-1 ring-coral-500'
-                      : 'border-line bg-white text-ink hover:border-coral-300',
+                      ? 'border-brand-500 bg-brand-50 text-brand-700 ring-1 ring-brand-500'
+                      : 'border-line bg-white text-ink hover:border-brand-300',
                   )}
                 >
                   <Icon className="size-5" />
@@ -147,15 +147,15 @@ export default function NewRequest() {
 
           {/* Dynamic Location Card */}
           {serviceType !== 'CORRIDOR_CLEANING' ? (
-            <div className="flex items-center gap-3 rounded-3xl bg-coral-50 p-4 text-coral-900">
-              <DoorOpen className="size-6 text-coral-600" aria-hidden />
+            <div className="flex items-center gap-3 rounded-3xl bg-brand-50 p-4 text-brand-900">
+              <DoorOpen className="size-6 text-brand-600" aria-hidden />
               <div className="flex-1">
-                <div className="text-xs font-semibold text-coral-700">{t('Room')} · Floor {activeFloor}</div>
+                <div className="text-xs font-semibold text-brand-700">{t('Room')} · Floor {activeFloor}</div>
                 <div className="text-lg font-bold">
                   {blockName(blocks.data, user.blockId)} · {user.roomNo}
                 </div>
               </div>
-              <Link to="/student/profile" className="text-sm font-semibold text-coral-700 underline-offset-4 hover:underline">
+              <Link to="/student/profile" className="text-sm font-semibold text-brand-700 underline-offset-4 hover:underline">
                 {t('Change')}
               </Link>
             </div>
@@ -202,7 +202,7 @@ export default function NewRequest() {
                         onClick={() => (setError(''), setWing(w))}
                         className={cn(
                           'h-12 rounded-2xl text-sm font-bold transition active:scale-95',
-                          wing === w ? 'bg-coral-500 text-white' : 'bg-white text-ink ring-1 ring-line hover:ring-coral-300',
+                          wing === w ? 'bg-brand-500 text-ink' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
                         )}
                       >
                         {t(`Wing ${w}`)}
@@ -226,7 +226,7 @@ export default function NewRequest() {
                     onClick={() => (setError(''), setDustbinWing(w))}
                     className={cn(
                       'h-12 rounded-2xl text-sm font-bold transition active:scale-95',
-                      dustbinWing === w ? 'bg-coral-500 text-white' : 'bg-white text-ink ring-1 ring-line hover:ring-coral-300',
+                      dustbinWing === w ? 'bg-brand-500 text-ink' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
                     )}
                   >
                     {t(`Wing ${w}`)}
@@ -255,7 +255,7 @@ export default function NewRequest() {
                       }}
                       className={cn(
                         'rounded-full px-3 py-1 text-xs font-semibold',
-                        slotDate === d ? 'bg-coral-500 text-white' : 'bg-white text-muted ring-1 ring-line',
+                        slotDate === d ? 'bg-brand-500 text-ink' : 'bg-white text-muted ring-1 ring-line',
                       )}
                     >
                       {offset === 0 ? 'Today' : 'Tomorrow'}
@@ -282,8 +282,8 @@ export default function NewRequest() {
                       s.isFull
                         ? 'cursor-not-allowed border-stone-200 bg-stone-100 text-stone-400'
                         : isSelected
-                          ? 'border-coral-500 bg-coral-50 ring-1 ring-coral-500'
-                          : 'border-line bg-white hover:border-coral-300',
+                          ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500'
+                          : 'border-line bg-white hover:border-brand-300',
                     )}
                   >
                     <span className="text-xs font-bold">{s.label}</span>

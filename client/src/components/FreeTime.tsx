@@ -32,14 +32,35 @@ export function FreeTimeBadge({ request, className }: { request: CleaningRequest
 }
 
 /** Reminder for the student: be in the room at the time they picked. */
-export function BeInRoomNote({ request }: { request: CleaningRequest }) {
+export function BeInRoomNote({ request, compact }: { request: CleaningRequest; compact?: boolean }) {
   const now = useNow(60_000)
   if (!isOpen(request.status)) return null
   const active = activeFreeTime(request.freeTimes, now)
   const state = freeTimeState(active, now)
+  if (compact) {
+    return (
+      <div className="flex items-center gap-3 rounded-3xl bg-white p-4 ring-1 ring-line">
+        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600">
+          <DoorOpen className="size-5" aria-hidden />
+        </span>
+        <div className="min-w-0 text-sm">
+          <p className="font-bold">{state === 'past' ? t('Your free time has passed') : t('Be in room {room}', { room: request.roomNo })}</p>
+          <p className="text-muted">
+            {state === 'now'
+              ? t("That's now. The housekeeper comes in this window.")
+              : state === 'past'
+                ? t("Tell your supervisor when you'll be in the room next.")
+                : state === 'anytime'
+                  ? t('The housekeeper may come between 8 AM and 6 PM.')
+                  : t('The housekeeper comes in this window.')}
+          </p>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="flex gap-3 rounded-3xl bg-white p-4 ring-1 ring-line">
-      <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-coral-50 text-coral-600">
+      <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600">
         <DoorOpen className="size-5" aria-hidden />
       </span>
       <div className="text-sm">

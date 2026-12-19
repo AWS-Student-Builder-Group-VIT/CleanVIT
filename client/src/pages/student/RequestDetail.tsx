@@ -29,7 +29,8 @@ export default function RequestDetail() {
   const [reporting, setReporting] = useState(false)
   const [reportReason, setReportReason] = useState('')
   const [createFollowUp, setCreateFollowUp] = useState(true)
-  const [cancelling, setCancelling] = useState(false)
+  // Home's Cancel button links here with #cancel to open the sheet straight away.
+  const [cancelling, setCancelling] = useState(() => window.location.hash === '#cancel')
   const [rating, setRating] = useState<RatingInput | null>(null)
   const [rateOpen, setRateOpen] = useState(false)
   const now = useNow()
@@ -266,7 +267,7 @@ export default function RequestDetail() {
             type="checkbox"
             checked={createFollowUp}
             onChange={(e) => setCreateFollowUp(e.target.checked)}
-            className="size-4 accent-[#D85A30]"
+            className="size-4 accent-brand-500"
           />
           Automatically create a follow-up cleaning request
         </label>
