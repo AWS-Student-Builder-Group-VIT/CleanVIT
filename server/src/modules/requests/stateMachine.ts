@@ -9,6 +9,7 @@ import {
 import { getEnv } from '../../config/env.js';
 import { Errors } from '../../lib/errors.js';
 import {
+  DEFAULT_TIME_SLOTS,
   extractFloorFromRoom,
   normalizeSlotDate,
   reserveFloorGroupSlot,
@@ -34,6 +35,34 @@ export type TransitionActor =
   | { type: 'CLEANER'; userId: string }
   | { type: 'SUPERVISOR'; userId: string; blockId: string }
   | { type: 'SYSTEM' };
+
+const SLOT_DAYS_AHEAD = 7;
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+/**
+ * A booked slot must be a real configured slot (start and end together), dated from today
+ * (India time) up to a week ahead. Anything else would dodge the per-slot capacity count.
+ */
+async function validateSlot(
+  tx: Prisma.TransactionClient,
+  payload: { slotDate?: string; slotStart?: string; slotEnd?: string },
+): Promise<void> {
+  const given = [payload.slotDate, payload.slotStart, payload.slotEnd].filter(Boolean).length;
+  if (given === 0) return;
+  if (given !== 3) throw Errors.badRequest('INVALID_SLOT', 'Send the slot date, start and end together');
+
+  const configured = await tx.timeSlotConfig.findMany({ where: { isActive: true }, select: { startTime: true, endTime: true } });
+  const slots = configured.length > 0 ? configured : DEFAULT_TIME_SLOTS;
+  if (!slots.some((s) => s.startTime === payload.slotStart && s.endTime === payload.slotEnd)) {
+    throw Errors.badRequest('INVALID_SLOT', 'That time slot does not exist');
+  }
+
+  const today = new Date(Date.now() + IST_OFFSET_MS).toISOString().slice(0, 10);
+  const last = new Date(Date.now() + IST_OFFSET_MS + SLOT_DAYS_AHEAD * 86_400_000).toISOString().slice(0, 10);
+  if (payload.slotDate! < today || payload.slotDate! > last) {
+    throw Errors.badRequest('INVALID_SLOT', `Pick a slot from today up to ${SLOT_DAYS_AHEAD} days ahead`);
+  }
+}
 
 export interface TransitionPayload {
   note?: string;
@@ -112,8 +141,11 @@ export async function createRequest(
 
   try {
     return await prisma.$transaction(async (tx) => {
+      await validateSlot(tx, payload);
       let blockId = actor.blockId;
-      let floor = payload.floor;
+      // Room and dustbin cleaning are on the student's own floor: never trust a floor the app
+      // sends for them (it would let a student use up another floor group's slots).
+      let floor = serviceType === 'CORRIDOR_CLEANING' ? payload.floor : undefined;
 
       if (actor.roomId && (!blockId || floor === undefined)) {
         const room = await tx.room.findUnique({

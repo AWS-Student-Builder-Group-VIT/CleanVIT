@@ -66,7 +66,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
 
   const app = Fastify({
     logger: loggerOption,
-    trustProxy: true,
+    // One hop: the host's own proxy. `true` would believe any X-Forwarded-For the client sends
+    // and let it dodge the rate limits by faking a new address each time.
+    trustProxy: (_address: string, hop: number) => hop === 0,
     bodyLimit: 100 * 1024, // 100 KB
     requestTimeout: 30_000,
   });
@@ -76,7 +78,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
 
   registerErrorHandler(app);
   await registerSecurityPlugins(app);
-  await registerSwagger(app);
+  // The API map (/docs, /openapi.json) is for developers: not served in production,
+  // where it would hand attackers a list of every route and field.
+  if (getEnv().NODE_ENV !== 'production') await registerSwagger(app);
   registerAuthContext(app, prisma);
 
   const typedApp = app.withTypeProvider<ZodTypeProvider>();

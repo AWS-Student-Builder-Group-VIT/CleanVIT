@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -20,10 +20,12 @@ const feedbackItemSchema = z.object({
   createdAt: z.date(),
 });
 
+type SessionUser = NonNullable<FastifyRequest['session']>['user'];
+
 async function resolveAuthorizedRequest(
   prisma: PrismaClient,
   requestId: string,
-  user: NonNullable<import('fastify').FastifyRequest['session']>['user'],
+  user: SessionUser,
 ) {
   const req = await prisma.request.findUnique({
     where: { id: requestId },

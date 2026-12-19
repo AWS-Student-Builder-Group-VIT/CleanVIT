@@ -319,10 +319,16 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
       const session = requireRole(request, ...DIRECTOR_ROLES);
       const user = await prisma.user.findUnique({
         where: { id: request.params.id },
-        select: { id: true },
+        select: { id: true, role: true },
       });
       if (!user) {
         throw Errors.notFound('User not found');
+      }
+      if (user.id === session.userId) {
+        throw Errors.badRequest('CANNOT_CHANGE_SELF', 'You cannot switch off your own account');
+      }
+      if (user.role === 'SUPERADMIN' && session.user.role !== 'SUPERADMIN') {
+        throw Errors.forbidden('FORBIDDEN', 'Only the MH Director can change this account');
       }
 
       const updated = await prisma.user.update({
@@ -596,6 +602,10 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
       }
       if (changeReq.status !== 'PENDING_APPROVAL') {
         throw Errors.conflict('ALREADY_DECIDED', 'Room change request already decided');
+      }
+      // Moving someone INTO another hostel is that hostel's (or the Director's) call.
+      if (!isDirector(session) && changeReq.requestedRoom.blockId !== ownBlock) {
+        throw Errors.forbidden('OTHER_HOSTEL', 'The new room is in another hostel: its supervisor or the MH Director must approve this move');
       }
 
       await prisma.$transaction(async (tx) => {

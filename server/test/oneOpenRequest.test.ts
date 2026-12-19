@@ -47,7 +47,7 @@ describe('One open request per student, across room, dustbin and corridor', () =
     const corridor = await book('CORRIDOR_CLEANING', '11:00');
     expect(corridor.statusCode).toBe(409);
     expect(corridor.json().error.code).toBe('OPEN_REQUEST_EXISTS');
-    const dustbin = await book('DUSTBIN_CLEANING', '12:00');
+    const dustbin = await book('DUSTBIN_CLEANING', '14:00');
     expect(dustbin.statusCode).toBe(409);
 
     await app.inject({ method: 'POST', url: `/requests/${room.json().id}/cancel`, headers: { authorization: auth } });

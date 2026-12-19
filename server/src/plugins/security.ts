@@ -39,11 +39,13 @@ export async function registerSecurityPlugins(app: FastifyInstance): Promise<voi
     global: true,
     max: 100,
     timeWindow: '1 minute',
-    errorResponseBuilder: () => ({
-      error: {
-        code: 'RATE_LIMITED',
-        message: 'Too many requests, please try again later',
-      },
-    }),
+    // Count signed-in users per account, everyone else per address. A whole hostel on campus
+    // Wi-Fi can share one public address, and the app refreshes every 15 s: counting by address
+    // alone would lock the entire hostel out together. Runs after the sign-in is checked, so a
+    // made-up token is still counted by address.
+    hook: 'preHandler',
+    keyGenerator: (request) => (request.session ? `user:${request.session.userId}` : `ip:${request.ip}`),
+    // Must be a real error with status 429: a plain object reached the error handler as a 500.
+    errorResponseBuilder: () => Errors.tooManyRequests('Too many requests, please try again later'),
   });
 }

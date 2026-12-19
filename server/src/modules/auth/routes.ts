@@ -149,15 +149,19 @@ export function registerAuthRoutes(
       }
 
       if (!passwordValid) {
-        const nextFailed = user.failedLogins + 1;
-        const shouldLock = nextFailed >= LOCKOUT_THRESHOLD;
-        await prisma.user.update({
+        // Increment in the database so parallel guesses can't all read the same old count.
+        const { failedLogins: nextFailed } = await prisma.user.update({
           where: { id: user.id },
-          data: {
-            failedLogins: nextFailed,
-            lockedUntil: shouldLock ? new Date(now.getTime() + LOCKOUT_DURATION_MS) : null,
-          },
+          data: { failedLogins: { increment: 1 } },
+          select: { failedLogins: true },
         });
+        const shouldLock = nextFailed >= LOCKOUT_THRESHOLD;
+        if (shouldLock) {
+          await prisma.user.update({
+            where: { id: user.id },
+            data: { lockedUntil: new Date(now.getTime() + LOCKOUT_DURATION_MS), failedLogins: 0 },
+          });
+        }
         if (shouldLock) {
           await prisma.auditLog.create({
             data: {

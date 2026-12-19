@@ -67,23 +67,23 @@ export async function resolveOrCreateFloorGroup(
   if (existing) return existing;
 
   const range = getFloorGroupRange(floor);
-  return tx.floorGroup.upsert({
-    where: {
-      blockId_minFloor_maxFloor: {
+  // Many students can book a floor's very first slot at the same moment. Insert-or-skip
+  // (ON CONFLICT DO NOTHING) so the losers of that race don't get a duplicate-key error.
+  await tx.floorGroup.createMany({
+    data: [
+      {
         blockId,
+        name: range.name,
         minFloor: range.minFloor,
         maxFloor: range.maxFloor,
+        maxCapacity: DEFAULT_MAX_CAPACITY,
+        isActive: true,
       },
-    },
-    update: {},
-    create: {
-      blockId,
-      name: range.name,
-      minFloor: range.minFloor,
-      maxFloor: range.maxFloor,
-      maxCapacity: DEFAULT_MAX_CAPACITY,
-      isActive: true,
-    },
+    ],
+    skipDuplicates: true,
+  });
+  return tx.floorGroup.findUniqueOrThrow({
+    where: { blockId_minFloor_maxFloor: { blockId, minFloor: range.minFloor, maxFloor: range.maxFloor } },
   });
 }
 

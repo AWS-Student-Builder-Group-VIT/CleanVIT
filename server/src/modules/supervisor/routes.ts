@@ -196,29 +196,29 @@ export function registerSupervisorRoutes(
 
       const { skip, take } = toSkipTake({ page, pageSize });
 
-      const [allMatching, total] = await Promise.all([
-        prisma.request.findMany({
-          where,
-          include: {
-            room: { select: { number: true } },
-            assignedCleaner: { select: { name: true } },
-          },
-        }),
-        prisma.request.count({ where }),
-      ]);
+      // Waiting requests first (oldest first), then the rest (newest first), paged in the
+      // database: loading every row would grow without limit as the year goes on.
+      const include = { room: { select: { number: true } }, assignedCleaner: { select: { name: true } } } as const;
+      const pendingWhere: Prisma.RequestWhereInput = { AND: [where, { status: 'PENDING' }] };
+      const restWhere: Prisma.RequestWhereInput = { AND: [where, { status: { not: 'PENDING' } }] };
+      const [pendingCount, total] = await Promise.all([prisma.request.count({ where: pendingWhere }), prisma.request.count({ where })]);
+      const pendingPart =
+        skip < pendingCount
+          ? await prisma.request.findMany({ where: pendingWhere, include, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], skip, take })
+          : [];
+      const restTake = take - pendingPart.length;
+      const restPart =
+        restTake > 0
+          ? await prisma.request.findMany({
+              where: restWhere,
+              include,
+              orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+              skip: Math.max(0, skip - pendingCount),
+              take: restTake,
+            })
+          : [];
 
-      allMatching.sort((a, b) => {
-        const aPending = a.status === 'PENDING' ? 0 : 1;
-        const bPending = b.status === 'PENDING' ? 0 : 1;
-        if (aPending !== bPending) return aPending - bPending;
-        if (aPending === 0) {
-          return a.createdAt.getTime() - b.createdAt.getTime();
-        }
-        return b.createdAt.getTime() - a.createdAt.getTime();
-      });
-
-      const paged = allMatching
-        .slice(skip, skip + take)
+      const paged = [...pendingPart, ...restPart]
         .map(({ room, assignedCleaner, ...rest }) => ({
           ...rest,
           assignedCleanerName: assignedCleaner?.name ?? null,
