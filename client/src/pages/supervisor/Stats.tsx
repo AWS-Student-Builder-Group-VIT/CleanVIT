@@ -1,4 +1,4 @@
-import { ArrowLeft, FileSpreadsheet, Star } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, FileSpreadsheet, Star } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -6,17 +6,29 @@ import { Button, Card, Chip, ErrorNote, Page, Spinner } from '@/components/ui'
 import { BlockPicker } from '@/components/BlockPicker'
 import { useStaff } from '@/lib/auth'
 import { dateLocale, t } from '@/lib/i18n'
-import { useBlocks, useDownloadReport, useInsights, useStaffBlock } from '@/lib/queries'
-import { RATING_ISSUE_LABEL, type Insights, type RatingIssue, type ReportDays } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { useBlocks, useDownloadReport, useInsights, useOperationsAnalytics, useStaffBlock } from '@/lib/queries'
+import { RATING_ISSUE_LABEL, type Insights, type OperationsAnalytics, type RatingIssue, type ReportDays } from '@/lib/types'
+import { cn, localDate } from '@/lib/utils'
 
-/**
- * A block's numbers: how many requests, how fast, how students rated it, busy hours.
- * The MH Director sees the block picked above, or every block together.
- */
+type RangePreset = '1' | '7' | '30' | 'month' | 'semester' | 'custom'
+
 export default function Stats() {
-  const [days, setDays] = useState<ReportDays>(7)
+  const [preset, setPreset] = useState<RangePreset>('7')
+  const [customFrom, setCustomFrom] = useState(() => localDate(-6))
+  const [customTo, setCustomTo] = useState(() => localDate())
+
+  const days: ReportDays = preset === '1' ? 1 : preset === '30' || preset === 'month' || preset === 'semester' ? 30 : 7
+  const analyticsParams =
+    preset === 'custom'
+      ? { from: customFrom, to: customTo }
+      : preset === 'month'
+        ? { from: `${localDate().slice(0, 7)}-01`, to: localDate() }
+        : preset === 'semester'
+          ? { days: 120 }
+          : { days: Number(preset) }
+
   const { data, isLoading, error } = useInsights(days)
+  const ops = useOperationsAnalytics(analyticsParams)
   const { user, isDirector, base } = useStaff()
   const blockId = useStaffBlock()
   const blocks = useBlocks().data ?? []
@@ -25,7 +37,7 @@ export default function Stats() {
   const getExcel = () =>
     data &&
     download.mutate(
-      { days, scope, blockId, insights: data },
+      { days, scope, blockId, insights: data, analytics: ops.data },
       { onSuccess: () => toast.success(t('Excel report downloaded')), onError: (e) => toast.error(e.message) },
     )
 
@@ -38,54 +50,150 @@ export default function Stats() {
           </Link>
         )}
         <h1 className="flex-1 text-[26px] font-extrabold tracking-tight md:text-[32px]">{t('Stats')}</h1>
-        {/* One filter row above everything; changing it refreshes every chart below. */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex gap-2" role="group" aria-label={t('Time range')}>
-            <Chip selected={days === 1} onClick={() => setDays(1)}>{t('Today')}</Chip>
-            <Chip selected={days === 7} onClick={() => setDays(7)}>{t('Last 7 days')}</Chip>
-            <Chip selected={days === 30} onClick={() => setDays(30)}>{t('Last 30 days')}</Chip>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('Time range')}>
+            <Chip selected={preset === '1'} onClick={() => setPreset('1')}>{t('Today')}</Chip>
+            <Chip selected={preset === '7'} onClick={() => setPreset('7')}>{t('Last 7 days')}</Chip>
+            <Chip selected={preset === '30'} onClick={() => setPreset('30')}>{t('Last 30 days')}</Chip>
+            <Chip selected={preset === 'month'} onClick={() => setPreset('month')}>This month</Chip>
+            <Chip selected={preset === 'semester'} onClick={() => setPreset('semester')}>Semester</Chip>
+            <Chip selected={preset === 'custom'} onClick={() => setPreset('custom')}>Custom</Chip>
           </div>
           <Button size="sm" variant="secondary" className="w-auto" disabled={!data || data.totals.requests === 0} loading={download.isPending} onClick={getExcel}>
             <FileSpreadsheet className="size-4" aria-hidden />
-            {t('Download Excel')}
+            Download Detailed Analytics (Excel)
           </Button>
         </div>
       </header>
+      {preset === 'custom' && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+          <input type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} className="rounded-xl border border-line bg-white px-3 py-1.5" />
+          <span className="text-muted">to</span>
+          <input type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} className="rounded-xl border border-line bg-white px-3 py-1.5" />
+        </div>
+      )}
       {isDirector && <BlockPicker className="mt-4" />}
 
-      {isLoading ? (
+      {isLoading || ops.isLoading ? (
         <Spinner />
       ) : error || !data ? (
         <ErrorNote message={error?.message ?? t('Something went wrong. Try again.')} />
-      ) : data.totals.requests === 0 ? (
+      ) : data.totals.requests === 0 && (ops.data?.overview.totalRequests ?? 0) === 0 ? (
         <Card className="mt-6 text-center text-muted">{t('No requests in this time yet.')}</Card>
       ) : (
-        <StatsBody data={data} />
+        <StatsBody data={data} ops={ops.data} />
       )}
     </Page>
   )
 }
 
-function StatsBody({ data }: { data: Insights }) {
+function StatsBody({ data, ops }: { data: Insights; ops?: OperationsAnalytics }) {
   const { totals } = data
   const closed = totals.requests - totals.open
-  const cleanedPct = closed ? Math.round((totals.done / closed) * 100) : null
-  const wait = data.minutesToAssign.median
+  const cleanedPct = ops?.overview.completionRate ?? (closed ? Math.round((totals.done / closed) * 100) : null)
+  const wait = ops?.overview.medianResponseMinutes ?? data.minutesToAssign.median
 
   return (
-    <div className="mt-6 space-y-4 md:max-w-4xl">
-      {/* Headline numbers are tiles, not charts. */}
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        <Tile label={t('Requests')} value={String(totals.requests)} />
-        <Tile label={t('Cleaned')} value={cleanedPct === null ? '—' : `${cleanedPct}%`} note={t('{n} of {total} closed', { n: totals.done, total: closed })} />
-        <Tile label={t('Typical wait to assign')} value={wait === null ? '—' : formatMinutes(wait)} note={t('median')} />
-        <Tile
-          label={t('Average rating')}
-          value={data.rating.average === null ? '—' : String(data.rating.average)}
-          icon={data.rating.average !== null}
-          note={t('{n} ratings', { n: data.rating.count })}
-        />
+    <div className="mt-6 space-y-6 md:max-w-5xl">
+      {/* Section 1: Overview */}
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+        <Tile label={t('Total Requests')} value={String(ops?.overview.totalRequests ?? totals.requests)} />
+        <Tile label={t('Completed')} value={String(ops?.overview.completed ?? totals.done)} />
+        <Tile label={t('Pending')} value={String(ops?.overview.pending ?? 0)} />
+        <Tile label="Unassigned" value={String(ops?.overview.unassigned ?? 0)} />
+        <Tile label="Completion Rate" value={cleanedPct === null ? '—' : `${cleanedPct}%`} note={wait !== null ? `${formatMinutes(wait)} median assign` : undefined} />
       </div>
+
+      {ops && ops.bottlenecks.length > 0 && (
+        <Card className="border-amber-200 bg-amber-50/60">
+          <div className="flex items-center gap-2 font-bold text-amber-900">
+            <AlertTriangle className="size-4" aria-hidden />
+            Operational Bottlenecks
+          </div>
+          <ul className="mt-2 space-y-1.5 text-sm">
+            {ops.bottlenecks.map((b, i) => (
+              <li key={i} className="text-amber-900">
+                <span className="font-semibold">{b.title}</span> — <span className="text-amber-800">{b.detail}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {/* Section 2: Room & Category Analytics (aggregated; individual rooms in Excel) */}
+      {ops && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <Card>
+            <h2 className="font-bold">Room & Block Analytics</h2>
+            <p className="mt-1 text-xs text-muted">
+              {ops.roomsSummary.totalRoomsRequesting} rooms requesting · {ops.roomsSummary.avgRequestsPerRoom} avg requests/room
+              {ops.roomsSummary.topCategory ? ` · Top: ${ops.roomsSummary.topCategory}` : ''}
+            </p>
+            <BarList
+              className="mt-3"
+              rows={ops.roomsSummary.demandBuckets.map((b) => ({ label: b.label, value: b.rooms }))}
+            />
+            {ops.roomsSummary.byBlock.length > 1 && (
+              <>
+                <h3 className="mt-4 text-xs font-semibold uppercase text-muted">By Block</h3>
+                <BarList
+                  className="mt-2"
+                  rows={ops.roomsSummary.byBlock.map((b) => ({ label: `${b.blockName} (${b.percentage}%)`, value: b.count }))}
+                />
+              </>
+            )}
+          </Card>
+
+          <Card>
+            <h2 className="font-bold">Cleaning Categories</h2>
+            <BarList
+              className="mt-3"
+              rows={ops.categories.map((c) => ({ label: `${c.category} (${c.percentage}%)`, value: c.count }))}
+            />
+          </Card>
+        </div>
+      )}
+
+      {/* Section 3: Worker Analytics */}
+      {ops && (
+        <Card>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-bold">Worker Workload & Performance</h2>
+              <p className="text-xs text-muted">
+                {ops.workersSummary.totalActiveWorkers} active workers · {ops.workersSummary.totalAssignments} assignments · {ops.workersSummary.unassignedCount} unassigned
+                {ops.workersSummary.highestWorkloadWorker ? ` · Highest: ${ops.workersSummary.highestWorkloadWorker.name} (${ops.workersSummary.highestWorkloadWorker.workloadPct}%)` : ''}
+              </p>
+            </div>
+            {ops.workersSummary.overallCompletionRate !== null && (
+              <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
+                {ops.workersSummary.overallCompletionRate}% worker completion
+              </span>
+            )}
+          </div>
+          {ops.byWorker.length === 0 ? (
+            <p className="mt-3 text-sm text-muted">No worker assignments recorded in this period.</p>
+          ) : (
+            <BarList
+              className="mt-3"
+              rows={ops.byWorker.slice(0, 8).map((w) => ({
+                label: `${w.workerName} (${w.completed}/${w.assigned} done · ${w.workloadPct}%)`,
+                value: w.assigned,
+              }))}
+            />
+          )}
+        </Card>
+      )}
+
+      {/* Section 4: Operational Efficiency */}
+      {ops && (
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+          <Tile label="Avg Response" value={ops.overview.avgResponseMinutes === null ? '—' : formatMinutes(ops.overview.avgResponseMinutes)} />
+          <Tile label="Avg Resolution" value={ops.overview.avgResolutionMinutes === null ? '—' : formatMinutes(ops.overview.avgResolutionMinutes)} />
+          <Tile label="Assignment Rate" value={ops.overview.assignmentRate === null ? '—' : `${ops.overview.assignmentRate}%`} />
+          <Tile label="Reassignment Rate" value={ops.overview.reassignmentRate === null ? '—' : `${ops.overview.reassignmentRate}%`} />
+        </div>
+      )}
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card>

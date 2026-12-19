@@ -13,6 +13,7 @@ import type {
   Insights,
   ManagedUser,
   NewRequestInput,
+  OperationsAnalytics,
   RequestStatus,
   Role,
   ServiceType,
@@ -487,6 +488,14 @@ export const httpApi: Api = {
   },
 
   supervisorInsights: (_token, days, blockId) => call<Insights>(`/supervisor/insights?days=${days}${blockQs(blockId, '&')}`),
+  supervisorAnalytics: (_token, params) => {
+    const qs = new URLSearchParams()
+    if (params.days) qs.set('days', String(params.days))
+    if (params.from) qs.set('from', params.from)
+    if (params.to) qs.set('to', params.to)
+    if (params.blockId) qs.set('blockId', params.blockId)
+    return call<OperationsAnalytics>(`/supervisor/analytics?${qs.toString()}`)
+  },
   async supervisorReport(_token, days, blockId) {
     const { items } = await call<{ items: (ApiRequest & { studentName: string; blockName: string; cleanerName: string | null })[] }>(
       `/supervisor/report?days=${days}${blockQs(blockId, '&')}`,

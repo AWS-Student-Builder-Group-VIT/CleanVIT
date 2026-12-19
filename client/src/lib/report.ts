@@ -1,6 +1,6 @@
 import { statusLabel } from '@/components/ui'
 import { areasLabel, t } from '@/lib/i18n'
-import { RATING_ISSUE_LABEL, SERVICE_TYPE_LABEL, type BlockOverview, type CleaningRequest, type Insights, type RatingIssue, type ReportDays, type RequestStatus } from '@/lib/types'
+import { RATING_ISSUE_LABEL, SERVICE_TYPE_LABEL, type BlockOverview, type CleaningRequest, type Insights, type OperationsAnalytics, type RatingIssue, type ReportDays, type RequestStatus } from '@/lib/types'
 import { formatFreeTimes, localDate, shortId } from '@/lib/utils'
 import { downloadXlsx, type Sheet } from '@/lib/xlsx'
 
@@ -26,42 +26,44 @@ export interface ReportInput {
   scope: string
   days: ReportDays
   insights: Insights
+  analytics?: OperationsAnalytics
   requests: CleaningRequest[]
   /** Director only: one row per block, and the all-hostels totals. */
   blocks?: BlockOverview[]
   blockTotals?: Omit<BlockOverview, 'blockId' | 'blockName'>
 }
 
-/** Summary, (Director) a block-by-block sheet, and one row per request. */
-export function reportSheets({ scope, insights, requests, blocks, blockTotals }: ReportInput): Sheet[] {
+/** 7-sheet analytical workbook derived from the same backend source as the dashboard. */
+export function reportSheets({ scope, insights, analytics, requests, blocks, blockTotals }: ReportInput): Sheet[] {
   const { totals, rating } = insights
   const closed = totals.requests - totals.open
-  const from = insights.perDay[0]?.date ?? localDate(1 - insights.days)
-  const to = insights.perDay.at(-1)?.date ?? localDate()
-  const cleanedCount = requests.filter((r) => r.status === 'DONE' || r.status === 'UNCONFIRMED').length
-  const notCleaned = requests.filter((r) => r.status === 'NOT_DONE' || r.status === 'REPORTED_UNCLEANED').length
+  const from = analytics?.range.from ?? insights.perDay[0]?.date ?? localDate(1 - insights.days)
+  const to = analytics?.range.to ?? insights.perDay.at(-1)?.date ?? localDate()
+  const cleanedCount = analytics ? analytics.overview.completed : requests.filter((r) => r.status === 'DONE' || r.status === 'UNCONFIRMED').length
+  const notCleaned = analytics ? analytics.overview.failed : requests.filter((r) => r.status === 'NOT_DONE' || r.status === 'REPORTED_UNCLEANED').length
   const summary: Sheet = {
-    name: t('Summary'),
+    name: 'Executive Summary',
     columns: [
-      { header: t('What'), width: 36 },
+      { header: t('Metric'), width: 40 },
       { header: t('Value'), width: 24 },
     ],
     rows: [
       [t('Covers'), scope],
       [t('From'), from],
       [t('To'), to],
-      [t('Requests'), totals.requests],
-      [t('Rooms cleaned'), cleanedCount],
-      [t('Rooms not cleaned'), notCleaned],
-      [t('Still open'), totals.open],
-      [t('Cleaned and confirmed'), totals.done],
-      [t('Closed without confirming'), totals.unconfirmed],
-      [t('Could not be done'), totals.couldNotComplete],
-      [t('Closed unhandled'), totals.expired],
-      [t('Cancelled by student'), totals.cancelled],
-      [t('Cleaned (% of closed)'), closed ? Math.round((totals.done / closed) * 100) : null],
-      [t('Typical wait to assign (minutes, median)'), insights.minutesToAssign.median],
-      [t('Average wait to assign (minutes)'), insights.minutesToAssign.average],
+      [t('Total Requests'), analytics?.overview.totalRequests ?? totals.requests],
+      [t('Completed'), cleanedCount],
+      [t('Pending'), analytics?.overview.pending ?? 0],
+      [t('In Progress'), analytics?.overview.inProgress ?? 0],
+      [t('Unassigned'), analytics?.overview.unassigned ?? 0],
+      [t('Cancelled by student'), analytics?.overview.cancelled ?? totals.cancelled],
+      [t('Not cleaned / Failed'), notCleaned],
+      [t('Completion Rate (%)'), analytics?.overview.completionRate ?? (closed ? Math.round((totals.done / closed) * 100) : null)],
+      [t('Assignment Rate (%)'), analytics?.overview.assignmentRate ?? null],
+      [t('Reassignment Rate (%)'), analytics?.overview.reassignmentRate ?? null],
+      [t('Average Response Time (min)'), analytics?.overview.avgResponseMinutes ?? insights.minutesToAssign.average],
+      [t('Median Response Time (min)'), analytics?.overview.medianResponseMinutes ?? insights.minutesToAssign.median],
+      [t('Average Resolution Time (min)'), analytics?.overview.avgResolutionMinutes ?? null],
       [t('Average rating'), rating.average],
       [t('Ratings'), rating.count],
       ...[5, 4, 3, 2, 1].map((n) => [t('{n} stars', { n }), rating.distribution[n - 1] ?? 0]),
@@ -70,6 +72,68 @@ export function reportSheets({ scope, insights, requests, blocks, blockTotals }:
   }
 
   const sheets: Sheet[] = [summary]
+
+  if (analytics) {
+    sheets.push({
+      name: 'Room Analytics',
+      filter: true,
+      columns: [
+        { header: 'Block', width: 10 },
+        { header: 'Room No.', width: 14 },
+        { header: 'Total Requests', width: 15 },
+        { header: 'Completed', width: 12 },
+        { header: 'Pending', width: 12 },
+        { header: 'Cancelled', width: 12 },
+        { header: 'Failed', width: 10 },
+        { header: 'Repeated', width: 12 },
+        { header: 'Avg Completion (min)', width: 20 },
+        { header: 'Completion Rate (%)', width: 19 },
+      ],
+      rows: analytics.byRoom.map((r) => [
+        r.blockName,
+        r.roomNumber,
+        r.total,
+        r.completed,
+        r.pending,
+        r.cancelled,
+        r.failed,
+        r.repeated,
+        r.avgCompletionMinutes,
+        r.completionRate,
+      ]),
+    })
+
+    sheets.push({
+      name: 'Worker Analytics',
+      filter: true,
+      columns: [
+        { header: 'Worker', width: 24 },
+        { header: 'Employee ID', width: 14 },
+        { header: 'Assigned', width: 12 },
+        { header: 'Completed', width: 12 },
+        { header: 'Pending', width: 12 },
+        { header: 'Cancelled', width: 12 },
+        { header: 'Reassigned Out', width: 15 },
+        { header: 'Reassigned In', width: 14 },
+        { header: 'Avg Completion (min)', width: 20 },
+        { header: 'Completion Rate (%)', width: 19 },
+        { header: 'Workload (%)', width: 14 },
+      ],
+      rows: analytics.byWorker.map((w) => [
+        w.workerName,
+        w.workerEmpId ?? '',
+        w.assigned,
+        w.completed,
+        w.pending,
+        w.cancelled,
+        w.reassignedOut,
+        w.reassignedIn,
+        w.avgCompletionMinutes,
+        w.completionRate,
+        w.workloadPct,
+      ]),
+    })
+  }
   if (blocks) {
     type Row = Omit<BlockOverview, 'blockId' | 'blockName'>
     const row = (name: string, b: Row) => [
@@ -117,7 +181,7 @@ export function reportSheets({ scope, insights, requests, blocks, blockTotals }:
 
   const multiBlock = !!blocks || new Set(requests.map((r) => r.blockId)).size > 1
   sheets.push({
-    name: t('Requests'),
+    name: 'Request Records',
     filter: true,
     columns: [
       { header: t('Date'), width: 11 },
@@ -172,6 +236,53 @@ export function reportSheets({ scope, insights, requests, blocks, blockTotals }:
       `#${shortId(r.id)}`,
     ]),
   })
+
+  if (analytics) {
+    sheets.push({
+      name: 'Category Analytics',
+      filter: true,
+      columns: [
+        { header: 'Category', width: 24 },
+        { header: 'Requests', width: 14 },
+        { header: 'Percentage (%)', width: 16 },
+      ],
+      rows: analytics.categories.map((c) => [c.category, c.count, c.percentage]),
+    })
+
+    sheets.push({
+      name: 'Time Analytics',
+      filter: true,
+      columns: [
+        { header: 'Date', width: 14 },
+        { header: 'Requests', width: 12 },
+        { header: 'Completed', width: 12 },
+      ],
+      rows: analytics.time.perDay.map((d) => [d.date, d.requests, d.completed]),
+    })
+
+    sheets.push({
+      name: 'Assignment History',
+      filter: true,
+      columns: [
+        { header: 'Request ID', width: 14 },
+        { header: 'Room', width: 14 },
+        { header: 'Worker', width: 22 },
+        { header: 'Employee ID', width: 14 },
+        { header: 'Assigned At', width: 20 },
+        { header: 'Ended At', width: 20 },
+        { header: 'Status', width: 14 },
+      ],
+      rows: analytics.assignmentHistory.map((h) => [
+        `#${shortId(h.requestId)}`,
+        h.roomLabel,
+        h.workerName,
+        h.workerEmpId ?? '',
+        new Date(h.assignedAt),
+        h.endedAt ? new Date(h.endedAt) : null,
+        h.status,
+      ]),
+    })
+  }
   return sheets
 }
 

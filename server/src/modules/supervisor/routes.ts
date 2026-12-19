@@ -8,6 +8,7 @@ import { Errors } from '../../lib/errors.js';
 import { toSkipTake } from '../../lib/pagination.js';
 import type { Notifier } from '../notifications/notifier.js';
 import { EXPIRED_REASON, transition } from '../requests/stateMachine.js';
+import { computeOperationsAnalytics } from './analytics.js';
 import {
   requestDetailDtoSchema,
   requestDtoSchema,
@@ -130,10 +131,37 @@ const reportItemSchema = z.object({
 });
 
 /** Today (1), 7 or 30 days; the Director may also pick one block. */
+const analyticsQuerySchema = z.object({
+  days: z.coerce.number().int().min(1).max(365).optional(),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  blockId: z.string().uuid().optional(),
+});
+
 const windowQuerySchema = z.object({
   days: z.coerce.number().int().refine((d) => d === 1 || d === 7 || d === 30).default(7),
   blockId: z.string().uuid().optional(),
 });
+
+function resolveAnalyticsRange(query: { days?: number; from?: string; to?: string }): {
+  from: Date;
+  to: Date;
+} {
+  const now = new Date();
+  if (query.from && query.to) {
+    const from = new Date(`${query.from}T00:00:00.000Z`);
+    const to = new Date(`${query.to}T23:59:59.999Z`);
+    return {
+      from: new Date(from.getTime() - IST_MS),
+      to: new Date(to.getTime() - IST_MS),
+    };
+  }
+  const days = query.days ?? 7;
+  return {
+    from: windowStart(days, now),
+    to: now,
+  };
+}
 
 const IST_MS = (5 * 60 + 30) * 60 * 1000;
 /** India midnight `days - 1` days ago, so "7 days" = today + the 6 before. */
@@ -638,6 +666,117 @@ export function registerSupervisorRoutes(
         doneToday,
         avgMinutesToAssign,
       };
+    },
+  );
+
+  typedApp.get(
+    '/supervisor/analytics',
+    {
+      schema: {
+        tags: ['Supervisor'],
+        summary: 'Detailed room, worker, category, time, and bottleneck analytics',
+        querystring: analyticsQuerySchema,
+      },
+    },
+    async (request) => {
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      const { blockId } = request.query;
+      const range = resolveAnalyticsRange(request.query);
+      const blockScope = staffBlockWhere(session, blockId);
+      const scopedBlockId = isDirector(session) ? blockId : getSupervisorBlockId(session);
+
+      const [rows, cleaners, rooms] = await Promise.all([
+        prisma.request.findMany({
+          where: {
+            ...blockScope,
+            createdAt: { gte: range.from, lte: range.to },
+          },
+          orderBy: { createdAt: 'asc' },
+          take: 20_000,
+          select: {
+            id: true,
+            blockId: true,
+            roomId: true,
+            serviceType: true,
+            note: true,
+            status: true,
+            createdAt: true,
+            assignedAt: true,
+            closedAt: true,
+            workerName: true,
+            workerEmpId: true,
+            assignedCleanerId: true,
+            rating: true,
+            ratingIssues: true,
+            block: { select: { name: true } },
+            room: { select: { number: true, block: { select: { name: true } } } },
+            assignedCleaner: { select: { name: true } },
+            assignments: {
+              orderBy: { assignedAt: 'asc' },
+              select: {
+                id: true,
+                requestId: true,
+                workerKey: true,
+                workerName: true,
+                workerEmpId: true,
+                assignedAt: true,
+                endedAt: true,
+                status: true,
+              },
+            },
+          },
+        }),
+        prisma.user.findMany({
+          where: {
+            role: 'CLEANER',
+            isActive: true,
+            ...(scopedBlockId ? { OR: [{ blockId: scopedBlockId }, { blockId: null }] } : {}),
+          },
+          select: { id: true, name: true },
+        }),
+        scopedBlockId
+          ? prisma.room.findMany({
+              where: { blockId: scopedBlockId },
+              select: { number: true, block: { select: { name: true } } },
+              take: 2_000,
+            })
+          : Promise.resolve([]),
+      ]);
+
+      return computeOperationsAnalytics(
+        rows.map((r) => ({
+          id: r.id,
+          blockId: r.blockId,
+          blockName: r.block?.name ?? r.room?.block.name ?? '',
+          roomId: r.roomId,
+          roomNumber: r.room?.number ?? 'Corridor',
+          serviceType: r.serviceType,
+          note: r.note,
+          status: r.status,
+          createdAt: r.createdAt,
+          assignedAt: r.assignedAt,
+          closedAt: r.closedAt,
+          workerName: r.workerName,
+          workerEmpId: r.workerEmpId,
+          assignedCleanerId: r.assignedCleanerId,
+          assignedCleanerName: r.assignedCleaner?.name ?? null,
+          rating: r.rating,
+          ratingIssues: r.ratingIssues,
+          assignments: r.assignments,
+        })),
+        range,
+        {
+          knownWorkers: cleaners.map((c) => ({
+            workerKey: c.id,
+            workerName: c.name,
+            workerEmpId: null,
+          })),
+          knownRooms: rooms.map((rm) => ({
+            blockName: rm.block.name,
+            roomNumber: rm.number,
+          })),
+        },
+      );
     },
   );
 }

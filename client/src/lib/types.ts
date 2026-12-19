@@ -358,3 +358,99 @@ export interface StudentTimetable {
   sessionCount: number
   entries: TimetableEntry[]
 }
+
+export interface RoomAnalyticsItem {
+  roomKey: string
+  blockName: string
+  roomNumber: string
+  total: number
+  completed: number
+  pending: number
+  cancelled: number
+  failed: number
+  repeated: number
+  avgCompletionMinutes: number | null
+  completionRate: number | null
+}
+
+export interface WorkerAnalyticsItem {
+  workerKey: string
+  workerName: string
+  workerEmpId: string | null
+  assigned: number
+  completed: number
+  pending: number
+  cancelled: number
+  failed: number
+  reassignedOut: number
+  reassignedIn: number
+  avgCompletionMinutes: number | null
+  completionRate: number | null
+  workloadPct: number
+}
+
+export interface BottleneckAlert {
+  kind: string
+  severity: 'info' | 'warning'
+  title: string
+  detail: string
+}
+
+export interface OperationsAnalytics {
+  range: { from: string; to: string; days: number }
+  overview: {
+    totalRequests: number
+    completed: number
+    pending: number
+    inProgress: number
+    unassigned: number
+    cancelled: number
+    failed: number
+    eligible: number
+    completionRate: number | null
+    assignmentRate: number | null
+    reassignmentRate: number | null
+    avgResponseMinutes: number | null
+    medianResponseMinutes: number | null
+    avgResolutionMinutes: number | null
+  }
+  roomsSummary: {
+    totalRoomsRequesting: number
+    avgRequestsPerRoom: number
+    topCategory: string | null
+    byBlock: { blockName: string; count: number; percentage: number }[]
+    demandBuckets: { label: string; rooms: number }[]
+  }
+  workersSummary: {
+    totalActiveWorkers: number
+    totalAssignments: number
+    unassignedCount: number
+    overallCompletionRate: number | null
+    avgWorkload: number
+    highestWorkloadWorker: { name: string; count: number; workloadPct: number } | null
+    workersWithPending: number
+  }
+  categories: { category: string; count: number; percentage: number }[]
+  time: {
+    perDay: { date: string; requests: number; completed: number }[]
+    byHour: number[]
+    byWeekday: { day: string; count: number }[]
+    heatmap: number[][]
+    peakHour: number | null
+    avgDailyRequests: number
+    avgDailyCompletions: number
+  }
+  bottlenecks: BottleneckAlert[]
+  byRoom: RoomAnalyticsItem[]
+  byWorker: WorkerAnalyticsItem[]
+  assignmentHistory: {
+    id: string
+    requestId: string
+    roomLabel: string
+    workerName: string
+    workerEmpId: string | null
+    assignedAt: string
+    endedAt: string | null
+    status: string
+  }[]
+}
