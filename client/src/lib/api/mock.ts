@@ -90,7 +90,7 @@ function seed(): Db {
       req('1036', 'stu-sahil', 'DONE', daysAgo(1, 16, 10), daysAgo(1, 16, 40), daysAgo(1, 17, 45), ['Full room', 'Washroom (right wing)']),
       { ...req('1039', 'stu-sahil', 'ASSIGNED', minsAgo(85), minsAgo(60), null, ['Washroom (left wing)'], 'The tap is leaking too', [{ date: localDate(), from: '10:00', to: '18:00' }, { date: localDate(1), from: '10:00', to: '12:00' }]), assignedCleanerId: 'cln-ramesh', assignedCleanerName: 'Ramesh Kumar', serviceType: 'ROOM_CLEANING', floor: 3, slotDate: localDate(), slotStart: '10:00', slotEnd: '10:30' },
       { ...req('1040', 'stu-rahul', 'PENDING', minsAgo(35), null, null, ['Full room'], 'Leaving the key with the warden', [{ date: localDate(), from: '14:00', to: '16:00' }, { date: localDate(1), from: '08:00', to: '10:00' }]), serviceType: 'ROOM_CLEANING', floor: 4, slotDate: localDate(), slotStart: '14:00', slotEnd: '14:30' },
-      { ...req('1041', 'stu-arjun', 'PENDING', minsAgo(12), null, null, ['Washroom (right wing)'], '', [{ date: localDate(1), from: '08:00', to: '10:00' }]), serviceType: 'DUSTBIN_CLEANING', floor: 1, slotDate: localDate(), slotStart: '10:30', slotEnd: '11:00' },
+      { ...req('1041', 'stu-arjun', 'PENDING', minsAgo(12), null, null, ['Dustbin (Wing B)'], '', [{ date: localDate(1), from: '08:00', to: '10:00' }]), serviceType: 'DUSTBIN_CLEANING', floor: 1, slotDate: localDate(), slotStart: '10:30', slotEnd: '11:00' },
       req('1038', 'stu-kabir', 'PENDING', minsAgo(20), null, null, ['Full room']),
       { ...req('1032', 'stu-dev', 'DONE', minsAgo(300), minsAgo(270), minsAgo(200), ['Full room']), rating: 2, ratingIssues: ['STILL_DIRTY'] },
       req('1033', 'stu-dev', 'ASSIGNED', minsAgo(150), minsAgo(95), null, ['Washroom (left wing)']),

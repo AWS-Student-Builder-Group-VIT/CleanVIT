@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { extractFloor, FULL_ROOM, washroomArea, WINGS, type Wing } from '@/lib/api/seed'
+import { DUSTBIN_WINGS, dustbinArea, extractFloor, FULL_ROOM, washroomArea, WINGS, type DustbinWing, type Wing } from '@/lib/api/seed'
 import { useAuth, useStudent } from '@/lib/auth'
 import { t } from '@/lib/i18n'
 import { useBlocks, useCreateRequest, useMyRequests } from '@/lib/queries'
@@ -22,12 +22,14 @@ export default function NewRequest() {
   const navigate = useNavigate()
   const repeat = (useLocation().state as { repeat?: CleaningRequest } | null)?.repeat
   const repeatWing = WINGS.find((w) => repeat?.areas.includes(washroomArea(w))) ?? null
+  const repeatDustbin = DUSTBIN_WINGS.find((w) => repeat?.areas.includes(dustbinArea(w))) ?? null
 
   const [serviceType, setServiceType] = useState<ServiceType>(repeat?.serviceType ?? 'ROOM_CLEANING')
   const [corridorFloor, setCorridorFloor] = useState<number>(() => (user.roomNo ? extractFloor(user.roomNo) : 1))
   const [fullRoom, setFullRoom] = useState(repeat ? repeat.areas.includes(FULL_ROOM) : true)
   const [washroom, setWashroom] = useState(!!repeatWing)
   const [wing, setWing] = useState<Wing | null>(repeatWing)
+  const [dustbinWing, setDustbinWing] = useState<DustbinWing | null>(repeatDustbin)
   const [slotDate, setSlotDate] = useState(localDate())
   const [selectedSlot, setSelectedSlot] = useState<{ startTime: string; endTime: string } | null>(null)
   const [note, setNote] = useState(repeat?.note ?? '')
@@ -46,7 +48,7 @@ export default function NewRequest() {
     serviceType === 'CORRIDOR_CLEANING'
       ? [`Corridor Floor ${corridorFloor}`]
       : serviceType === 'DUSTBIN_CLEANING'
-        ? ['Dustbin']
+        ? dustbinWing ? [dustbinArea(dustbinWing)] : []
         : [...(fullRoom ? [FULL_ROOM] : []), ...(washroom && wing ? [washroomArea(wing)] : [])]
 
   const open = mine.data?.find((r) => isOpen(r.status))
@@ -60,6 +62,7 @@ export default function NewRequest() {
       if (washroom && !wing) return setError(t('Pick which washroom: left wing or right wing.'))
       if (areas.length === 0) return setError(t('Pick at least one thing to clean.'))
     }
+    if (serviceType === 'DUSTBIN_CLEANING' && !dustbinWing) return setError(t('Pick which dustbin: Wing A or Wing B.'))
     if (!selectedSlot) return setError('Pick an available 30-minute time slot.')
 
     create.mutate(
@@ -208,6 +211,28 @@ export default function NewRequest() {
                   </div>
                 </div>
               )}
+            </fieldset>
+          )}
+
+          {serviceType === 'DUSTBIN_CLEANING' && (
+            <fieldset>
+              <legend className="mb-3 text-sm font-semibold">{t('Which dustbin?')}</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {DUSTBIN_WINGS.map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    aria-pressed={dustbinWing === w}
+                    onClick={() => (setError(''), setDustbinWing(w))}
+                    className={cn(
+                      'h-12 rounded-2xl text-sm font-bold transition active:scale-95',
+                      dustbinWing === w ? 'bg-coral-500 text-white' : 'bg-white text-ink ring-1 ring-line hover:ring-coral-300',
+                    )}
+                  >
+                    {t(`Wing ${w}`)}
+                  </button>
+                ))}
+              </div>
             </fieldset>
           )}
 
