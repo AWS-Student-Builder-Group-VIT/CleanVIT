@@ -94,6 +94,9 @@ export interface CleaningRequest {
   assignedAt: string | null
   assignedCleanerId?: string | null
   assignedCleanerName?: string | null
+  /** The housekeeper the supervisor sent: name and employee ID. */
+  workerName?: string | null
+  workerEmpId?: string | null
   completedByRole?: Role | null
   completedAt?: string | null
   parentRequestId?: string | null
@@ -143,6 +146,12 @@ export interface Feedback {
   authorName: string | null
   message: string
   createdAt: string
+}
+
+/** A housekeeper the supervisor sends (they have no app account). */
+export interface Worker {
+  name: string
+  empId: string
 }
 
 export interface NewRequestInput {

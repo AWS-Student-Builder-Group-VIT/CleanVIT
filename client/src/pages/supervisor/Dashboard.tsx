@@ -1,17 +1,18 @@
 import { AlertTriangle, ArrowLeftRight, BarChart3, ChevronRight, LogOut, MessageCircle, RefreshCw, ShieldCheck } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
+import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
-import { toast } from 'sonner'
 import { useAuth, useStaff } from '@/lib/auth'
 import { BlockPicker } from '@/components/BlockPicker'
 import { areasLabel, t } from '@/lib/i18n'
 import { LanguagePicker } from '@/components/LanguagePicker'
-import { useApprovalCount, useAssignRequest, useBlockRequests, useBlocks, useNow, useStaffBlock } from '@/lib/queries'
+import { useApprovalCount, useBlockRequests, useBlocks, useNow, useStaffBlock } from '@/lib/queries'
 import { isOpen, tabOf, type CleaningRequest, type TabStatus } from '@/lib/types'
 import { cn, formatDay, formatTime, minutesSince, waitingLabel } from '@/lib/utils'
 import { supervisorTabs, useSupervisorTab, useSwitchBlock } from '@/components/layouts'
 import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
 import { NotifyCard } from '@/components/NotifyCard'
+import { AssignSheet } from '@/components/AssignSheet'
 import { Stars } from '@/components/RatingPicker'
 import { Button, Logo, Page, Spinner, StatusPill } from '@/components/ui'
 
@@ -22,14 +23,8 @@ const empty: Record<TabStatus, { title: string; body: string }> = {
 }
 
 function Row({ r, now, base, blockLabel }: { r: CleaningRequest; now: number; base: string; blockLabel?: string }) {
-  const assign = useAssignRequest()
+  const [assigning, setAssigning] = useState(false)
   const late = r.status === 'PENDING' && minutesSince(r.createdAt, now) >= 30
-
-  const doAssign = () =>
-    assign.mutate(r.id, {
-      onSuccess: () => toast.success(t('Room {room} marked as assigned', { room: r.roomNo })),
-      onError: (e) => toast.error(e.message),
-    })
 
   return (
     <motion.li
@@ -79,7 +74,12 @@ function Row({ r, now, base, blockLabel }: { r: CleaningRequest; now: number; ba
         {r.status === 'PENDING' && (
           <span className={cn('font-semibold tabular-nums', late ? 'text-red-600' : 'text-muted')}>{t('waiting {time}', { time: waitingLabel(r.createdAt, now) })}</span>
         )}
-        {r.status === 'ASSIGNED' && <span className="text-muted">{t('assigned {time}', { time: formatTime(r.assignedAt) })}</span>}
+        {r.status === 'ASSIGNED' && (
+          <span className="text-muted">
+            {t('assigned {time}', { time: formatTime(r.assignedAt) })}
+            {r.workerName && ` · ${r.workerName}${r.workerEmpId ? ` (${r.workerEmpId})` : ''}`}
+          </span>
+        )}
         {!isOpen(r.status) && r.doneAt && (
           <span className="text-muted">
             {formatDay(r.doneAt!)} · {formatTime(r.doneAt)}
@@ -87,9 +87,12 @@ function Row({ r, now, base, blockLabel }: { r: CleaningRequest; now: number; ba
         )}
       </div>
       {r.status === 'PENDING' ? (
-        <Button size="sm" className="h-10 w-full xl:w-auto" loading={assign.isPending} onClick={doAssign}>
-          {t('Mark assigned')}
-        </Button>
+        <>
+          <Button size="sm" className="h-10 w-full xl:w-auto" onClick={() => setAssigning(true)}>
+            {t('Mark assigned')}
+          </Button>
+          <AssignSheet request={assigning ? r : null} onClose={() => setAssigning(false)} />
+        </>
       ) : (
         <Link to={`${base}/requests/${r.id}`} aria-label={t('Open request {id}', { id: r.id })} className="hidden text-muted xl:block">
           <ChevronRight className="size-5" />

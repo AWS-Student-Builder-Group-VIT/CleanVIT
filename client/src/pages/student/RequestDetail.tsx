@@ -13,6 +13,7 @@ import { FeedbackThread } from '@/components/FeedbackThread'
 import { AutoCloseNote, BeInRoomNote } from '@/components/FreeTime'
 import { formatFreeTimes, shortId } from '@/lib/utils'
 import { StatusTracker, Timeline } from '@/components/StatusTracker'
+import { WorkerCard } from '@/components/AssignSheet'
 import { Button, Card, ErrorNote, Page, Sheet, Spinner, StatusPill, Textarea } from '@/components/ui'
 
 export default function RequestDetail() {
@@ -74,6 +75,7 @@ export default function RequestDetail() {
               {r.completedAt && <span className="text-muted"> at {new Date(r.completedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
             </Card>
           )}
+          {r.status !== 'PENDING' && <WorkerCard request={r} />}
           <BeInRoomNote request={r} />
           <AutoCloseNote request={r} who="student" className="px-2" />
           {(r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING') && (

@@ -155,6 +155,9 @@ model Request {
   preferredTime     DateTime?
   note              String?
   assignedNote      String?
+  /// The housekeeper the supervisor sent (they have no app account): name and employee ID.
+  workerName        String?
+  workerEmpId       String?
   assignedCleanerId String?
   assignedCleaner   User?          @relation("AssignedCleaner", fields: [assignedCleanerId], references: [id])
   assignedById      String?
