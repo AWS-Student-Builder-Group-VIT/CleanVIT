@@ -93,7 +93,7 @@ export default function Home() {
           <p className="text-sm font-medium text-white/60">{greeting()}</p>
           <h1 className="text-[28px] font-extrabold leading-tight tracking-tight">{firstName(user.name)}</h1>
         </div>
-        <span className="rounded-full bg-brand-500 px-3.5 py-2 text-sm font-bold text-ink">
+        <span className="rounded-full bg-brand-500 px-3.5 py-2 text-sm font-bold text-white">
           {blockName(blocks.data, user.blockId)} · {user.roomNo}
         </span>
       </header>
@@ -154,18 +154,18 @@ export default function Home() {
         </section>
       ) : (
         <motion.section initial={{ scale: 0.97, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
-          <Card className="relative overflow-hidden bg-ink p-6 text-white ring-0">
+          <Card className="relative overflow-hidden bg-brand-500 p-6 text-white ring-0">
             <div aria-hidden className="absolute -right-10 -top-10 size-40 rounded-full bg-white/10" />
             <div aria-hidden className="absolute -bottom-12 right-10 size-28 rounded-full bg-white/10" />
             {justFinished ? (
               <>
-                <p className="text-sm font-semibold text-brand-400">{t('All done')}</p>
+                <p className="text-sm font-semibold text-gold-400">{t('All done')}</p>
                 <h2 className="mt-1 text-[28px] font-extrabold leading-tight">{t('Room {room} is clean.', { room: user.roomNo ?? '' })}</h2>
                 <p className="mt-1 text-white/70">{t('Confirmed at {time}. Tell us how it went.', { time: formatTime(lastDone!.doneAt) })}</p>
               </>
             ) : (
               <>
-                <p className="text-sm font-semibold text-brand-400">{t('No open request')}</p>
+                <p className="text-sm font-semibold text-gold-400">{t('No open request')}</p>
                 <h2 className="mt-1 text-[28px] font-extrabold leading-tight">{t('Room needs a clean?')}</h2>
                 <p className="mt-1 text-white/70">{t('Your block supervisor sees it straight away.')}</p>
               </>
