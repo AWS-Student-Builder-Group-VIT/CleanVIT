@@ -187,7 +187,28 @@ export function useImportRooms() {
 export function useCancelRequest() {
   const token = useToken()
   const done = useInvalidateRequests()
-  return useMutation({ mutationFn: (id: string) => api.cancelRequest(token, id), onSuccess: done })
+  return useMutation({ mutationFn: ({ id, reason }: { id: string; reason: string }) => api.cancelRequest(token, id, reason), onSuccess: done })
+}
+
+export function useSkipToday() {
+  const token = useToken()
+  const done = useInvalidateRequests()
+  return useMutation({ mutationFn: ({ id, reason }: { id: string; reason: string }) => api.skipToday(token, id, reason), onSuccess: done })
+}
+
+export function useDayCheck() {
+  const token = useToken()
+  const done = useInvalidateRequests()
+  return useMutation({
+    mutationFn: ({ id, done: cleaned, reason }: { id: string; done: boolean; reason?: string }) => api.dayCheck(token, id, cleaned, reason),
+    onSuccess: done,
+  })
+}
+
+export function useSupervisorCancel() {
+  const token = useToken()
+  const done = useInvalidateRequests()
+  return useMutation({ mutationFn: ({ id, reason }: { id: string; reason: string }) => api.supervisorCancel(token, id, reason), onSuccess: done })
 }
 
 export function useCouldNotComplete() {

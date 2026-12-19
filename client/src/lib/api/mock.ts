@@ -221,6 +221,36 @@ function canSee(who: Who, r: Db['requests'][number]) {
 /** The supervisor who just signed in with a temporary password and must set a new one. */
 let mustChangeFor: string | null = null
 
+const NO_BACKUP = { backupSlotDate: null, backupSlotStart: null, backupSlotEnd: null, doneCheckAt: null }
+
+/** Same rule as the server: a slot is taken by a request booked in it or holding it as backup. */
+function holdsSlot(r: Db['requests'][number], date: string, start: string) {
+  if (r.status === 'CANCELLED' || r.status === 'NOT_DONE') return false
+  return (r.slotDate === date && r.slotStart === start) || (r.backupSlotDate === date && r.backupSlotStart === start)
+}
+
+/** Today wasn't cleaned (or the student can't make it): use the backup slot, back in Pending. */
+function moveToBackupIn(r: Db['requests'][number]) {
+  if (!r.backupSlotDate || !r.backupSlotStart || !r.backupSlotEnd) throw new ApiError('This request has no backup slot left.', 409, 'NO_BACKUP_SLOT')
+  const slot = { date: r.backupSlotDate, from: r.backupSlotStart, to: r.backupSlotEnd }
+  Object.assign(r, { status: 'PENDING', slotDate: slot.date, slotStart: slot.from, slotEnd: slot.to, freeTimes: [slot] }, NO_BACKUP, {
+    assignedAt: null,
+    assignedCleanerId: null,
+    assignedCleanerName: null,
+    doneAt: null,
+    completedAt: null,
+    completedByRole: null,
+    closeReason: null,
+  })
+}
+
+function cancelIn(db: Db, r: Db['requests'][number], reason: string) {
+  if (!['PENDING', 'ASSIGNED', 'CLEANING_PENDING'].includes(r.status)) throw new ApiError('This request is already closed.', 409)
+  Object.assign(r, { status: 'CANCELLED', doneAt: new Date().toISOString(), closeReason: reason.trim().slice(0, 300) || null }, NO_BACKUP)
+  save(db)
+  return withCount(db, r)
+}
+
 export const mockApi: Api = {
   mode: 'mock',
 
@@ -423,9 +453,7 @@ export const mockApi: Api = {
             r.blockId === blockId &&
             rFloor >= minF &&
             rFloor <= maxF &&
-            r.slotDate === date &&
-            r.slotStart === s.startTime &&
-            r.status !== 'CANCELLED'
+            holdsSlot(r, date, s.startTime)
           )
         }).length
         const available = Math.max(0, maxCapacity - occupied)
@@ -434,7 +462,7 @@ export const mockApi: Api = {
     }
   },
 
-  async createRequest(token, { serviceType = 'ROOM_CLEANING', floor: inputFloor, slotDate, slotStart, slotEnd, areas, note, freeTimes, parentRequestId }) {
+  async createRequest(token, { serviceType = 'ROOM_CLEANING', floor: inputFloor, slotDate, slotStart, slotEnd, backupSlotDate, backupSlotStart, backupSlotEnd, areas, note, freeTimes, parentRequestId }) {
     await wait()
     const db = load()
     const who = whoami(db, token)
@@ -448,20 +476,15 @@ export const mockApi: Api = {
     const minF = cfg?.minFloor ?? range.minFloor
     const maxF = cfg?.maxFloor ?? range.maxFloor
 
-    if (slotDate && slotStart) {
+    if (backupSlotDate && slotDate && backupSlotDate <= slotDate) throw new ApiError('The backup slot must be on a later day than the first slot.', 400, 'BACKUP_SLOT_DAY')
+    for (const [date, start] of [[slotDate, slotStart], [backupSlotDate, backupSlotStart]]) {
+      if (!date || !start) continue
       const occupied = db.requests.filter((r) => {
         const rFloor = r.floor ?? extractFloor(r.roomNo || '101')
-        return (
-          r.blockId === s.blockId &&
-          rFloor >= minF &&
-          rFloor <= maxF &&
-          r.slotDate === slotDate &&
-          r.slotStart === slotStart &&
-          r.status !== 'CANCELLED'
-        )
+        return r.blockId === s.blockId && rFloor >= minF && rFloor <= maxF && holdsSlot(r, date, start)
       }).length
       if (occupied >= maxCapacity) {
-        throw new ApiError(`Time slot ${slotStart} is full for ${cfg?.name ?? range.name} (${occupied}/${maxCapacity}).`, 409, 'SLOT_FULL')
+        throw new ApiError(`Time slot ${start} is full for ${cfg?.name ?? range.name} (${occupied}/${maxCapacity}).`, 409, 'SLOT_FULL')
       }
     }
 
@@ -477,6 +500,10 @@ export const mockApi: Api = {
       slotDate: slotDate ?? null,
       slotStart: slotStart ?? null,
       slotEnd: slotEnd ?? null,
+      backupSlotDate: backupSlotDate ?? null,
+      backupSlotStart: backupSlotStart ?? null,
+      backupSlotEnd: backupSlotEnd ?? null,
+      doneCheckAt: null,
       areas: effectiveAreas,
       note: note.trim().slice(0, 200),
       freeTimes,
@@ -525,6 +552,7 @@ export const mockApi: Api = {
     r.doneAt = new Date().toISOString()
     r.completedByRole = 'student'
     r.completedAt = r.doneAt
+    Object.assign(r, NO_BACKUP)
     if (rating) Object.assign(r, { rating: rating.rating, ratingIssues: [...new Set(rating.issues)] })
     save(db)
     return withCount(db, r)
@@ -538,6 +566,7 @@ export const mockApi: Api = {
     if (!r || who.role !== 'student' || r.studentId !== who.user.id) throw new ApiError('Request not found.', 404)
     if (!['ASSIGNED', 'CLEANING_PENDING', 'DONE'].includes(r.status)) throw new ApiError('Cannot report this request.', 409)
     r.status = 'REPORTED_UNCLEANED'
+    Object.assign(r, NO_BACKUP)
     r.closeReason = input.reason.trim()
     r.doneAt = new Date().toISOString()
     let followUp: CleaningRequest | null = null
@@ -623,17 +652,56 @@ export const mockApi: Api = {
       .map((r) => withCount(db, r))
   },
 
-  async cancelRequest(token, id) {
+  async cancelRequest(token, id, reason) {
     await wait()
     const db = load()
     const who = whoami(db, token)
     const r = db.requests.find((x) => x.id === id)
     if (!r || who.role !== 'student' || r.studentId !== who.user.id) throw new ApiError('Request not found.', 404)
-    if (r.status !== 'PENDING') throw new ApiError('You can only cancel before a housekeeper is assigned.', 409)
-    r.status = 'CANCELLED'
-    r.doneAt = new Date().toISOString()
+    return cancelIn(db, r, reason)
+  },
+
+  async skipToday(token, id, reason) {
+    await wait()
+    const db = load()
+    const who = whoami(db, token)
+    const r = db.requests.find((x) => x.id === id)
+    if (!r || who.role !== 'student' || r.studentId !== who.user.id) throw new ApiError('Request not found.', 404)
+    if (!reason.trim()) throw new ApiError('Say why you cannot make it today.')
+    if (!['PENDING', 'ASSIGNED', 'CLEANING_PENDING'].includes(r.status)) throw new ApiError('This request is already closed.', 409)
+    moveToBackupIn(r)
     save(db)
     return withCount(db, r)
+  },
+
+  async dayCheck(token, id, done) {
+    await wait()
+    const db = load()
+    const who = whoami(db, token)
+    const r = db.requests.find((x) => x.id === id)
+    if (!r || who.role !== 'student' || r.studentId !== who.user.id) throw new ApiError('Request not found.', 404)
+    const now = new Date().toISOString()
+    if (done) {
+      if (r.status === 'DONE') Object.assign(r, NO_BACKUP)
+      else if (r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING') {
+        Object.assign(r, { status: 'DONE', doneAt: now, completedByRole: 'student', completedAt: now }, NO_BACKUP)
+      } else throw new ApiError('This request is already closed.', 409)
+    } else {
+      if (r.status === 'DONE' && !r.doneCheckAt) throw new ApiError('This request is already closed.', 409)
+      moveToBackupIn(r)
+    }
+    save(db)
+    return withCount(db, r)
+  },
+
+  async supervisorCancel(token, id, reason) {
+    await wait()
+    const db = load()
+    const who = whoami(db, token)
+    const r = db.requests.find((x) => x.id === id)
+    if (!r || !wardenOf(who, r.blockId)) throw new ApiError('Request not found.', 404)
+    if (!reason.trim()) throw new ApiError('Say why you are cancelling it.')
+    return cancelIn(db, r, reason)
   },
 
   async couldNotComplete(token, id, reason) {
@@ -646,6 +714,7 @@ export const mockApi: Api = {
     if (!reason.trim()) throw new ApiError('Say why it could not be cleaned.')
     r.status = 'NOT_DONE'
     r.doneAt = new Date().toISOString()
+    Object.assign(r, NO_BACKUP)
     r.closeReason = reason.trim().slice(0, 300)
     save(db)
     return withCount(db, r)
@@ -745,6 +814,8 @@ export const mockApi: Api = {
     r.doneAt = new Date().toISOString()
     r.completedByRole = 'supervisor'
     r.completedAt = r.doneAt
+    // With a backup slot still held, ask the student before letting it go.
+    r.doneCheckAt = r.backupSlotDate ? r.doneAt : null
     save(db)
     return withCount(db, r)
   },

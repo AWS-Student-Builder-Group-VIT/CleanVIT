@@ -2,7 +2,7 @@ import cron, { type ScheduledTask } from 'node-cron';
 import type { PrismaClient } from '@prisma/client';
 import type { FastifyBaseLogger } from 'fastify';
 import { getEnv } from '../../config/env.js';
-import { transition } from '../requests/stateMachine.js';
+import { moveToBackup, releaseBackup, transition } from '../requests/stateMachine.js';
 import type { Notifier } from '../notifications/notifier.js';
 
 // Hostels are in India, so the "day" a request was assigned is an India (IST, UTC+5:30) day.
@@ -25,8 +25,10 @@ export async function runAutoClose(
   prisma: PrismaClient,
   notifier: Notifier,
   logger?: FastifyBaseLogger,
-): Promise<{ closedCount: number; expiredCount: number; remindedCount: number }> {
+): Promise<{ closedCount: number; expiredCount: number; remindedCount: number; backup: BackupResult }> {
   const env = getEnv();
+  // Backup slots first: a request moved to today's backup slot must not be closed below.
+  const backup = await runBackupSlots(prisma, notifier, logger);
   // A request is due once its deadline has passed. With days = 2 that is anything assigned
   // before the start of yesterday (IST): assigned yesterday -> closes tonight at midnight.
   const cutoff = new Date(startOfIstDay(new Date()).getTime() - (env.AUTO_CLOSE_DAYS - 1) * DAY_MS);
@@ -56,7 +58,8 @@ export async function runAutoClose(
 
   // Pending requests nobody assigned get the same window, counted from when they were made.
   const expired = await prisma.request.findMany({
-    where: { status: 'PENDING', createdAt: { lt: cutoff } },
+    // Never while its slot is still today or later (e.g. it just moved to its backup slot).
+    where: { status: 'PENDING', createdAt: { lt: cutoff }, OR: [{ slotDate: null }, { slotDate: { lt: istDateKey(new Date()) } }] },
     include: { room: { select: { blockId: true } } },
   });
   let expiredCount = 0;
@@ -75,7 +78,91 @@ export async function runAutoClose(
   }
 
   const remindedCount = await remindWaiting(prisma, notifier, logger);
-  return { closedCount, expiredCount, remindedCount };
+  return { closedCount, expiredCount, remindedCount, backup };
+}
+
+/** Today's India date as the midnight-UTC Date that slot dates are stored as. */
+export function istDateKey(now: Date): Date {
+  return new Date(`${new Date(now.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10)}T00:00:00.000Z`);
+}
+
+/** When a slot ends, as a real instant: slot times are India times. */
+export function slotEndInstant(slotDate: Date, slotEnd: string): Date {
+  return new Date(`${slotDate.toISOString().slice(0, 10)}T${slotEnd}:00+05:30`);
+}
+
+export interface BackupResult {
+  asked: number;
+  moved: number;
+  released: number;
+}
+
+/**
+ * Requests holding a backup slot (the next day):
+ * - Today's slot has ended and it is still Assigned: ask the student "was it cleaned?" (once).
+ * - The backup day has started and it was never confirmed: move it to the backup slot, so the
+ *   housekeeper comes again. A Done request (the supervisor marked it) just lets the backup go.
+ */
+export async function runBackupSlots(prisma: PrismaClient, notifier: Notifier, logger?: FastifyBaseLogger): Promise<BackupResult> {
+  const now = new Date();
+  const today = istDateKey(now);
+  const result: BackupResult = { asked: 0, moved: 0, released: 0 };
+
+  const due = await prisma.request.findMany({
+    where: { backupSlotDate: { lte: today }, status: { in: ['PENDING', 'ASSIGNED', 'CLEANING_PENDING'] } },
+    select: { id: true },
+    take: 200,
+  });
+  for (const { id } of due) {
+    try {
+      const { request, fromStatus } = await moveToBackup(prisma, id, { type: 'SYSTEM' });
+      // A request nobody was sent to just stays in Pending; anyone told about it hears it moved.
+      if (fromStatus !== 'PENDING') {
+        await notifier.notify('moved-to-backup', { requestId: request.id, roomId: request.roomId, blockId: request.blockId ?? undefined });
+      }
+      result.moved++;
+    } catch (err) {
+      logger?.warn({ err, requestId: id }, 'Backup move skipped request');
+    }
+  }
+
+  const doneAndWaiting = await prisma.request.findMany({
+    where: { backupSlotDate: { lte: today }, status: 'CLEANING_DONE' },
+    select: { id: true },
+    take: 200,
+  });
+  for (const { id } of doneAndWaiting) {
+    try {
+      await releaseBackup(prisma, id, { type: 'SYSTEM' });
+      result.released++;
+    } catch (err) {
+      logger?.warn({ err, requestId: id }, 'Backup release skipped request');
+    }
+  }
+
+  const waiting = await prisma.request.findMany({
+    where: {
+      backupSlotDate: { not: null },
+      doneCheckAt: null,
+      status: { in: ['ASSIGNED', 'CLEANING_PENDING'] },
+      slotDate: { not: null, lte: today },
+      slotEnd: { not: null },
+    },
+    select: { id: true, roomId: true, blockId: true, slotDate: true, slotEnd: true },
+    take: 200,
+  });
+  for (const req of waiting) {
+    if (slotEndInstant(req.slotDate!, req.slotEnd!) > now) continue;
+    try {
+      const claimed = await prisma.request.updateMany({ where: { id: req.id, doneCheckAt: null }, data: { doneCheckAt: now } });
+      if (claimed.count === 0) continue;
+      await notifier.notify('done-check', { requestId: req.id, roomId: req.roomId, blockId: req.blockId ?? undefined });
+      result.asked++;
+    } catch (err) {
+      logger?.warn({ err, requestId: req.id }, 'Done check skipped request');
+    }
+  }
+  return result;
 }
 
 /** A Pending request this old gets one reminder to the block's supervisors. */

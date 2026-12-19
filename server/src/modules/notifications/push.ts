@@ -71,6 +71,31 @@ const TEXT = {
     hi: ['कमरा {room} की कम रेटिंग', 'छात्र ने सफ़ाई को 5 में से {stars} दिए।'],
     ta: ['அறை {room}-க்கு குறைந்த மதிப்பீடு', 'மாணவர் சுத்தத்துக்கு 5-க்கு {stars} கொடுத்தார்.'],
   },
+  doneCheck: {
+    en: ['Was your room cleaned?', 'Room {room}: tap to answer Yes or No. If not, the housekeeper comes again in your backup slot.'],
+    hi: ['क्या आपका कमरा साफ़ हुआ?', 'कमरा {room}: हाँ या नहीं बताने के लिए दबाएँ। नहीं हुआ तो सफ़ाई कर्मचारी आपके दूसरे स्लॉट में फिर आएँगे।'],
+    ta: ['உங்கள் அறை சுத்தம் செய்யப்பட்டதா?', 'அறை {room}: ஆம் அல்லது இல்லை என்று சொல்ல தட்டுங்கள். இல்லையெனில் உங்கள் இரண்டாவது நேரத்தில் சுத்தம் செய்பவர் மீண்டும் வருவார்.'],
+  },
+  movedToBackup: {
+    en: ['Moved to the backup slot', "Room {room} wasn't done today. It's back in Pending for the student's backup slot."],
+    hi: ['दूसरे स्लॉट पर गया', 'कमरा {room} आज नहीं हुआ। छात्र के दूसरे स्लॉट के लिए यह फिर से बाकी में है।'],
+    ta: ['இரண்டாவது நேரத்துக்கு மாற்றப்பட்டது', 'அறை {room} இன்று முடியவில்லை. மாணவரின் இரண்டாவது நேரத்துக்காக மீண்டும் நிலுவையில் உள்ளது.'],
+  },
+  movedStudent: {
+    en: ['Moved to your backup slot', "Today's cleaning wasn't confirmed, so the housekeeper comes in your backup slot."],
+    hi: ['आपके दूसरे स्लॉट पर गया', 'आज की सफ़ाई की पुष्टि नहीं हुई, इसलिए सफ़ाई कर्मचारी आपके दूसरे स्लॉट में आएँगे।'],
+    ta: ['உங்கள் இரண்டாவது நேரத்துக்கு மாற்றப்பட்டது', 'இன்றைய சுத்தம் உறுதிசெய்யப்படவில்லை, எனவே உங்கள் இரண்டாவது நேரத்தில் சுத்தம் செய்பவர் வருவார்.'],
+  },
+  cancelledByStudent: {
+    en: ['Request cancelled', 'Room {room} cancelled their request.'],
+    hi: ['अनुरोध रद्द', 'कमरा {room} ने अपना अनुरोध रद्द किया।'],
+    ta: ['கோரிக்கை ரத்து', 'அறை {room} தங்கள் கோரிக்கையை ரத்து செய்தது.'],
+  },
+  cancelledByStaff: {
+    en: ['Request cancelled by your supervisor', 'Open the app to see why.'],
+    hi: ['सुपरवाइज़र ने अनुरोध रद्द किया', 'वजह जानने के लिए ऐप खोलें।'],
+    ta: ['மேற்பார்வையாளர் கோரிக்கையை ரத்து செய்தார்', 'காரணம் அறிய ஆப்பைத் திறக்கவும்.'],
+  },
 } satisfies Record<string, Record<Lang, [string, string]>>;
 
 type TextKey = keyof typeof TEXT;
@@ -91,9 +116,24 @@ export const toLang = (l: string | null | undefined): Lang => (l === 'hi' || l =
 /** For each audience: which text to send and where a tap goes. `body` overrides the text's body. */
 function plan(
   event: NotificationEvent,
-  ctx: { reason: string | null; fromRole?: string },
+  ctx: { reason: string | null; fromRole?: string; askingDoneCheck?: boolean },
 ): Partial<Record<Audience, { key: TextKey; body?: string }>> {
+  // A reason is shown after the room number, so the supervisor sees who and why at once.
+  const withRoom = (r: string | null) => (r ? `Room {room}: ${r}` : undefined);
   switch (event) {
+    case 'completed':
+      // The supervisor marked today's slot done and a backup slot is still held: ask the student.
+      return ctx.fromRole !== 'STUDENT' && ctx.askingDoneCheck ? { student: { key: 'doneCheck' } } : {};
+    case 'done-check':
+      return { student: { key: 'doneCheck' } };
+    case 'moved-to-backup':
+      return ctx.fromRole === 'STUDENT'
+        ? { supervisors: { key: 'movedToBackup', body: withRoom(ctx.reason) } }
+        : { student: { key: 'movedStudent' }, supervisors: { key: 'movedToBackup' } };
+    case 'cancel':
+      return ctx.fromRole === 'STUDENT'
+        ? { supervisors: { key: 'cancelledByStudent', body: withRoom(ctx.reason) } }
+        : { student: { key: 'cancelledByStaff', body: ctx.reason ?? undefined } };
     case 'new-request':
       return { supervisors: { key: 'newRequest' } };
     case 'pending-reminder':
@@ -128,7 +168,7 @@ export function renderMessage(
   const [title, body] = TEXT[key][lang];
   return {
     title: fill(title),
-    body: bodyOverride ?? fill(body),
+    body: fill(bodyOverride ?? body),
     url: `/${where.audience === 'student' ? 'student' : 'supervisor'}/requests/${where.id}`,
     tag: `req-${where.id}`,
   };
@@ -157,12 +197,18 @@ export class PushNotifier implements Notifier {
           floor: true,
           createdById: true,
           closeReason: true,
+          doneCheckAt: true,
+          backupSlotDate: true,
           rating: true,
           room: { select: { number: true, blockId: true } },
         },
       });
       if (!req) return;
-      const steps = plan(event, { reason: req.closeReason, fromRole: payload.fromRole });
+      const steps = plan(event, {
+        reason: payload.reason ?? req.closeReason,
+        fromRole: payload.fromRole,
+        askingDoneCheck: !!req.doneCheckAt && !!req.backupSlotDate,
+      });
       const vars = { room: req.room?.number ?? `Floor ${req.floor}`, stars: req.rating ?? undefined };
       const blockId = req.blockId ?? req.room?.blockId;
       const sends: Promise<void>[] = [];

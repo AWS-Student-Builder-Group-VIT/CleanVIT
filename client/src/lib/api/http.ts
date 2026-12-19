@@ -81,6 +81,10 @@ interface ApiRequest {
   slotDate?: string | null
   slotStart?: string | null
   slotEnd?: string | null
+  backupSlotDate?: string | null
+  backupSlotStart?: string | null
+  backupSlotEnd?: string | null
+  doneCheckAt?: string | null
   status: ApiStatus
   preferredTime: string | null
   note: string | null
@@ -229,9 +233,16 @@ let current: Session | null = null
 /** `?blockId=…` (or `&blockId=…`) for the Director's block filter; nothing for "all blocks". */
 const blockQs = (blockId: string | undefined, sep: '?' | '&') => (blockId ? `${sep}blockId=${encodeURIComponent(blockId)}` : '')
 
+/** A booked slot as a free time; the server sends the date as midnight UTC. */
+const slotTime = (date: string | null | undefined, from: string | null | undefined, to: string | null | undefined): FreeTime | null =>
+  date && from && to ? { date: date.slice(0, 10), from, to } : null
+
 function toRequest(r: ApiRequest): CleaningRequest {
   const { areas, note, until, more } = decodeNote(r.note)
   const first = toFreeTime(r.preferredTime, until)
+  // Booked slots are the truth (they change when a request moves to its backup slot).
+  const slot = slotTime(r.slotDate, r.slotStart, r.slotEnd)
+  const backup = slotTime(r.backupSlotDate, r.backupSlotStart, r.backupSlotEnd)
   const student = current?.role === 'student' ? current.user : null
   return {
     id: r.id,
@@ -244,9 +255,13 @@ function toRequest(r: ApiRequest): CleaningRequest {
     slotDate: r.slotDate ?? null,
     slotStart: r.slotStart ?? null,
     slotEnd: r.slotEnd ?? null,
+    backupSlotDate: backup?.date ?? null,
+    backupSlotStart: backup?.from ?? null,
+    backupSlotEnd: backup?.to ?? null,
+    doneCheckAt: r.doneCheckAt ?? null,
     areas,
     note,
-    freeTimes: first ? [first, ...more] : more,
+    freeTimes: slot ? [slot, ...(backup ? [backup] : [])] : first ? [first, ...more] : more,
     status: STATUS[r.status],
     createdAt: r.createdAt,
     assignedAt: r.assignedAt,
@@ -434,6 +449,9 @@ export const httpApi: Api = {
         slotDate: input.slotDate,
         slotStart: input.slotStart,
         slotEnd: input.slotEnd,
+        backupSlotDate: input.backupSlotDate,
+        backupSlotStart: input.backupSlotStart,
+        backupSlotEnd: input.backupSlotEnd,
         note: encodeNote(input),
         preferredTime,
         parentRequestId: input.parentRequestId,
@@ -468,7 +486,12 @@ export const httpApi: Api = {
     return { reported: toRequest(res.reported), followUp: res.followUp ? toRequest(res.followUp) : null }
   },
   rateRequest: async (_token, id, rating) => toRequest(await call<ApiRequest>(`/requests/${id}/rating`, { method: 'PUT', body: rating })),
-  cancelRequest: async (_token, id) => toRequest(await call<ApiRequest>(`/requests/${id}/cancel`, { method: 'POST' })),
+  cancelRequest: async (_token, id, reason) =>
+    toRequest(await call<ApiRequest>(`/requests/${id}/cancel`, { method: 'POST', body: { reason: reason.trim() } })),
+  skipToday: async (_token, id, reason) =>
+    toRequest(await call<ApiRequest>(`/requests/${id}/skip-today`, { method: 'POST', body: { reason: reason.trim() } })),
+  dayCheck: async (_token, id, done, reason) =>
+    toRequest(await call<ApiRequest>(`/requests/${id}/day-check`, { method: 'POST', body: { done, reason: reason?.trim() || undefined } })),
 
   async cleanerRequests() {
     const { items } = await call<Page<ApiRequest>>('/cleaner/requests')
@@ -538,6 +561,8 @@ export const httpApi: Api = {
     toRequest(await call<ApiRequest>(`/supervisor/requests/${id}/complete`, { method: 'POST' })),
   couldNotComplete: async (_token, id, reason) =>
     toRequest(await call<ApiRequest>(`/supervisor/requests/${id}/could-not-complete`, { method: 'POST', body: { reason: reason.trim() } })),
+  supervisorCancel: async (_token, id, reason) =>
+    toRequest(await call<ApiRequest>(`/supervisor/requests/${id}/cancel`, { method: 'POST', body: { reason: reason.trim() } })),
 
   async superadminUsers(_token, role) {
     const qs = role ? `?role=${role.toUpperCase()}` : ''

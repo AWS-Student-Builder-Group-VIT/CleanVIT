@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useStaff } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
-import { useCouldNotComplete, useNow, useRequest } from '@/lib/queries'
+import { useCouldNotComplete, useNow, useRequest, useSupervisorCancel } from '@/lib/queries'
 import { shortId, waitingLabel } from '@/lib/utils'
 import { RATING_ISSUE_LABEL, SERVICE_TYPE_LABEL, tabOf, type RatingIssue } from '@/lib/types'
 import { Stars } from '@/components/RatingPicker'
@@ -27,6 +27,9 @@ export default function RequestView() {
   const notDone = useCouldNotComplete()
   const [reasonOpen, setReasonOpen] = useState(false)
   const [reason, setReason] = useState('')
+  const cancel = useSupervisorCancel()
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const [cancelReason, setCancelReason] = useState('')
   const now = useNow()
 
   const completeBySupervisor = useMutation({
@@ -119,6 +122,11 @@ export default function RequestView() {
                 </div>
               </div>
             )}
+            {(r.status === 'PENDING' || r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING') && (
+              <Button size="lg" variant="ghost" className="w-full text-muted" onClick={() => setCancelOpen(true)}>
+                {t('Cancel this request')}
+              </Button>
+            )}
           </div>
           <div>
             <FeedbackThread requestId={r.id} viewer="supervisor" />
@@ -164,6 +172,48 @@ export default function RequestView() {
             {t('Close request')}
           </Button>
           <Button size="lg" variant="secondary" onClick={() => setReasonOpen(false)}>
+            {t('Go back')}
+          </Button>
+        </div>
+      </Sheet>
+      <Sheet open={cancelOpen} onClose={() => setCancelOpen(false)}>
+        <h2 className="text-2xl font-extrabold">{t('Cancel request for room {room}?', { room: r?.roomNo ?? '' })}</h2>
+        <p className="mt-2 text-muted">{t('The student is told why and can make a new request. Any backup slot is let go.')}</p>
+        <label htmlFor="cancel-reason" className="mt-5 block text-sm font-semibold">
+          {t('Reason')}
+        </label>
+        <Textarea
+          id="cancel-reason"
+          rows={3}
+          maxLength={300}
+          value={cancelReason}
+          onChange={(e) => setCancelReason(e.target.value)}
+          placeholder={t('e.g. Water supply is off in the block today')}
+          className="mt-2"
+        />
+        <div className="mt-5 space-y-3">
+          <Button
+            size="lg"
+            className="h-14"
+            disabled={!cancelReason.trim()}
+            loading={cancel.isPending}
+            onClick={() =>
+              cancel.mutate(
+                { id, reason: cancelReason },
+                {
+                  onSuccess: () => {
+                    setCancelOpen(false)
+                    setCancelReason('')
+                    toast.success(t('Request cancelled'))
+                  },
+                  onError: (e) => toast.error(e.message),
+                },
+              )
+            }
+          >
+            {t('Yes, cancel it')}
+          </Button>
+          <Button size="lg" variant="secondary" onClick={() => setCancelOpen(false)}>
             {t('Go back')}
           </Button>
         </div>

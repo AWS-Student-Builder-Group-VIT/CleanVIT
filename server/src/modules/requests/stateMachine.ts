@@ -77,7 +77,7 @@ const TRANSITION_SPEC: Record<
   {
     from: RequestStatus[];
     to: RequestStatus;
-    allowedActor: TransitionActor['type'];
+    allowedActor: TransitionActor['type'] | TransitionActor['type'][];
   }
 > = {
   assign: { from: ['PENDING'], to: 'ASSIGNED', allowedActor: 'SUPERVISOR' },
@@ -93,7 +93,8 @@ const TRANSITION_SPEC: Record<
     to: 'CLEANING_DONE',
     allowedActor: 'SUPERVISOR',
   },
-  cancel: { from: ['PENDING'], to: 'CANCELLED', allowedActor: 'STUDENT' },
+  // The student, or the block's supervisor / the Director, can cancel until it is done.
+  cancel: { from: ['PENDING', 'ASSIGNED', 'CLEANING_PENDING'], to: 'CANCELLED', allowedActor: ['STUDENT', 'SUPERVISOR'] },
   confirm: { from: ['ASSIGNED', 'CLEANING_PENDING'], to: 'CLEANING_DONE', allowedActor: 'STUDENT' },
   'report-uncleaned': {
     from: ['ASSIGNED', 'CLEANING_PENDING', 'CLEANING_DONE'],
@@ -109,6 +110,8 @@ const TRANSITION_SPEC: Record<
   expire: { from: ['PENDING'], to: 'COULD_NOT_COMPLETE', allowedActor: 'SYSTEM' },
   reopen: { from: ['CLEANING_DONE', 'REPORTED_UNCLEANED'], to: 'PENDING', allowedActor: 'STUDENT' },
 };
+
+const NO_BACKUP = { backupSlotDate: null, backupSlotStart: null, backupSlotEnd: null, doneCheckAt: null } as const;
 
 /** Shown to the student and supervisor on a Pending request the system closed. */
 export const EXPIRED_REASON = 'No housekeeper was assigned in time. Please request again.';
@@ -126,6 +129,10 @@ export interface CreateRequestInput {
   preferredTime?: Date;
   note?: string;
   parentRequestId?: string;
+  /** Second choice on a later day, held until the first one is confirmed done. */
+  backupSlotDate?: string;
+  backupSlotStart?: string;
+  backupSlotEnd?: string;
 }
 
 export async function createRequest(
@@ -193,6 +200,17 @@ export async function createRequest(
           slotStart: payload.slotStart,
         });
         floorGroupId = reservation.floorGroupId;
+        if (payload.backupSlotDate && payload.backupSlotStart) {
+          if (payload.backupSlotDate <= payload.slotDate) {
+            throw Errors.badRequest('BACKUP_SLOT_DAY', 'The backup slot must be on a later day than the first slot');
+          }
+          await reserveFloorGroupSlot(tx, {
+            blockId,
+            floor: resolvedFloor,
+            slotDate: normalizeSlotDate(payload.backupSlotDate),
+            slotStart: payload.backupSlotStart,
+          });
+        }
       } else {
         const group = await resolveOrCreateFloorGroup(tx, blockId, resolvedFloor);
         floorGroupId = group.id;
@@ -209,6 +227,13 @@ export async function createRequest(
           slotDate,
           slotStart: payload.slotStart ?? null,
           slotEnd: payload.slotEnd ?? null,
+          ...(slotDate && payload.backupSlotDate && payload.backupSlotStart
+            ? {
+                backupSlotDate: normalizeSlotDate(payload.backupSlotDate),
+                backupSlotStart: payload.backupSlotStart,
+                backupSlotEnd: payload.backupSlotEnd ?? null,
+              }
+            : {}),
           status: 'PENDING',
           preferredTime: payload.preferredTime ?? null,
           note: payload.note ?? null,
@@ -226,6 +251,9 @@ export async function createRequest(
             serviceType,
             floor: resolvedFloor,
             ...(payload.slotStart ? { slot: `${payload.slotStart}-${payload.slotEnd ?? ''}` } : {}),
+            ...(payload.backupSlotDate && payload.backupSlotStart
+              ? { backupSlot: `${payload.backupSlotDate} ${payload.backupSlotStart}-${payload.backupSlotEnd ?? ''}` }
+              : {}),
             ...(payload.parentRequestId ? { parentRequestId: payload.parentRequestId } : {}),
           },
         },
@@ -262,7 +290,8 @@ export async function transition(
   payload: TransitionPayload = {},
 ): Promise<Request> {
   const spec = TRANSITION_SPEC[action];
-  if (actor.type !== spec.allowedActor) {
+  const allowed = Array.isArray(spec.allowedActor) ? spec.allowedActor : [spec.allowedActor];
+  if (!allowed.includes(actor.type)) {
     throw Errors.notFound();
   }
 
@@ -316,7 +345,7 @@ export async function transition(
         }
       }
 
-      if (action === 'could-not-complete' || action === 'report-uncleaned') {
+      if (action === 'could-not-complete' || action === 'report-uncleaned' || (action === 'cancel' && actor.type === 'SUPERVISOR')) {
         if (!payload.reason || payload.reason.trim().length === 0) {
           throw Errors.badRequest('REASON_REQUIRED', 'Reason is required');
         }
@@ -349,6 +378,7 @@ export async function transition(
         }
       } else if (action === 'cancel' || action === 'auto-close') {
         updateData.closedAt = now;
+        if (action === 'cancel' && payload.reason?.trim()) updateData.closeReason = payload.reason.trim();
       } else if (
         action === 'confirm' ||
         action === 'cleaner-complete' ||
@@ -375,6 +405,15 @@ export async function transition(
         updateData.completedByRole = null;
       }
 
+      // The backup slot is only needed while today's cleaning might still fail. Once the
+      // request is settled it is let go, so another room can book it.
+      if (action === 'supervisor-complete' && existing.backupSlotDate) {
+        // Keep it until the student says it really is clean (or the next day starts).
+        updateData.doneCheckAt = now;
+      } else if (action !== 'assign' && action !== 'reassign' && action !== 'start-cleaning') {
+        Object.assign(updateData, NO_BACKUP);
+      }
+
       const updated = await tx.request.updateMany({
         where: {
           id: requestId,
@@ -392,9 +431,10 @@ export async function transition(
       if ((action === 'assign' || action === 'reassign') && payload.cleanerId) {
         meta.cleanerId = payload.cleanerId;
       }
-      if ((action === 'could-not-complete' || action === 'report-uncleaned') && payload.reason) {
+      if ((action === 'could-not-complete' || action === 'report-uncleaned' || action === 'cancel') && payload.reason?.trim()) {
         meta.reason = payload.reason.trim();
       }
+      if (action === 'cancel') meta.cancelledBy = actor.type;
       if (
         action === 'confirm' ||
         action === 'cleaner-complete' ||
@@ -436,3 +476,110 @@ export async function transition(
     throw err;
   }
 }
+
+/** Statuses from which a request can move to its backup slot. */
+const MOVABLE: RequestStatus[] = ['PENDING', 'ASSIGNED', 'CLEANING_PENDING', 'CLEANING_DONE'];
+
+/**
+ * Today's slot didn't work out (not cleaned, the student can't make it, or nobody answered):
+ * the request moves to the student's backup slot and goes back to the supervisor as Pending.
+ * A Done request moves only while it is still waiting for the student's "was it cleaned?".
+ */
+export async function moveToBackup(
+  prisma: PrismaClient,
+  requestId: string,
+  actor: { type: 'STUDENT'; userId: string; roomId: string } | { type: 'SYSTEM' },
+  reason?: string,
+): Promise<{ request: Request; fromStatus: RequestStatus }> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const existing = await tx.request.findUnique({ where: { id: requestId } });
+      if (!existing) throw Errors.notFound('Request not found');
+      if (actor.type === 'STUDENT') {
+        const ownsRoom = existing.roomId !== null && existing.roomId === actor.roomId;
+        const ownsCorridor = existing.roomId === null && existing.createdById === actor.userId;
+        if (!ownsRoom && !ownsCorridor) throw Errors.notFound('Request not found');
+      }
+      if (!existing.backupSlotDate || !existing.backupSlotStart) {
+        throw Errors.conflict('NO_BACKUP_SLOT', 'This request has no backup slot left');
+      }
+      if (!MOVABLE.includes(existing.status) || (existing.status === 'CLEANING_DONE' && !existing.doneCheckAt)) {
+        throw Errors.conflict('INVALID_TRANSITION', `Cannot move a ${existing.status} request to its backup slot`);
+      }
+      const updated = await tx.request.updateMany({
+        where: { id: requestId, status: existing.status },
+        data: {
+          status: 'PENDING',
+          slotDate: existing.backupSlotDate,
+          slotStart: existing.backupSlotStart,
+          slotEnd: existing.backupSlotEnd,
+          ...NO_BACKUP,
+          assignedAt: null,
+          assignedNote: null,
+          assignedById: null,
+          assignedCleanerId: null,
+          closedAt: null,
+          completedAt: null,
+          completedById: null,
+          completedByRole: null,
+          closeReason: null,
+          remindedAt: null,
+        },
+      });
+      if (updated.count === 0) throw Errors.conflict('INVALID_TRANSITION', 'Request status changed concurrently');
+      const meta: Record<string, string> = {
+        movedToBackup: `${existing.backupSlotDate.toISOString().slice(0, 10)} ${existing.backupSlotStart}`,
+        by: actor.type,
+      };
+      if (reason?.trim()) meta.reason = reason.trim();
+      await tx.requestEvent.create({
+        data: {
+          requestId,
+          actorId: actor.type === 'SYSTEM' ? null : actor.userId,
+          fromStatus: existing.status,
+          toStatus: 'PENDING',
+          meta,
+        },
+      });
+      return { request: await tx.request.findUniqueOrThrow({ where: { id: requestId } }), fromStatus: existing.status };
+    });
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      throw Errors.conflict('OPEN_REQUEST_EXISTS', 'Another open cleaning request already exists for this room');
+    }
+    throw err;
+  }
+}
+
+/** The student says a Done request really is clean: let the backup slot go. */
+export async function releaseBackup(
+  prisma: PrismaClient,
+  requestId: string,
+  actor: { type: 'STUDENT'; userId: string; roomId: string } | { type: 'SYSTEM' },
+): Promise<Request> {
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.request.findUnique({ where: { id: requestId } });
+    if (!existing) throw Errors.notFound('Request not found');
+    if (actor.type === 'STUDENT') {
+      const ownsRoom = existing.roomId !== null && existing.roomId === actor.roomId;
+      const ownsCorridor = existing.roomId === null && existing.createdById === actor.userId;
+      if (!ownsRoom && !ownsCorridor) throw Errors.notFound('Request not found');
+    }
+    if (existing.status !== 'CLEANING_DONE') {
+      throw Errors.conflict('INVALID_TRANSITION', `Cannot release the backup of a ${existing.status} request`);
+    }
+    if (!existing.backupSlotDate) return existing;
+    await tx.request.update({ where: { id: requestId }, data: NO_BACKUP });
+    await tx.requestEvent.create({
+      data: {
+        requestId,
+        actorId: actor.type === 'SYSTEM' ? null : actor.userId,
+        fromStatus: 'CLEANING_DONE',
+        toStatus: 'CLEANING_DONE',
+        meta: { backupReleased: 'true', by: actor.type },
+      },
+    });
+    return tx.request.findUniqueOrThrow({ where: { id: requestId } });
+  });
+}
+

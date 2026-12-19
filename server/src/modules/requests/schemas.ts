@@ -28,6 +28,25 @@ export const createRequestBodySchema = z.object({
   preferredTime: z.coerce.date().optional(),
   note: z.string().trim().max(300).optional(),
   parentRequestId: z.string().uuid().optional(),
+  /** The student's second choice, on a later day. Held until the first slot is confirmed done. */
+  backupSlotDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  backupSlotStart: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  backupSlotEnd: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+});
+
+/** Why a request is cancelled or today's slot skipped. */
+export const reasonBodySchema = z.object({ reason: z.string().trim().min(1).max(300) });
+
+/** The student cancelling: the app always sends a reason; an older app may send none. */
+export const cancelBodySchema = z.preprocess(
+  (v) => v ?? {},
+  z.object({ reason: z.string().trim().max(300).optional() }),
+);
+
+/** The student's answer to "was your room cleaned today?". */
+export const dayCheckBodySchema = z.object({
+  done: z.boolean(),
+  reason: z.string().trim().max(300).optional(),
 });
 
 /** What a student can say went wrong when rating a cleaning. Stored as these codes. */
@@ -65,6 +84,10 @@ export const requestDtoSchema = z.object({
   slotDate: z.date().nullable().optional(),
   slotStart: z.string().nullable().optional(),
   slotEnd: z.string().nullable().optional(),
+  backupSlotDate: z.date().nullable().optional(),
+  backupSlotStart: z.string().nullable().optional(),
+  backupSlotEnd: z.string().nullable().optional(),
+  doneCheckAt: z.date().nullable().optional(),
   status: requestStatusEnum,
   preferredTime: z.date().nullable(),
   note: z.string().nullable(),

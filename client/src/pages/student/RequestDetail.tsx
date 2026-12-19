@@ -1,17 +1,17 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, Sparkles } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, CalendarClock, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
-import { useCancelRequest, useConfirmRequest, useNow, useRateRequest, useRequest } from '@/lib/queries'
+import { useCancelRequest, useConfirmRequest, useDayCheck, useNow, useRateRequest, useRequest, useSkipToday } from '@/lib/queries'
 import { RatingPicker, Stars } from '@/components/RatingPicker'
 import { RATING_ISSUE_LABEL, RATING_WINDOW_DAYS, SERVICE_TYPE_LABEL, type RatingInput, type RatingIssue } from '@/lib/types'
 import { FeedbackThread } from '@/components/FeedbackThread'
 import { AutoCloseNote, BeInRoomNote } from '@/components/FreeTime'
-import { formatFreeTimes, shortId } from '@/lib/utils'
+import { formatFreeTime, formatFreeTimes, localDate, shortId } from '@/lib/utils'
 import { StatusTracker, Timeline } from '@/components/StatusTracker'
 import { WorkerCard } from '@/components/AssignSheet'
 import { Button, Card, ErrorNote, Page, Sheet, Spinner, StatusPill, Textarea } from '@/components/ui'
@@ -25,6 +25,13 @@ export default function RequestDetail() {
   const confirm = useConfirmRequest()
   const cancel = useCancelRequest()
   const rate = useRateRequest()
+  const dayCheck = useDayCheck()
+  const skipToday = useSkipToday()
+  const [cancelReason, setCancelReason] = useState('')
+  const [skipping, setSkipping] = useState(false)
+  const [skipReason, setSkipReason] = useState('')
+  const [notCleaned, setNotCleaned] = useState(false)
+  const [notCleanedReason, setNotCleanedReason] = useState('')
   const [asking, setAsking] = useState(false)
   const [reporting, setReporting] = useState(false)
   const [reportReason, setReportReason] = useState('')
@@ -34,6 +41,13 @@ export default function RequestDetail() {
   const [rating, setRating] = useState<RatingInput | null>(null)
   const [rateOpen, setRateOpen] = useState(false)
   const now = useNow()
+  const backup = r?.backupSlotDate && r.backupSlotStart && r.backupSlotEnd
+    ? { date: r.backupSlotDate, from: r.backupSlotStart, to: r.backupSlotEnd }
+    : null
+  const isOpenStatus = r?.status === 'PENDING' || r?.status === 'ASSIGNED' || r?.status === 'CLEANING_PENDING'
+  // Today's slot was marked done (or has ended): ask before letting the backup go.
+  const askDay = !!backup && !!r?.doneCheckAt && (isOpenStatus || r?.status === 'DONE')
+  const canSkipToday = !!backup && isOpenStatus && !askDay && r?.freeTimes[0]?.date === localDate()
   const canRate = r?.status === 'DONE' && !!r.doneAt && now - new Date(r.doneAt).getTime() < RATING_WINDOW_DAYS * 86_400_000
 
   const reportMut = useMutation({
@@ -69,6 +83,32 @@ export default function RequestDetail() {
       ) : (
         <div className="space-y-4">
           <StatusTracker request={r} compact />
+          {askDay && backup && (
+            <Card className="space-y-3 bg-brand-50 ring-brand-200">
+              <p className="text-lg font-extrabold">{t('Was your room cleaned today?')}</p>
+              <p className="text-sm text-muted">
+                {t('Your backup slot ({time}) is still kept for you.', { time: formatFreeTime(backup) })}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  size="lg"
+                  variant="success"
+                  loading={dayCheck.isPending && dayCheck.variables?.done === true}
+                  onClick={() =>
+                    dayCheck.mutate({ id, done: true }, {
+                      onSuccess: () => toast.success(t('Great! Your backup slot has been let go.')),
+                      onError: (e) => toast.error(e.message),
+                    })
+                  }
+                >
+                  {t('Yes, cleaned')}
+                </Button>
+                <Button size="lg" variant="secondary" className="text-red-700" onClick={() => setNotCleaned(true)}>
+                  {t('No')}
+                </Button>
+              </div>
+            </Card>
+          )}
           {r.status === 'DONE' && r.completedByRole && (
             <Card className="text-sm">
               <span className="text-muted">{t('Completed by:')} </span>
@@ -97,7 +137,13 @@ export default function RequestDetail() {
               Report not cleaned
             </Button>
           )}
-          {r.status === 'PENDING' && (
+          {canSkipToday && backup && (
+            <Button size="lg" variant="secondary" onClick={() => setSkipping(true)}>
+              <CalendarClock className="size-5" aria-hidden />
+              {t("Can't make today? Use my backup slot")}
+            </Button>
+          )}
+          {isOpenStatus && (
             <Button size="lg" variant="ghost" className="text-muted" onClick={() => setCancelling(true)}>
               {t('Cancel this request')}
             </Button>
@@ -222,15 +268,29 @@ export default function RequestDetail() {
       <Sheet open={cancelling} onClose={() => setCancelling(false)}>
         <h2 className="text-2xl font-extrabold">{t('Cancel this request?')}</h2>
         <p className="mt-2 text-muted">{t("Your supervisor won't send a housekeeper. You can make a new request any time.")}</p>
+        <label htmlFor="cancel-reason" className="mt-5 block text-sm font-semibold">
+          {t('Why are you cancelling?')}
+        </label>
+        <Textarea
+          id="cancel-reason"
+          rows={2}
+          maxLength={300}
+          value={cancelReason}
+          onChange={(e) => setCancelReason(e.target.value)}
+          placeholder={t("e.g. I'm going home this weekend")}
+          className="mt-2"
+        />
         <div className="mt-6 space-y-3">
           <Button
             size="lg"
             className="h-14"
+            disabled={!cancelReason.trim()}
             loading={cancel.isPending}
             onClick={() =>
-              cancel.mutate(id, {
+              cancel.mutate({ id, reason: cancelReason }, {
                 onSuccess: () => {
                   setCancelling(false)
+                  setCancelReason('')
                   toast.success(t('Request cancelled'))
                 },
                 onError: (e) => toast.error(e.message),
@@ -241,6 +301,89 @@ export default function RequestDetail() {
           </Button>
           <Button size="lg" variant="secondary" onClick={() => setCancelling(false)}>
             {t('Keep it')}
+          </Button>
+        </div>
+      </Sheet>
+
+      <Sheet open={skipping} onClose={() => setSkipping(false)}>
+        <h2 className="text-2xl font-extrabold">{t('Use your backup slot?')}</h2>
+        <p className="mt-2 text-muted">
+          {backup ? t("Today's slot is let go and the housekeeper comes at {time} instead.", { time: formatFreeTime(backup) }) : ''}
+        </p>
+        <label htmlFor="skip-reason" className="mt-5 block text-sm font-semibold">
+          {t("Why can't you make today?")}
+        </label>
+        <Textarea
+          id="skip-reason"
+          rows={2}
+          maxLength={300}
+          value={skipReason}
+          onChange={(e) => setSkipReason(e.target.value)}
+          placeholder={t('e.g. I have a lab till 5 PM')}
+          className="mt-2"
+        />
+        <div className="mt-6 space-y-3">
+          <Button
+            size="lg"
+            className="h-14"
+            disabled={!skipReason.trim()}
+            loading={skipToday.isPending}
+            onClick={() =>
+              skipToday.mutate({ id, reason: skipReason }, {
+                onSuccess: () => {
+                  setSkipping(false)
+                  setSkipReason('')
+                  toast.success(t('Moved to your backup slot'))
+                },
+                onError: (e) => toast.error(e.message),
+              })
+            }
+          >
+            {t('Move to backup slot')}
+          </Button>
+          <Button size="lg" variant="secondary" onClick={() => setSkipping(false)}>
+            {t('Keep today')}
+          </Button>
+        </div>
+      </Sheet>
+
+      <Sheet open={notCleaned} onClose={() => setNotCleaned(false)}>
+        <h2 className="text-2xl font-extrabold">{t('Not cleaned today?')}</h2>
+        <p className="mt-2 text-muted">
+          {backup ? t('Your request moves to your backup slot ({time}) and your supervisor is told.', { time: formatFreeTime(backup) }) : ''}
+        </p>
+        <label htmlFor="not-cleaned-reason" className="mt-5 block text-sm font-semibold">
+          {t('What happened? (optional)')}
+        </label>
+        <Textarea
+          id="not-cleaned-reason"
+          rows={2}
+          maxLength={300}
+          value={notCleanedReason}
+          onChange={(e) => setNotCleanedReason(e.target.value)}
+          placeholder={t('e.g. Nobody came')}
+          className="mt-2"
+        />
+        <div className="mt-6 space-y-3">
+          <Button
+            size="lg"
+            className="h-14"
+            loading={dayCheck.isPending && dayCheck.variables?.done === false}
+            onClick={() =>
+              dayCheck.mutate({ id, done: false, reason: notCleanedReason }, {
+                onSuccess: () => {
+                  setNotCleaned(false)
+                  setNotCleanedReason('')
+                  toast.success(t('Moved to your backup slot'))
+                },
+                onError: (e) => toast.error(e.message),
+              })
+            }
+          >
+            {t('Move to backup slot')}
+          </Button>
+          <Button size="lg" variant="secondary" onClick={() => setNotCleaned(false)}>
+            {t('Go back')}
           </Button>
         </div>
       </Sheet>
