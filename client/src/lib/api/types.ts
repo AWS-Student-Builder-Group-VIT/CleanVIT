@@ -22,8 +22,7 @@ import type {
   SlotAvailabilityResponse,
   Student,
   SuperadminAnalytics,
-  TimeSlotConfig,
-} from '@/lib/types'
+  TimeSlotConfig, AllotmentPreview } from '@/lib/types'
 
 /**
  * Everything the frontend needs from the backend.
@@ -47,6 +46,10 @@ export interface Api {
 
   getBlocks(): Promise<Block[]>
   updateProfile(token: string, input: { blockId: string; roomNo: string }): Promise<Student>
+  /** Reads a scanned hostel allotment QR. */
+  allotmentPreview(token: string, code: string): Promise<AllotmentPreview>
+  /** Sets the student's room from their allotment QR (already approved). */
+  claimAllotment(token: string, code: string): Promise<Student>
 
   slotAvailability(token: string, blockId: string, floor: number, date: string): Promise<SlotAvailabilityResponse>
   createRequest(token: string, input: NewRequestInput): Promise<CleaningRequest>

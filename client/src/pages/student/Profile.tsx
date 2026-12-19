@@ -10,6 +10,7 @@ import { useBlocks } from '@/lib/queries'
 import { LanguagePicker } from '@/components/LanguagePicker'
 import { Partners } from '@/components/Partners'
 import { Button, Card, Chip, ErrorNote, Input, Page } from '@/components/ui'
+import { ScanAllotmentButton } from '@/components/Allotment'
 import { blockName } from './Home'
 
 export default function Profile() {
@@ -98,6 +99,10 @@ export default function Profile() {
           </div>
         )}
       </Card>
+
+      <div className="mt-3">
+        <ScanAllotmentButton variant="secondary" />
+      </div>
 
       <Card className="mt-4">
         <div className="mb-3 text-xs font-semibold text-muted">{t('Language')}</div>

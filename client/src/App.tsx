@@ -14,6 +14,8 @@ import NewRequest from '@/pages/student/NewRequest'
 import Profile from '@/pages/student/Profile'
 import RequestDetail from '@/pages/student/RequestDetail'
 import Setup from '@/pages/student/Setup'
+import { AllotmentConfirm } from '@/components/Allotment'
+import { setPendingAllotment, extractAllotmentCode, usePendingAllotment } from '@/lib/allotment'
 import Dashboard from '@/pages/supervisor/Dashboard'
 import RequestView from '@/pages/supervisor/RequestView'
 import CleanerDashboard from '@/pages/cleaner/Dashboard'
@@ -45,10 +47,28 @@ function roleHome(role: 'student' | 'cleaner' | 'supervisor' | 'superadmin') {
 
 function StudentOnly({ children }: { children: ReactNode }) {
   const { session } = useAuth()
+  const pending = usePendingAllotment()
   if (!session) return <Navigate to="/login" replace />
   if (session.role !== 'student') return <Navigate to={roleHome(session.role)} replace />
+  if (pending) return <ClaimScreen code={pending} />
   if (!session.user.blockId || !session.user.roomNo) return <Setup />
   return children
+}
+
+/** A scanned allotment link (from the phone camera) waits for the student to confirm it. */
+function ClaimScreen({ code }: { code: string }) {
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6 pt-safe pb-safe">
+      <AllotmentConfirm code={code} onDone={() => setPendingAllotment(null)} onCancel={() => setPendingAllotment(null)} />
+    </main>
+  )
+}
+
+/** /claim#c=… — the link inside an allotment QR. Keeps the code through sign-in. */
+function ClaimLink() {
+  const code = extractAllotmentCode(window.location.hash)
+  if (code) setPendingAllotment(code)
+  return <Navigate to="/student" replace />
 }
 
 function CleanerOnly({ children }: { children: ReactNode }) {
@@ -94,6 +114,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Home0 />} />
       <Route path="/privacy" element={<Privacy />} />
+      <Route path="/claim" element={<ClaimLink />} />
       <Route path="/login" element={session ? <Home0 /> : <Login />} />
       <Route
         path="/student"

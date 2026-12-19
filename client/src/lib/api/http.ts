@@ -20,8 +20,7 @@ import type {
   SlotAvailabilityResponse,
   Student,
   SuperadminAnalytics,
-  TimeSlotConfig,
-} from '@/lib/types'
+  TimeSlotConfig, AllotmentPreview } from '@/lib/types'
 import { t } from '@/lib/i18n'
 import { ApiError, type Api } from './types'
 
@@ -112,6 +111,10 @@ const MESSAGES: Record<string, string> = {
   RATING_WINDOW_EXPIRED: 'This cleaning is too old to rate.',
   NOT_RATEABLE: 'You can rate a cleaning after you mark it done.',
   USE_STAFF_LOGIN: 'This is not an MH Director account. Use the block supervisor sign-in.',
+  BAD_ALLOTMENT_CODE: "This isn't a CleanVIT allotment QR. Scan the QR the hostel office gave you.",
+  ALLOTMENT_NOT_YOURS: 'This allotment QR is for a different VIT email. Sign in with the email printed under the QR.',
+  REG_NO_IN_USE: 'This registration number is already linked to another CleanVIT account. Contact the hostel office.',
+  ROOM_NOT_FOUND: "The room on this QR isn't set up in CleanVIT yet. Contact the hostel office.",
   USE_DIRECTOR_LOGIN: 'This is an MH Director account. Use the MH Director sign-in.',
   USERNAME_EXISTS: 'That username is already taken.',
   ALREADY_DECIDED: 'Someone has already decided this one.',
@@ -356,6 +359,17 @@ export const httpApi: Api = {
   async getBlocks() {
     const { items } = await call<Page<Block>>('/blocks')
     return items.map((b) => ({ id: b.id, name: blockLabel(b.name) }))
+  },
+
+  async allotmentPreview(_token, code) {
+    return call<AllotmentPreview>('/me/allotment/preview', { method: 'POST', body: { code } })
+  },
+
+  async claimAllotment(_token, code) {
+    await call('/me/allotment', { method: 'POST', body: { code } })
+    const s = await loadSession()
+    if (s.role !== 'student') throw new ApiError('Only students have a room.', 403)
+    return s.user
   },
 
   async updateProfile(_token, { blockId, roomNo }) {

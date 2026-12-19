@@ -6,6 +6,7 @@ import { useBlocks } from '@/lib/queries'
 import { LanguagePicker } from '@/components/LanguagePicker'
 import { firstName } from '@/lib/utils'
 import { Button, Chip, ErrorNote, Input, Page } from '@/components/ui'
+import { ScanAllotmentButton } from '@/components/Allotment'
 
 /** First sign-in: the student tells us their block and room once. */
 export default function Setup() {
@@ -41,7 +42,13 @@ export default function Setup() {
           <p className="mt-2 text-muted">{t("We send your requests to your block's supervisor. You only do this once.")}</p>
         </div>
 
-        <fieldset className="mt-8">
+        <div className="mt-7 rounded-3xl bg-white p-4 ring-1 ring-line">
+          <p className="mb-3 text-sm text-muted">{t('Got an allotment QR from the hostel office? Scan it and your room is set and approved at once.')}</p>
+          <ScanAllotmentButton />
+        </div>
+        <p className="mt-6 text-center text-xs font-semibold uppercase tracking-wide text-muted">{t('Or type it in')}</p>
+
+        <fieldset className="mt-4">
           <legend className="mb-3 text-sm font-semibold">{t('Block')}</legend>
           <div className="flex flex-wrap gap-2">
             {blocks.data?.map((b) => (

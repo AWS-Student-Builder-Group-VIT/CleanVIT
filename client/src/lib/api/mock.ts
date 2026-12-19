@@ -15,7 +15,9 @@ import {
   type Student,
   type Supervisor,
   type TimeSlotConfig,
+  type AllotmentPreview,
 } from '@/lib/types'
+import { readDemoAllotmentCode } from '@/lib/allotment'
 import { isVitEmail, localDate, VIT_EMAIL_DOMAIN } from '@/lib/utils'
 import {
   DEFAULT_SLOTS,
@@ -267,6 +269,34 @@ export const mockApi: Api = {
 
   async getBlocks() {
     return SEED_BLOCKS
+  },
+
+  async allotmentPreview(token, code): Promise<AllotmentPreview> {
+    await wait()
+    const db = load()
+    const who = whoami(db, token)
+    if (who.role !== 'student') throw new ApiError('Only students have a room.', 403)
+    const a = readDemoAllotmentCode(code)
+    if (!a) throw new ApiError(code.startsWith('A1.') ? 'Real allotment QR codes work in the live app, not in the demo.' : "This isn't a CleanVIT allotment QR. Scan the QR the hostel office gave you.", 400, 'BAD_ALLOTMENT_CODE')
+    const isYours = (who.user.email ?? '').toLowerCase() === a.email.toLowerCase()
+    const block = SEED_BLOCKS.find((b) => b.name.toLowerCase() === a.block.toLowerCase() || b.id === a.block)
+    return { regNo: isYours ? a.regNo : '', name: isYours ? a.name : '', blockName: block?.name ?? a.block, roomNumber: a.room, issuedAt: a.issuedAt, isYours, roomExists: !!block }
+  },
+
+  async claimAllotment(token, code) {
+    const p = await mockApi.allotmentPreview(token, code)
+    if (!p.isYours) throw new ApiError('This allotment QR is for a different VIT email. Sign in with the email printed under the QR.', 403, 'ALLOTMENT_NOT_YOURS')
+    const block = SEED_BLOCKS.find((b) => b.name === p.blockName)
+    if (!block) throw new ApiError("The room on this QR isn't set up in CleanVIT yet. Contact the hostel office.", 409, 'ROOM_NOT_FOUND')
+    const db = load()
+    const s = db.students.find((x) => x.id === whoami(db, token).user.id)!
+    s.blockId = block.id
+    s.roomNo = p.roomNumber
+    s.name = p.name || s.name
+    s.profileStatus = 'VERIFIED'
+    db.roomChanges = db.roomChanges.filter((c) => c.userId !== s.id)
+    save(db)
+    return s
   },
 
   async updateProfile(token, { blockId, roomNo }) {

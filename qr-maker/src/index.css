@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --color-coral-50: #fdf3ee;
+  --color-coral-100: #fae0d5;
+  --color-coral-500: #d85a30;
+  --color-coral-600: #c04c25;
+  --color-coral-700: #993c1d;
+  --color-ink: #231a16;
+  --color-muted: #6f625c;
+  --color-line: #efe7e3;
+  --color-sand: #faf6f3;
+}
+
+@layer base {
+  body { @apply bg-sand text-ink antialiased; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-coral-500; }
+}
+
+/* Printing: only the QR slips, several per A4 page, none split across pages. */
+@media print {
+  @page { size: A4; margin: 10mm; }
+  body { background: white; }
+  .no-print { display: none !important; }
+  .slips { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: 6mm; }
+  .slip { break-inside: avoid; box-shadow: none !important; border: 1px dashed #bbb !important; }
+}

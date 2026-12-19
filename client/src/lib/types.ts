@@ -303,3 +303,14 @@ export interface StudentImportRow {
   block: string
   room: string
 }
+
+/** What a scanned hostel allotment QR says (reg no and name only when it is the student's own). */
+export interface AllotmentPreview {
+  regNo: string
+  name: string
+  blockName: string
+  roomNumber: string
+  issuedAt: string
+  isYours: boolean
+  roomExists: boolean
+}

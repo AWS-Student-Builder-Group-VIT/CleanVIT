@@ -22,6 +22,7 @@ import { registerFeedbackRoutes } from './modules/feedback/routes.js';
 import { registerAdminRoutes } from './modules/admin/routes.js';
 import { registerSuperadminRoutes } from './modules/admin/superadminRoutes.js';
 import { registerDirectorRoutes } from './modules/director/routes.js';
+import { registerAllotmentRoutes } from './modules/allotment/routes.js';
 import { registerCleanerRoutes } from './modules/cleaner/routes.js';
 import type { Notifier } from './modules/notifications/notifier.js';
 import { CompositeNotifier, EmailNotifier } from './modules/notifications/email.js';
@@ -133,6 +134,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerAdminRoutes(app, prisma);
   registerSuperadminRoutes(app, prisma);
   registerDirectorRoutes(app, prisma);
+  registerAllotmentRoutes(app, prisma);
   registerVtopRoutes(app, prisma, options.vtopFetcher);
 
   return app;
