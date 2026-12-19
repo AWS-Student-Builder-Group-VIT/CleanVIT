@@ -26,6 +26,7 @@ import { registerCleanerRoutes } from './modules/cleaner/routes.js';
 import type { Notifier } from './modules/notifications/notifier.js';
 import { CompositeNotifier, EmailNotifier } from './modules/notifications/email.js';
 import { PushNotifier, registerPushRoutes } from './modules/notifications/push.js';
+import { registerTimetableRoutes } from './modules/timetable/routes.js';
 import { registerVtopRoutes } from './modules/profile-providers/vtopRoutes.js';
 import type { VtopFetcher } from './modules/profile-providers/vtopProvider.js';
 
@@ -147,6 +148,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     }
   });
   registerDirectorRoutes(app, prisma);
+  registerTimetableRoutes(app, prisma);
   registerVtopRoutes(app, prisma, options.vtopFetcher);
 
   return app;
