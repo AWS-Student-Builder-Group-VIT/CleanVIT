@@ -288,8 +288,9 @@ export function reportSheets({ scope, insights, analytics, requests, blocks, blo
 
 export function downloadReport(input: ReportInput) {
   const sheets = reportSheets(input)
-  const from = input.insights.perDay[0]?.date ?? localDate()
-  const to = input.insights.perDay.at(-1)?.date ?? localDate()
+  // Name the file after the range it really covers (the dashboard's, when it has one).
+  const from = input.analytics?.range.from ?? input.insights.perDay[0]?.date ?? localDate()
+  const to = input.analytics?.range.to ?? input.insights.perDay.at(-1)?.date ?? localDate()
   const safe = input.scope.replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'CleanVIT'
   downloadXlsx(from === to ? `CleanVIT-${safe}-${from}.xlsx` : `CleanVIT-${safe}-${from}-to-${to}.xlsx`, sheets)
 }

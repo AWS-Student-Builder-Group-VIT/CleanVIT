@@ -641,13 +641,17 @@ export const mockApi: Api = {
     return computeMockAnalytics(rows, istDate(fromMs), istDate(toMs), days)
   },
 
-  async supervisorReport(token, days, blockId) {
+  async supervisorReport(token, days, blockId, range) {
     await wait(150)
     const db = load()
     const who = whoami(db, token)
-    const since = windowStart(days)
+    // Same range as supervisorAnalytics, so the Excel matches the dashboard.
+    const IST = 5.5 * 3_600_000
+    const span = range?.days ?? days
+    const fromMs = range?.from && range.to ? Date.parse(range.from + 'T00:00:00Z') - IST : windowStart(span)
+    const toMs = range?.from && range.to ? Date.parse(range.to + 'T23:59:59Z') - IST : Date.now()
     return db.requests
-      .filter((r) => inScope(who, blockId)(r) && Date.parse(r.createdAt) >= since)
+      .filter((r) => inScope(who, blockId)(r) && Date.parse(r.createdAt) >= fromMs && Date.parse(r.createdAt) <= toMs)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       .map((r) => ({ ...withCount(db, r), blockName: blockName(r.blockId) }))
   },
@@ -1180,7 +1184,7 @@ export const mockApi: Api = {
 
 const IST = (5 * 60 + 30) * 60_000
 /** India midnight `days - 1` days ago, like the server's windowStart. */
-const windowStart = (days: ReportDays) => Date.parse(istDate(Date.now()) + 'T00:00:00Z') - IST - (days - 1) * 86_400_000
+const windowStart = (days: number) => Date.parse(istDate(Date.now()) + 'T00:00:00Z') - IST - (days - 1) * 86_400_000
 const blockName = (id: string) => SEED_BLOCKS.find((b) => b.id === id)?.name ?? id
 
 /** Requests a staff member may see: a supervisor their own block; the Director all, or one block. */

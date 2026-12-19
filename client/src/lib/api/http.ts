@@ -519,9 +519,15 @@ export const httpApi: Api = {
     if (params.blockId) qs.set('blockId', params.blockId)
     return call<OperationsAnalytics>(`/supervisor/analytics?${qs.toString()}`)
   },
-  async supervisorReport(_token, days, blockId) {
+  async supervisorReport(_token, days, blockId, range) {
+    const qs = new URLSearchParams()
+    if (range?.from && range.to) {
+      qs.set('from', range.from)
+      qs.set('to', range.to)
+    } else qs.set('days', String(range?.days ?? days))
+    if (blockId) qs.set('blockId', blockId)
     const { items } = await call<{ items: (ApiRequest & { studentName: string; blockName: string; cleanerName: string | null })[] }>(
-      `/supervisor/report?days=${days}${blockQs(blockId, '&')}`,
+      `/supervisor/report?${qs.toString()}`,
     )
     return items.map((r) => ({ ...toRequest(r), studentName: r.studentName, blockName: r.blockName, assignedCleanerName: r.cleanerName }))
   },

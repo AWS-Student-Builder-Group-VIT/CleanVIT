@@ -117,7 +117,8 @@ describe('Superadmin and block warden controls', () => {
 
     const dir = await app.inject({ method: 'GET', url: '/supervisor/report?days=1', headers: h.dir });
     expect(dir.json().items.map((r: { id: string }) => r.id).sort()).toEqual([reqA, reqB].sort());
-    expect((await app.inject({ method: 'GET', url: '/supervisor/report?days=3', headers: h.supA })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'GET', url: '/supervisor/report?days=0', headers: h.supA })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'GET', url: '/supervisor/report?days=400', headers: h.supA })).statusCode).toBe(400);
   });
 
   it("lets a supervisor approve students only in their own block; the Director in any", async () => {

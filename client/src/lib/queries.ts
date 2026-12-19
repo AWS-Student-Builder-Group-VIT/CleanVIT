@@ -89,11 +89,14 @@ export function useDownloadReport() {
       analytics?: OperationsAnalytics
       blocks?: BlockOverview[]
       blockTotals?: Omit<BlockOverview, 'blockId' | 'blockName'>
+      /** The dashboard's range (custom dates, this month, semester); the Excel uses the same one. */
+      range?: { days?: number; from?: string; to?: string }
     }) => {
+      const range = input.range ?? { days: input.days }
       const [requests, insights, analytics, report] = await Promise.all([
-        api.supervisorReport(token, input.days, input.blockId),
+        api.supervisorReport(token, input.days, input.blockId, range),
         input.insights ?? api.supervisorInsights(token, input.days, input.blockId),
-        input.analytics ?? api.supervisorAnalytics(token, { days: input.days, blockId: input.blockId }),
+        input.analytics ?? api.supervisorAnalytics(token, { ...range, blockId: input.blockId }),
         import('@/lib/report'),
       ])
       report.downloadReport({
