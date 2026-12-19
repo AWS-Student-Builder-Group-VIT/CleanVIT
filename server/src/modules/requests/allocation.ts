@@ -3,18 +3,25 @@ import { Errors } from '../../lib/errors.js';
 
 export const DEFAULT_MAX_CAPACITY = 5;
 
-export const DEFAULT_TIME_SLOTS = [
-  { label: '09:00 - 09:30', startTime: '09:00', endTime: '09:30', durationMinutes: 30, sortOrder: 1 },
-  { label: '09:30 - 10:00', startTime: '09:30', endTime: '10:00', durationMinutes: 30, sortOrder: 2 },
-  { label: '10:00 - 10:30', startTime: '10:00', endTime: '10:30', durationMinutes: 30, sortOrder: 3 },
-  { label: '10:30 - 11:00', startTime: '10:30', endTime: '11:00', durationMinutes: 30, sortOrder: 4 },
-  { label: '11:00 - 11:30', startTime: '11:00', endTime: '11:30', durationMinutes: 30, sortOrder: 5 },
-  { label: '14:00 - 14:30', startTime: '14:00', endTime: '14:30', durationMinutes: 30, sortOrder: 6 },
-  { label: '14:30 - 15:00', startTime: '14:30', endTime: '15:00', durationMinutes: 30, sortOrder: 7 },
-  { label: '15:00 - 15:30', startTime: '15:00', endTime: '15:30', durationMinutes: 30, sortOrder: 8 },
-  { label: '15:30 - 16:00', startTime: '15:30', endTime: '16:00', durationMinutes: 30, sortOrder: 9 },
-  { label: '16:00 - 16:30', startTime: '16:00', endTime: '16:30', durationMinutes: 30, sortOrder: 10 },
+const DEFAULT_SLOT_WINDOWS = [
+  ['09:00', '11:30'],
+  ['14:00', '16:30'],
 ] as const;
+
+function formatClockTime(minutes: number): string {
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
+export const DEFAULT_TIME_SLOTS = DEFAULT_SLOT_WINDOWS.flatMap(([from, to], windowIndex) => {
+  const start = Number(from.slice(0, 2)) * 60 + Number(from.slice(3));
+  const end = Number(to.slice(0, 2)) * 60 + Number(to.slice(3));
+  return Array.from({ length: (end - start) / 10 }, (_, index) => {
+    const startTime = formatClockTime(start + index * 10);
+    const endTime = formatClockTime(start + (index + 1) * 10);
+    const sortOrder = windowIndex * ((end - start) / 10) + index + 1;
+    return { label: `${startTime} - ${endTime}`, startTime, endTime, durationMinutes: 10, sortOrder };
+  });
+});
 
 /**
  * Extracts floor number from a VIT hostel room number (e.g. "204" -> 2, "1105" -> 11, "G04" -> 0).
