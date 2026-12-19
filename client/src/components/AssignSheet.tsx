@@ -117,7 +117,7 @@ function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: (
                   }}
                   className={
                     picked
-                      ? 'rounded-full bg-brand-500 px-3.5 py-2 text-sm font-semibold text-ink'
+                      ? 'rounded-full bg-brand-500 px-3.5 py-2 text-sm font-semibold text-white'
                       : 'rounded-full bg-white px-3.5 py-2 text-sm font-semibold ring-1 ring-line hover:ring-brand-300'
                   }
                 >
