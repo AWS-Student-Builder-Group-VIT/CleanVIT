@@ -6,13 +6,14 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useStaff } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
-import { useAssignRequest, useCouldNotComplete, useNow, useRequest } from '@/lib/queries'
+import { useCouldNotComplete, useNow, useRequest } from '@/lib/queries'
 import { shortId, waitingLabel } from '@/lib/utils'
 import { RATING_ISSUE_LABEL, SERVICE_TYPE_LABEL, tabOf, type RatingIssue } from '@/lib/types'
 import { Stars } from '@/components/RatingPicker'
 import { FeedbackThread } from '@/components/FeedbackThread'
 import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
 import { Timeline } from '@/components/StatusTracker'
+import { AssignSheet, WorkerCard } from '@/components/AssignSheet'
 import { Button, Card, ErrorNote, Page, Sheet, Spinner, StatusPill, Textarea } from '@/components/ui'
 
 export default function RequestView() {
@@ -22,7 +23,7 @@ export default function RequestView() {
   const token = session.token
   const listPath = session.isDirector ? '/admin/requests' : '/supervisor'
   const { data: r, isLoading, error } = useRequest(id)
-  const assign = useAssignRequest()
+  const [assigning, setAssigning] = useState(false)
   const notDone = useCouldNotComplete()
   const [reasonOpen, setReasonOpen] = useState(false)
   const [reason, setReason] = useState('')
@@ -72,6 +73,7 @@ export default function RequestView() {
                 <AutoCloseNote request={r} who="supervisor" className="mt-2" />
               </div>
             </Card>
+            <WorkerCard request={r} />
             {r.rating && (
               <Card>
                 <div className="text-xs font-semibold text-muted">{t("Student's rating")}</div>
@@ -97,7 +99,7 @@ export default function RequestView() {
               <Timeline request={r} />
             </Card>
             {r.status === 'PENDING' && (
-              <Button size="lg" className="h-14 w-full" loading={assign.isPending} onClick={() => assign.mutate(id, { onError: (e: Error) => toast.error(e.message) })}>
+              <Button size="lg" className="h-14 w-full" onClick={() => setAssigning(true)}>
                 {t('Mark as assigned')}
               </Button>
             )}
@@ -123,6 +125,7 @@ export default function RequestView() {
           </div>
         </div>
       )}
+      <AssignSheet request={assigning && r ? r : null} onClose={() => setAssigning(false)} />
       <Sheet open={reasonOpen} onClose={() => setReasonOpen(false)}>
         <h2 className="text-2xl font-extrabold">{t("Couldn't clean room {room}?", { room: r?.roomNo ?? '' })}</h2>
         <p className="mt-2 text-muted">{t('This closes the request. The student sees your reason and can make a new request.')}</p>

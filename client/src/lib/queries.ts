@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { useDirectorBlock } from '@/lib/directorBlock'
-import type { BlockOverview, Insights, NewRequestInput, RatingInput, ReportDays, StudentImportRow } from '@/lib/types'
+import type { BlockOverview, Insights, NewRequestInput, RatingInput, ReportDays, StudentImportRow, Worker } from '@/lib/types'
 
 const LIVE = 15_000 // refresh lists every 15 s so new requests show up without reloading
 
@@ -192,7 +192,7 @@ export function useCouldNotComplete() {
 export function useAssignRequest() {
   const token = useToken()
   const done = useInvalidateRequests()
-  return useMutation({ mutationFn: (id: string) => api.assignRequest(token, id), onSuccess: done })
+  return useMutation({ mutationFn: ({ id, worker }: { id: string; worker: Worker }) => api.assignRequest(token, id, worker), onSuccess: done })
 }
 
 export function usePostFeedback(id: string) {

@@ -69,6 +69,8 @@ export const requestDtoSchema = z.object({
   preferredTime: z.date().nullable(),
   note: z.string().nullable(),
   assignedNote: z.string().nullable(),
+  workerName: z.string().nullable().optional(),
+  workerEmpId: z.string().nullable().optional(),
   assignedCleanerId: z.string().uuid().nullable().optional(),
   assignedCleanerName: z.string().nullable().optional(),
   closeReason: z.string().nullable(),

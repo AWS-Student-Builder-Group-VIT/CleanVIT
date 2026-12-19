@@ -39,6 +39,8 @@ export interface TransitionPayload {
   note?: string;
   reason?: string;
   cleanerId?: string;
+  workerName?: string;
+  workerEmpId?: string;
 }
 
 const TRANSITION_SPEC: Record<
@@ -288,6 +290,8 @@ export async function transition(
       if (action === 'assign' || action === 'reassign') {
         updateData.assignedAt = now;
         updateData.assignedNote = payload.note ?? existing.assignedNote ?? null;
+        if (payload.workerName) updateData.workerName = payload.workerName;
+        if (payload.workerEmpId) updateData.workerEmpId = payload.workerEmpId;
         if (payload.cleanerId) {
           updateData.assignedCleanerId = payload.cleanerId;
         }
@@ -315,6 +319,8 @@ export async function transition(
         updateData.closedAt = null;
         updateData.assignedAt = null;
         updateData.assignedNote = null;
+        updateData.workerName = null;
+        updateData.workerEmpId = null;
         updateData.completedAt = null;
         updateData.completedById = null;
         updateData.completedByRole = null;

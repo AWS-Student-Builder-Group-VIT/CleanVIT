@@ -23,6 +23,7 @@ import type {
   Student,
   SuperadminAnalytics,
   TimeSlotConfig,
+  Worker,
 } from '@/lib/types'
 
 /**
@@ -73,7 +74,8 @@ export interface Api {
    */
   supervisorRequests(token: string, blockId?: string): Promise<CleaningRequest[]>
   supervisorCleaners(token: string, blockId?: string): Promise<CleanerWorkload[]>
-  assignRequest(token: string, id: string, cleanerId?: string, note?: string): Promise<CleaningRequest>
+  /** Mark assigned, with the housekeeper sent (name and employee ID). */
+  assignRequest(token: string, id: string, worker?: Worker): Promise<CleaningRequest>
   reassignRequest(token: string, id: string, cleanerId: string, note?: string): Promise<CleaningRequest>
   supervisorComplete(token: string, id: string): Promise<CleaningRequest>
   couldNotComplete(token: string, id: string, reason: string): Promise<CleaningRequest>

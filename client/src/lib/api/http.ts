@@ -75,6 +75,8 @@ interface ApiRequest {
   assignedNote: string | null
   assignedCleanerId?: string | null
   assignedCleanerName?: string | null
+  workerName?: string | null
+  workerEmpId?: string | null
   completedByRole?: ApiMe['role'] | null
   completedAt?: string | null
   parentRequestId?: string | null
@@ -238,6 +240,8 @@ function toRequest(r: ApiRequest): CleaningRequest {
     assignedAt: r.assignedAt,
     assignedCleanerId: r.assignedCleanerId ?? null,
     assignedCleanerName: r.assignedCleanerName ?? null,
+    workerName: r.workerName ?? null,
+    workerEmpId: r.workerEmpId ?? null,
     completedByRole: r.completedByRole ? ROLE_MAP[r.completedByRole] : null,
     completedAt: r.completedAt ?? null,
     parentRequestId: r.parentRequestId ?? null,
@@ -481,8 +485,13 @@ export const httpApi: Api = {
   importStudents: (_token, rows) => call<ImportResult>('/admin/students/import', { method: 'POST', body: { rows } }),
   importRooms: (_token, rows) => call<ImportResult>('/admin/rooms/import', { method: 'POST', body: { rows } }),
 
-  assignRequest: async (_token, id, cleanerId, note) =>
-    toRequest(await call<ApiRequest>(`/supervisor/requests/${id}/assign`, { method: 'POST', body: { cleanerId, note } })),
+  assignRequest: async (_token, id, worker) =>
+    toRequest(
+      await call<ApiRequest>(`/supervisor/requests/${id}/assign`, {
+        method: 'POST',
+        body: worker ? { workerName: worker.name.trim(), workerEmpId: worker.empId.trim() } : {},
+      }),
+    ),
   reassignRequest: async (_token, id, cleanerId, note) =>
     toRequest(await call<ApiRequest>(`/supervisor/requests/${id}/reassign`, { method: 'POST', body: { cleanerId, note } })),
   supervisorComplete: async (_token, id) =>

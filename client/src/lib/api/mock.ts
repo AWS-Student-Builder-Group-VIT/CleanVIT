@@ -581,20 +581,17 @@ export const mockApi: Api = {
       }))
   },
 
-  async assignRequest(token, id, cleanerId) {
+  async assignRequest(token, id, worker) {
     await wait()
     const db = load()
     const who = whoami(db, token)
     const r = db.requests.find((x) => x.id === id)
     if (!r || !wardenOf(who, r.blockId)) throw new ApiError('Request not found.', 404)
     if (r.status !== 'PENDING') throw new ApiError('This request is already assigned.', 409)
-    const cleaner = cleanerId ? db.cleaners.find((c) => c.id === cleanerId && c.isActive) : db.cleaners.find((c) => c.blockId === who.user.blockId && c.isActive)
     r.status = 'ASSIGNED'
     r.assignedAt = new Date().toISOString()
-    if (cleaner) {
-      r.assignedCleanerId = cleaner.id
-      r.assignedCleanerName = cleaner.name
-    }
+    r.workerName = worker?.name.trim() || null
+    r.workerEmpId = worker?.empId.trim() || null
     save(db)
     return withCount(db, r)
   },

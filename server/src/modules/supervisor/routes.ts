@@ -30,14 +30,25 @@ const supervisorListQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
-const assignBodySchema = z.object({
-  cleanerId: z.string().uuid().optional(),
-  note: z.string().trim().max(300).optional(),
-});
+/** The housekeeper sent: name and employee ID (they have no account in the app). */
+const workerFields = {
+  workerName: z.string().trim().min(1).max(80).optional(),
+  workerEmpId: z.string().trim().min(1).max(40).optional(),
+};
+
+const assignBodySchema = z.preprocess(
+  (v) => v ?? {},
+  z.object({
+    cleanerId: z.string().uuid().optional(),
+    note: z.string().trim().max(300).optional(),
+    ...workerFields,
+  }),
+);
 
 const reassignBodySchema = z.object({
-  cleanerId: z.string().uuid(),
+  cleanerId: z.string().uuid().optional(),
   note: z.string().trim().max(300).optional(),
+  ...workerFields,
 });
 
 const couldNotCompleteBodySchema = z.object({
@@ -107,6 +118,8 @@ const reportItemSchema = z.object({
   preferredTime: z.date().nullable(),
   note: z.string().nullable(),
   assignedNote: z.string().nullable(),
+  workerName: z.string().nullable(),
+  workerEmpId: z.string().nullable(),
   closeReason: z.string().nullable(),
   createdAt: z.date(),
   assignedAt: z.date().nullable(),
@@ -275,7 +288,7 @@ export function registerSupervisorRoutes(
         request.params.id,
         'assign',
         { type: 'SUPERVISOR', userId: session.userId, blockId },
-        { note: request.body.note, cleanerId: request.body.cleanerId },
+        { note: request.body.note, cleanerId: request.body.cleanerId, workerName: request.body.workerName, workerEmpId: request.body.workerEmpId },
       );
 
       await notifier.notify('assign', {
@@ -307,7 +320,7 @@ export function registerSupervisorRoutes(
         request.params.id,
         'reassign',
         { type: 'SUPERVISOR', userId: session.userId, blockId },
-        { note: request.body.note, cleanerId: request.body.cleanerId },
+        { note: request.body.note, cleanerId: request.body.cleanerId, workerName: request.body.workerName, workerEmpId: request.body.workerEmpId },
       );
 
       await notifier.notify('assign', {
@@ -464,6 +477,8 @@ export function registerSupervisorRoutes(
           preferredTime: true,
           note: true,
           assignedNote: true,
+          workerName: true,
+          workerEmpId: true,
           closeReason: true,
           createdAt: true,
           assignedAt: true,
