@@ -19,7 +19,7 @@ export function LanguagePicker({ className }: { className?: string }) {
             onClick={() => setLang(l.code)}
             className={cn(
               'h-8 rounded-full px-3 text-sm font-semibold transition',
-              lang === l.code ? 'bg-brand-500 text-ink' : 'text-muted hover:text-ink',
+              lang === l.code ? 'bg-brand-500 text-white' : 'text-muted hover:text-ink',
             )}
           >
             {l.label}
@@ -29,3 +29,4 @@ export function LanguagePicker({ className }: { className?: string }) {
     </div>
   )
 }
+
