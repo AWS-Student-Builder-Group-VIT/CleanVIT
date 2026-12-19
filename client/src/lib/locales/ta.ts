@@ -610,7 +610,6 @@ export const ta: Record<string, string> = {
   "Cancel request for room {room}?": "அறை {room} கோரிக்கையை ரத்து செய்யவா?",
   "The student is told why and can make a new request. Any backup slot is let go.": "மாணவருக்குக் காரணம் தெரிவிக்கப்படும், அவர் புதிய கோரிக்கை செய்யலாம். மாற்று நேரம் விடுவிக்கப்படும்.",
   "e.g. Water supply is off in the block today": "எ.கா. இன்று பிளாக்கில் தண்ணீர் இல்லை",
-  "Pick an available 15-minute time slot.": "காலியான 15 நிமிட நேரத்தைத் தேர்ந்தெடுக்கவும்.",
   "Your supervisor cancelled this request": "உங்கள் மேற்பார்வையாளர் இந்தக் கோரிக்கையை ரத்து செய்தார்",
   "Cancelled by your supervisor: {reason}": "மேற்பார்வையாளர் ரத்து செய்தார்: {reason}",
 }
