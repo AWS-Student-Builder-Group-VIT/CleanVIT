@@ -518,4 +518,5 @@ export const ta: Record<string, string> = {
   "{n}/{max} full": "{n}/{max} நிரம்பியது",
   "Assign housekeeper": "ஹவுஸ்கீப்பரை ஒதுக்கு",
   "Oldest first. Call a housekeeper, then assign them here.": "பழையவை முதலில். ஹவுஸ்கீப்பரை அழைத்து, இங்கே ஒதுக்குங்கள்.",
+  "My Timetable": "என் கால அட்டவணை",
 }
