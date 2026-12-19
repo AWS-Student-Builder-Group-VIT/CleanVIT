@@ -61,7 +61,7 @@ export default function Profile() {
         </div>
       </header>
 
-      <div className="mb-4 grid grid-cols-2 gap-2 rounded-2xl bg-stone-100 p-1.5" role="tablist" aria-label="Profile sections">
+      <div className="mb-4 grid grid-cols-2 gap-2 rounded-2xl bg-stone-100 p-1.5" role="tablist" aria-label={t('Profile sections')}>
         <button
           type="button"
           role="tab"

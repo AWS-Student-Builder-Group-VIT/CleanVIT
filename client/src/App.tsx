@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
 import { api } from '@/lib/api'
@@ -80,8 +80,20 @@ export default function App() {
   const { lang } = useLang()
   const userId = session?.user.id
   // Tell the server the app language (on sign-in and when it changes), so notifications use it.
+  // Wait a moment and skip repeats: start-up can switch the language several times in a row,
+  // which used to send five saves at once.
+  const savedLang = useRef('')
   useEffect(() => {
-    if (userId) void api.saveLanguage(lang).catch(() => undefined)
+    if (!userId) return
+    const key = `${userId}:${lang}`
+    if (savedLang.current === key) return
+    const timer = setTimeout(() => {
+      savedLang.current = key
+      void api.saveLanguage(lang).catch(() => {
+        savedLang.current = ''
+      })
+    }, 500)
+    return () => clearTimeout(timer)
   }, [userId, lang])
   if (loading) return <Splash />
 
