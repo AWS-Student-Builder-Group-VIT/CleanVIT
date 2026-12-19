@@ -367,7 +367,7 @@ export const hi: Record<string, string> = {
   "Minutes to assign": "भेजने में मिनट",
   "Stars": "स्टार",
   "Messages": "संदेश",
-  // MH Director, warden approvals, daily Excel
+  // Superadmin, warden approvals, daily Excel
   "Add supervisor": "सुपरवाइज़र जोड़ें",
   "All blocks": "सभी ब्लॉक",
   "All hostels": "सभी हॉस्टल",

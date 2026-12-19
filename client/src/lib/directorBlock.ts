@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-// The MH Director's block filter on the shared screens ('' = every block). Kept for the tab,
+// The Superadmin's block filter on the shared screens ('' = every block). Kept for the tab,
 // so moving between Requests, Stats and a request keeps the same block.
 const KEY = 'cleanvit-director-block'
 let value = read()

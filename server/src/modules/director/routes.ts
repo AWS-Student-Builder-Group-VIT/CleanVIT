@@ -46,7 +46,7 @@ const median = (xs: number[]) => {
 };
 const max = (xs: number[]) => (xs.length ? round1(Math.max(...xs)) : null);
 
-/** The MH Director's view: every hostel block side by side. */
+/** The Superadmin's view: every hostel block side by side. */
 export function registerDirectorRoutes(app: FastifyInstance, prisma: PrismaClient): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 

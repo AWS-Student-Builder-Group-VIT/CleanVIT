@@ -16,7 +16,7 @@ const needsLook = (b: BlockOverview) => (b.doneRate !== null && b.doneRate < 70)
 
 const fmtMin = (m: number | null) => (m === null ? '–' : m < 60 ? t('{n} min', { n: Math.round(m) }) : t('{n} h', { n: Math.round(m / 6) / 10 }))
 
-/** MH Director home: every hostel block side by side, for today or the last 7 / 30 days. */
+/** Superadmin home: every hostel block side by side, for today or the last 7 / 30 days. */
 export default function Overview() {
   const [days, setDays] = useState<ReportDays>(1)
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'blockName', desc: false })

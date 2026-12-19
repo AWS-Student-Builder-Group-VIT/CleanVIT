@@ -139,12 +139,12 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerSuperadminRoutes(app, prisma);
 
   // First start with SUPERADMIN_USERNAME and SUPERADMIN_INITIAL_PASSWORD set: create the
-  // MH Director account (only if there is none yet). A failure is logged, never fatal.
+  // Superadmin account (only if there is none yet). A failure is logged, never fatal.
   app.addHook('onReady', async () => {
     try {
-      if (await bootstrapSuperadmin(prisma)) app.log.info('Created the MH Director account from SUPERADMIN_USERNAME');
+      if (await bootstrapSuperadmin(prisma)) app.log.info('Created the Superadmin account from SUPERADMIN_USERNAME');
     } catch (err) {
-      app.log.error({ err }, 'Could not create the MH Director account');
+      app.log.error({ err }, 'Could not create the Superadmin account');
     }
   });
   registerDirectorRoutes(app, prisma);

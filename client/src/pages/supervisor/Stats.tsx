@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 
 /**
  * A block's numbers: how many requests, how fast, how students rated it, busy hours.
- * The MH Director sees the block picked above, or every block together.
+ * The Superadmin sees the block picked above, or every block together.
  */
 export default function Stats() {
   const [days, setDays] = useState<ReportDays>(7)
