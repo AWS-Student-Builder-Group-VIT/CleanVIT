@@ -627,4 +627,7 @@ export const ta: Record<string, string> = {
   "{used} of {limit}": "{limit} இல் {used}",
   "This room has used all its room cleanings for {year}.": "இந்த அறை {year} க்கான அனைத்து சுத்தங்களையும் பயன்படுத்திவிட்டது.",
   "{left} left · about 3 a week": "{left} மீதம் · வாரத்துக்கு சுமார் 3",
+  "Created": "உருவாக்கப்பட்டது",
+  "Completed": "முடிந்தது",
 }
+
