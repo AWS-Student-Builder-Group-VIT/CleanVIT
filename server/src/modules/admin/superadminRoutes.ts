@@ -10,27 +10,29 @@ import { revokeAllUserSessions } from '../../lib/session.js';
 import { DEFAULT_TIME_SLOTS } from '../requests/allocation.js';
 import { roleEnum } from '../requests/schemas.js';
 
-export async function bootstrapSuperadmin(prisma: PrismaClient): Promise<void> {
+/** Creates the first MH Director (SUPERADMIN) from env, if none exists. Returns true when it made one. */
+export async function bootstrapSuperadmin(prisma: PrismaClient): Promise<boolean> {
   const env = getEnv();
-  if (!env.SUPERADMIN_USERNAME || !env.SUPERADMIN_INITIAL_PASSWORD) return;
+  if (!env.SUPERADMIN_USERNAME || !env.SUPERADMIN_INITIAL_PASSWORD) return false;
 
   const existing = await prisma.user.findFirst({
     where: { role: 'SUPERADMIN' },
     select: { id: true },
   });
-  if (existing) return;
+  if (existing) return false;
 
   const passwordHash = await hashPassword(env.SUPERADMIN_INITIAL_PASSWORD);
   await prisma.user.create({
     data: {
       role: 'SUPERADMIN',
-      name: 'CleanVIT Superadmin',
+      name: 'MH Director',
       username: env.SUPERADMIN_USERNAME,
       passwordHash,
       mustChangePassword: true,
       isActive: true,
     },
   });
+  return true;
 }
 
 export function registerSuperadminRoutes(app: FastifyInstance, prisma: PrismaClient): void {

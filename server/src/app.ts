@@ -20,7 +20,7 @@ import { registerRequestRoutes } from './modules/requests/routes.js';
 import { registerSupervisorRoutes } from './modules/supervisor/routes.js';
 import { registerFeedbackRoutes } from './modules/feedback/routes.js';
 import { registerAdminRoutes } from './modules/admin/routes.js';
-import { registerSuperadminRoutes } from './modules/admin/superadminRoutes.js';
+import { bootstrapSuperadmin, registerSuperadminRoutes } from './modules/admin/superadminRoutes.js';
 import { registerDirectorRoutes } from './modules/director/routes.js';
 import { registerCleanerRoutes } from './modules/cleaner/routes.js';
 import type { Notifier } from './modules/notifications/notifier.js';
@@ -132,6 +132,16 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerFeedbackRoutes(app, prisma, notifier);
   registerAdminRoutes(app, prisma);
   registerSuperadminRoutes(app, prisma);
+
+  // First start with SUPERADMIN_USERNAME and SUPERADMIN_INITIAL_PASSWORD set: create the
+  // MH Director account (only if there is none yet). A failure is logged, never fatal.
+  app.addHook('onReady', async () => {
+    try {
+      if (await bootstrapSuperadmin(prisma)) app.log.info('Created the MH Director account from SUPERADMIN_USERNAME');
+    } catch (err) {
+      app.log.error({ err }, 'Could not create the MH Director account');
+    }
+  });
   registerDirectorRoutes(app, prisma);
   registerVtopRoutes(app, prisma, options.vtopFetcher);
 
