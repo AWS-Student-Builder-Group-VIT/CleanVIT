@@ -74,7 +74,7 @@ model TimeSlotConfig {
   label           String
   startTime       String
   endTime         String
-  durationMinutes Int     @default(10)
+  durationMinutes Int     @default(15)
   isActive        Boolean @default(true)
   sortOrder       Int     @default(0)
 

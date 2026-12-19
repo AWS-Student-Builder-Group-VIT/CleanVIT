@@ -23,6 +23,8 @@ export function blockName(blocks: { id: string; name: string }[] | undefined, id
 function rowDetail(r: CleaningRequest) {
   if (isOpen(r.status)) return formatFreeTime(activeFreeTime(r.freeTimes))
   if (r.status === 'DONE') return [r.workerName, r.rating ? '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating) : t('Not rated yet')].filter(Boolean).join(' · ')
+  if (r.status === 'CANCELLED' && r.closeReason && (r.completedByRole === 'supervisor' || r.completedByRole === 'superadmin'))
+    return t('Cancelled by your supervisor: {reason}', { reason: t(r.closeReason) })
   if (r.closeReason) return t(r.closeReason)
   if (r.status === 'CANCELLED') return t('Cancelled at {time}', { time: formatTime(r.doneAt) })
   return `${formatTime(r.createdAt)}${r.doneAt ? ` → ${formatTime(r.doneAt)}` : ''}`

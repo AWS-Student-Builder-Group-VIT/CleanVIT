@@ -7,7 +7,7 @@ import { api } from '@/lib/api'
 import { DUSTBIN_WINGS, dustbinArea, extractFloor, FULL_ROOM, OLD_WASHROOM_AREA, washroomArea, WINGS, type DustbinWing, type Wing } from '@/lib/api/seed'
 import { useAuth, useStudent } from '@/lib/auth'
 import { t } from '@/lib/i18n'
-import { useBlocks, useCreateRequest, useMyRequests } from '@/lib/queries'
+import { useBlocks, useCreateRequest, useMyRequests, useNow } from '@/lib/queries'
 import { Button, Chip, ErrorNote, Page, Textarea } from '@/components/ui'
 import { cn, formatDay, localDate, shortId } from '@/lib/utils'
 import { isOpen, SERVICE_TYPE_LABEL, type CleaningRequest, type ServiceType } from '@/lib/types'
@@ -64,6 +64,14 @@ export default function NewRequest() {
     enabled: !!session?.token && session.role === 'student',
   })
 
+  // Slots run all day, so hide today's slots that have already started.
+  const now = useNow()
+  const hasStarted = (slot: { startTime: string }) => {
+    if (slotDate !== localDate()) return false
+    const d = new Date(now)
+    return Number(slot.startTime.slice(0, 2)) * 60 + Number(slot.startTime.slice(3, 5)) <= d.getHours() * 60 + d.getMinutes()
+  }
+
   const conflictsWithClass = (slot: { startTime: string; endTime: string }, date = slotDate) => {
     const timetable = timetableQuery.data
     const jsDay = new Date(date + 'T12:00:00').getDay()
@@ -81,7 +89,7 @@ export default function NewRequest() {
 
   // VTOP availability is based on the student's class schedule, not the cleaning type.
   // Apply the same class-free recommendations to room, dustbin and corridor requests.
-  const recommendedCount = availability?.slots.filter((slot) => !slot.isFull && !conflictsWithClass(slot)).length ?? 0
+  const recommendedCount = availability?.slots.filter((slot) => !slot.isFull && !hasStarted(slot) && !conflictsWithClass(slot)).length ?? 0
 
   const areas =
     serviceType === 'CORRIDOR_CLEANING'
@@ -102,7 +110,7 @@ export default function NewRequest() {
       if (areas.length === 0) return setError(t('Pick at least one thing to clean.'))
     }
     if (serviceType === 'DUSTBIN_CLEANING' && !dustbinWing) return setError(t('Pick which dustbin: Wing A or Wing B.'))
-    if (!selectedSlot) return setError('Pick an available 10-minute time slot.')
+    if (!selectedSlot) return setError(t('Pick an available 15-minute time slot.'))
 
     create.mutate(
       {
@@ -326,7 +334,7 @@ export default function NewRequest() {
             )}
 
             <div className="grid grid-cols-2 gap-2">
-              {availability?.slots.map((s) => {
+              {availability?.slots.filter((s) => !hasStarted(s)).map((s) => {
                 const classConflict = conflictsWithClass(s)
                 const recommended = !!timetableQuery.data && !s.isFull && !classConflict
                 const isSelected = selectedSlot?.startTime === s.startTime

@@ -328,7 +328,7 @@ export function registerSuperadminRoutes(app: FastifyInstance, prisma: PrismaCli
           label: z.string().trim().min(1).max(50),
           startTime: z.string().regex(/^\d{2}:\d{2}$/),
           endTime: z.string().regex(/^\d{2}:\d{2}$/),
-          durationMinutes: z.number().int().min(10).max(180).default(10),
+          durationMinutes: z.number().int().min(10).max(180).default(15),
           isActive: z.boolean().default(true),
           sortOrder: z.number().int().default(0),
         }),

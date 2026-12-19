@@ -244,9 +244,9 @@ function moveToBackupIn(r: Db['requests'][number]) {
   })
 }
 
-function cancelIn(db: Db, r: Db['requests'][number], reason: string) {
+function cancelIn(db: Db, r: Db['requests'][number], reason: string, by: 'student' | 'supervisor' | 'superadmin') {
   if (!['PENDING', 'ASSIGNED', 'CLEANING_PENDING'].includes(r.status)) throw new ApiError('This request is already closed.', 409)
-  Object.assign(r, { status: 'CANCELLED', doneAt: new Date().toISOString(), closeReason: reason.trim().slice(0, 300) || null }, NO_BACKUP)
+  Object.assign(r, { status: 'CANCELLED', doneAt: new Date().toISOString(), closeReason: reason.trim().slice(0, 300) || null, completedByRole: by }, NO_BACKUP)
   save(db)
   return withCount(db, r)
 }
@@ -658,7 +658,7 @@ export const mockApi: Api = {
     const who = whoami(db, token)
     const r = db.requests.find((x) => x.id === id)
     if (!r || who.role !== 'student' || r.studentId !== who.user.id) throw new ApiError('Request not found.', 404)
-    return cancelIn(db, r, reason)
+    return cancelIn(db, r, reason, 'student')
   },
 
   async skipToday(token, id, reason) {
@@ -701,7 +701,7 @@ export const mockApi: Api = {
     const r = db.requests.find((x) => x.id === id)
     if (!r || !wardenOf(who, r.blockId)) throw new ApiError('Request not found.', 404)
     if (!reason.trim()) throw new ApiError('Say why you are cancelling it.')
-    return cancelIn(db, r, reason)
+    return cancelIn(db, r, reason, who.role === 'superadmin' ? 'superadmin' : 'supervisor')
   },
 
   async couldNotComplete(token, id, reason) {

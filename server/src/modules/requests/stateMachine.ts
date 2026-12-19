@@ -379,6 +379,8 @@ export async function transition(
       } else if (action === 'cancel' || action === 'auto-close') {
         updateData.closedAt = now;
         if (action === 'cancel' && payload.reason?.trim()) updateData.closeReason = payload.reason.trim();
+        // Who cancelled it, so the student's app can say "your supervisor cancelled this".
+        if (action === 'cancel' && actor.type !== 'SYSTEM') updateData.completedByRole = actor.type as Role;
       } else if (
         action === 'confirm' ||
         action === 'cleaner-complete' ||

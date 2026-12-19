@@ -584,6 +584,7 @@ export const hi: Record<string, string> = {
   "at {time}": "{time} पर",
   "e.g. {example}": "जैसे {example}",
   "{courses} courses · {periods} weekly class periods": "{courses} कोर्स · हफ़्ते में {periods} क्लास पीरियड",
+  "Pick an available 15-minute time slot.": "कोई खाली 15 मिनट का स्लॉट चुनें।",
   "Backup slot (optional)": "बैकअप स्लॉट (वैकल्पिक)",
   "If the first slot doesn't work out, the housekeeper comes at this time instead. Your place is kept for you and let go as soon as your room is clean.": "अगर पहला स्लॉट काम न करे, तो हाउसकीपर इस समय आएगा। आपकी जगह रखी जाती है और कमरा साफ़ होते ही छोड़ दी जाती है।",
   "No backup slot": "कोई बैकअप स्लॉट नहीं",
@@ -609,4 +610,6 @@ export const hi: Record<string, string> = {
   "Cancel request for room {room}?": "कमरा {room} का अनुरोध रद्द करें?",
   "The student is told why and can make a new request. Any backup slot is let go.": "छात्र को कारण बताया जाएगा और वे नया अनुरोध कर सकते हैं। बैकअप स्लॉट छोड़ दिया जाएगा।",
   "e.g. Water supply is off in the block today": "जैसे, आज ब्लॉक में पानी नहीं है",
+  "Your supervisor cancelled this request": "आपके सुपरवाइज़र ने यह अनुरोध रद्द किया",
+  "Cancelled by your supervisor: {reason}": "सुपरवाइज़र ने रद्द किया: {reason}",
 }

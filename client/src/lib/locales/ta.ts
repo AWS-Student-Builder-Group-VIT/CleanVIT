@@ -584,6 +584,7 @@ export const ta: Record<string, string> = {
   "at {time}": "{time} மணிக்கு",
   "e.g. {example}": "எ.கா. {example}",
   "{courses} courses · {periods} weekly class periods": "{courses} பாடங்கள் · வாரத்தில் {periods} வகுப்பு நேரங்கள்",
+  "Pick an available 15-minute time slot.": "காலியான 15 நிமிட நேரத்தைத் தேர்ந்தெடுக்கவும்.",
   "Backup slot (optional)": "மாற்று நேரம் (விருப்பம்)",
   "If the first slot doesn't work out, the housekeeper comes at this time instead. Your place is kept for you and let go as soon as your room is clean.": "முதல் நேரம் சரிவராவிட்டால், வீட்டுப் பணியாளர் இந்த நேரத்தில் வருவார். உங்கள் இடம் வைத்திருக்கப்படும், அறை சுத்தமானதும் விடுவிக்கப்படும்.",
   "No backup slot": "மாற்று நேரம் வேண்டாம்",
@@ -609,4 +610,6 @@ export const ta: Record<string, string> = {
   "Cancel request for room {room}?": "அறை {room} கோரிக்கையை ரத்து செய்யவா?",
   "The student is told why and can make a new request. Any backup slot is let go.": "மாணவருக்குக் காரணம் தெரிவிக்கப்படும், அவர் புதிய கோரிக்கை செய்யலாம். மாற்று நேரம் விடுவிக்கப்படும்.",
   "e.g. Water supply is off in the block today": "எ.கா. இன்று பிளாக்கில் தண்ணீர் இல்லை",
+  "Your supervisor cancelled this request": "உங்கள் மேற்பார்வையாளர் இந்தக் கோரிக்கையை ரத்து செய்தார்",
+  "Cancelled by your supervisor: {reason}": "மேற்பார்வையாளர் ரத்து செய்தார்: {reason}",
 }

@@ -40,17 +40,19 @@ export const SEED_SUPERADMIN = {
   password: DEMO_SUPERVISOR_PASSWORD,
 }
 
-const DEFAULT_SLOT_WINDOWS = [['09:00', '11:30'], ['14:00', '16:30']] as const
+/** Booking slots run all day, every 15 minutes (the last one ends at 24:00, midnight). Same as the server. */
+const DEFAULT_SLOT_WINDOWS = [['00:00', '24:00']] as const
+const SLOT_MINUTES = 15
 const formatSlotTime = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 
 export const DEFAULT_SLOTS = DEFAULT_SLOT_WINDOWS.flatMap(([from, to], windowIndex) => {
   const start = Number(from.slice(0, 2)) * 60 + Number(from.slice(3))
   const end = Number(to.slice(0, 2)) * 60 + Number(to.slice(3))
-  return Array.from({ length: (end - start) / 10 }, (_, index) => {
-    const startTime = formatSlotTime(start + index * 10)
-    const endTime = formatSlotTime(start + (index + 1) * 10)
-    const sortOrder = windowIndex * ((end - start) / 10) + index + 1
-    return { id: `slot-${sortOrder}`, label: `${startTime} - ${endTime}`, startTime, endTime, durationMinutes: 10, isActive: true, sortOrder }
+  return Array.from({ length: (end - start) / SLOT_MINUTES }, (_, index) => {
+    const startTime = formatSlotTime(start + index * SLOT_MINUTES)
+    const endTime = formatSlotTime(start + (index + 1) * SLOT_MINUTES)
+    const sortOrder = windowIndex * ((end - start) / SLOT_MINUTES) + index + 1
+    return { id: `slot-${sortOrder}`, label: `${startTime} - ${endTime}`, startTime, endTime, durationMinutes: SLOT_MINUTES, isActive: true, sortOrder }
   })
 })
 

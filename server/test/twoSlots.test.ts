@@ -55,7 +55,7 @@ describe('Two slots (today + backup), the done check, and cancelling', () => {
     await prisma.$disconnect();
   });
 
-  const book = (slot = { date: day(1), start: '10:00', end: '10:30' }, backup = { date: day(2), start: '14:00', end: '14:30' }) =>
+  const book = (slot = { date: day(1), start: '10:00', end: '10:15' }, backup = { date: day(2), start: '14:00', end: '14:15' }) =>
     app.inject({
       method: 'POST',
       url: '/requests',
@@ -94,7 +94,7 @@ describe('Two slots (today + backup), the done check, and cancelling', () => {
 
     await prisma.requestEvent.deleteMany();
     await prisma.request.deleteMany();
-    const sameDay = await book({ date: day(1), start: '10:00', end: '10:30' }, { date: day(1), start: '14:00', end: '14:30' });
+    const sameDay = await book({ date: day(1), start: '10:00', end: '10:15' }, { date: day(1), start: '14:00', end: '14:15' });
     expect(sameDay.statusCode).toBe(400);
     expect(sameDay.json().error.code).toBe('BACKUP_SLOT_DAY');
   });
@@ -186,6 +186,9 @@ describe('Two slots (today + backup), the done check, and cancelling', () => {
     });
     expect(res.json()).toMatchObject({ status: 'CANCELLED', closeReason: 'Water supply is off in A-block today' });
     expect(sent.at(-1)).toMatchObject({ event: 'cancel', payload: { fromRole: 'SUPERVISOR' } });
+    // The student sees the reason and that their supervisor cancelled it.
+    const mine = await app.inject({ method: 'GET', url: `/requests/${id}`, headers: { authorization: studentAuth } });
+    expect(mine.json()).toMatchObject({ status: 'CANCELLED', closeReason: 'Water supply is off in A-block today', completedByRole: 'SUPERVISOR' });
   });
 
   it('timer: asks once after today’s slot ends, then moves an unconfirmed request when the backup day starts', async () => {
@@ -194,7 +197,7 @@ describe('Two slots (today + backup), the done check, and cancelling', () => {
     // Today's slot was yesterday and is over; the backup is today.
     await prisma.request.update({
       where: { id },
-      data: { slotDate: new Date(`${day(-1)}T00:00:00.000Z`), slotEnd: '10:30', backupSlotDate: new Date(`${day(5)}T00:00:00.000Z`) },
+      data: { slotDate: new Date(`${day(-1)}T00:00:00.000Z`), slotEnd: '10:15', backupSlotDate: new Date(`${day(5)}T00:00:00.000Z`) },
     });
     expect((await runBackupSlots(prisma, notifier)).asked).toBe(1);
     expect(sent.at(-1)?.event).toBe('done-check');
