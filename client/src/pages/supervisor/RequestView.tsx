@@ -14,6 +14,7 @@ import { FeedbackThread } from '@/components/FeedbackThread'
 import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
 import { Timeline } from '@/components/StatusTracker'
 import { AssignSheet, WorkerCard } from '@/components/AssignSheet'
+import { RoomUsageBar } from '@/components/RoomUsage'
 import { Button, Card, ErrorNote, Page, Sheet, Spinner, StatusPill, Textarea } from '@/components/ui'
 
 export default function RequestView() {
@@ -76,6 +77,11 @@ export default function RequestView() {
                 <AutoCloseNote request={r} who="supervisor" className="mt-2" />
               </div>
             </Card>
+            {r.roomUsage && (
+              <Card>
+                <RoomUsageBar usage={r.roomUsage} />
+              </Card>
+            )}
             <WorkerCard request={r} />
             {r.rating && (
               <Card>

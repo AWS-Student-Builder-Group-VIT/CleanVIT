@@ -8,6 +8,7 @@ import { Errors } from '../../lib/errors.js';
 import { toSkipTake } from '../../lib/pagination.js';
 import type { Notifier } from '../notifications/notifier.js';
 import { EXPIRED_REASON, transition } from '../requests/stateMachine.js';
+import { roomCleaningsThisYear } from '../requests/roomQuota.js';
 import { computeOperationsAnalytics } from './analytics.js';
 import {
   requestDetailDtoSchema,
@@ -63,6 +64,8 @@ const supervisorRequestItemSchema = requestDtoSchema.extend({
 const supervisorRequestDetailSchema = requestDetailDtoSchema.extend({
   roomNumber: z.string(),
   feedbackCount: z.number().int(),
+  /** Room cleanings this room has used this year (corridor requests: null). */
+  roomUsage: z.object({ year: z.number().int(), used: z.number().int(), limit: z.number().int() }).nullable(),
 });
 
 const supervisorStatsSchema = z.object({
@@ -81,6 +84,8 @@ const insightsSchema = z.object({
     couldNotComplete: z.number().int(),
     expired: z.number().int(),
     cancelled: z.number().int(),
+    /** Of `cancelled`, how many a supervisor or the Superadmin cancelled (the rest the student did). */
+    cancelledByStaff: z.number().int(),
     open: z.number().int(),
   }),
   /** Minutes from request to housekeeper assigned. */
@@ -293,6 +298,7 @@ export function registerSupervisorRoutes(
         assignedCleanerName: assignedCleaner?.name ?? null,
         roomNumber: room?.number ?? `Floor ${rest.floor}`,
         feedbackCount: _count.feedback,
+        roomUsage: rest.roomId ? await roomCleaningsThisYear(prisma, rest.roomId) : null,
       };
     },
   );
@@ -590,11 +596,11 @@ export function registerSupervisorRoutes(
 
       const rows = await prisma.request.findMany({
         where: { ...blockScope, createdAt: { gte: since } },
-        select: { status: true, createdAt: true, assignedAt: true, closedAt: true, closeReason: true, rating: true, ratingIssues: true },
+        select: { status: true, createdAt: true, assignedAt: true, closedAt: true, closeReason: true, completedByRole: true, rating: true, ratingIssues: true },
         take: 20_000,
       });
 
-      const totals = { requests: rows.length, done: 0, unconfirmed: 0, couldNotComplete: 0, expired: 0, cancelled: 0, open: 0 };
+      const totals = { requests: rows.length, done: 0, unconfirmed: 0, couldNotComplete: 0, expired: 0, cancelled: 0, cancelledByStaff: 0, open: 0 };
       const assignMins: number[] = [];
       const doneHours: number[] = [];
       const distribution = [0, 0, 0, 0, 0];
@@ -606,8 +612,11 @@ export function registerSupervisorRoutes(
       for (const r of rows) {
         if (r.status === 'CLEANING_DONE') totals.done++;
         else if (r.status === 'UNCONFIRMED') totals.unconfirmed++;
-        else if (r.status === 'CANCELLED') totals.cancelled++;
-        else if (r.status === 'COULD_NOT_COMPLETE') {
+        else if (r.status === 'CANCELLED') {
+          totals.cancelled++;
+          // Older cancels have no role saved; only students could cancel then.
+          if (r.completedByRole && r.completedByRole !== 'STUDENT') totals.cancelledByStaff++;
+        } else if (r.status === 'COULD_NOT_COMPLETE') {
           if (r.closeReason === EXPIRED_REASON) totals.expired++;
           else totals.couldNotComplete++;
         } else totals.open++;

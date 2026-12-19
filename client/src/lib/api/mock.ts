@@ -18,6 +18,7 @@ import {
   type TimetableEntryInput,
   type Supervisor,
   type TimeSlotConfig,
+  type RoomUsage,
 } from '@/lib/types'
 import { isVitEmail, localDate, VIT_EMAIL_DOMAIN } from '@/lib/utils'
 import {
@@ -197,6 +198,15 @@ function whoami(db: Db, token: string): Who {
     return { role, user }
   }
   throw new ApiError('Your session has ended. Sign in again.', 401)
+}
+
+/** Same rule as the server: this year's room cleanings for the room, not counting cancelled ones. */
+function roomUsageIn(db: Db, blockId: string, roomNo: string): RoomUsage {
+  const year = new Date().getFullYear()
+  const used = db.requests.filter(
+    (r) => r.blockId === blockId && r.roomNo === roomNo && (r.serviceType ?? 'ROOM_CLEANING') === 'ROOM_CLEANING' && r.status !== 'CANCELLED' && new Date(r.createdAt).getFullYear() === year,
+  ).length
+  return { year, used, limit: 3 * 52 }
 }
 
 const withCount = (db: Db, r: Db['requests'][number]): CleaningRequest => ({
@@ -489,6 +499,11 @@ export const mockApi: Api = {
       }
     }
 
+    if (serviceType === 'ROOM_CLEANING') {
+      const usage = roomUsageIn(db, s.blockId, s.roomNo)
+      if (usage.used >= usage.limit) throw new ApiError(`This room has used all ${usage.limit} room cleanings for ${usage.year}.`, 409, 'YEARLY_LIMIT_REACHED')
+    }
+
     const effectiveAreas = areas.length > 0 ? areas : [serviceType === 'CORRIDOR_CLEANING' ? `Corridor Floor ${floor}` : serviceType === 'DUSTBIN_CLEANING' ? 'Dustbin' : 'Full room']
     const r: Db['requests'][number] = {
       id: String(db.nextId++),
@@ -539,7 +554,16 @@ export const mockApi: Api = {
     const who = whoami(db, token)
     const r = db.requests.find((x) => x.id === id)
     if (!r || !canSee(who, r)) throw new ApiError('Request not found.', 404)
-    return withCount(db, r)
+    const staff = who.role === 'supervisor' || who.role === 'superadmin'
+    return { ...withCount(db, r), roomUsage: staff && r.serviceType !== 'CORRIDOR_CLEANING' ? roomUsageIn(db, r.blockId, r.roomNo) : null }
+  },
+
+  async roomUsage(token) {
+    await wait(100)
+    const db = load()
+    const who = whoami(db, token)
+    if (who.role !== 'student' || !who.user.blockId || !who.user.roomNo) throw new ApiError('Add your block and room first.')
+    return roomUsageIn(db, who.user.blockId, who.user.roomNo)
   },
 
   async confirmRequest(token, id, rating) {
@@ -1393,7 +1417,7 @@ function computeInsights(rows: Db['requests'], days: ReportDays): Insights {
   const todayStart = Date.parse(istDate(Date.now()) + 'T00:00:00Z') - IST
   const since = todayStart - (days - 1) * 86_400_000
   const inWindow = rows.filter((r) => new Date(r.createdAt).getTime() >= since)
-  const totals = { requests: inWindow.length, done: 0, unconfirmed: 0, couldNotComplete: 0, expired: 0, cancelled: 0, open: 0 }
+  const totals = { requests: inWindow.length, done: 0, unconfirmed: 0, couldNotComplete: 0, expired: 0, cancelled: 0, cancelledByStaff: 0, open: 0 }
   const assign: number[] = []
   const done: number[] = []
   const distribution = [0, 0, 0, 0, 0]
@@ -1404,8 +1428,10 @@ function computeInsights(rows: Db['requests'], days: ReportDays): Insights {
   for (const r of inWindow) {
     if (r.status === 'DONE') totals.done++
     else if (r.status === 'UNCONFIRMED') totals.unconfirmed++
-    else if (r.status === 'CANCELLED') totals.cancelled++
-    else if (r.status === 'NOT_DONE') r.closeReason?.startsWith('No housekeeper') ? totals.expired++ : totals.couldNotComplete++
+    else if (r.status === 'CANCELLED') {
+      totals.cancelled++
+      if (r.completedByRole === 'supervisor' || r.completedByRole === 'superadmin') totals.cancelledByStaff++
+    } else if (r.status === 'NOT_DONE') r.closeReason?.startsWith('No housekeeper') ? totals.expired++ : totals.couldNotComplete++
     else totals.open++
     if (r.assignedAt) assign.push((Date.parse(r.assignedAt) - Date.parse(r.createdAt)) / 60000)
     if (r.status === 'DONE' && r.assignedAt && r.doneAt) done.push((Date.parse(r.doneAt) - Date.parse(r.assignedAt)) / 3_600_000)

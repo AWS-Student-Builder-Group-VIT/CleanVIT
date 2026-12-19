@@ -209,7 +209,8 @@ function StatsBody({ data, ops }: { data: Insights; ops?: OperationsAnalytics })
               { label: t('Closed without confirming'), value: totals.unconfirmed },
               { label: t('Could not be done'), value: totals.couldNotComplete },
               { label: t('Closed unhandled'), value: totals.expired },
-              { label: t('Cancelled by student'), value: totals.cancelled },
+              { label: t('Cancelled by student'), value: totals.cancelled - (totals.cancelledByStaff ?? 0) },
+              { label: t('Cancelled by supervisor'), value: totals.cancelledByStaff ?? 0 },
               { label: t('Still open'), value: totals.open },
             ]}
           />

@@ -22,6 +22,12 @@ export const keys = {
 
 export const useBlocks = () => useQuery({ queryKey: keys.blocks, queryFn: () => api.getBlocks(), staleTime: Infinity })
 
+/** Room cleanings the student's room has used this year (refreshed with the requests). */
+export function useRoomUsage() {
+  const token = useToken()
+  return useQuery({ queryKey: ['requests', 'room-usage'], queryFn: () => api.roomUsage(token), staleTime: 60_000, retry: false })
+}
+
 export function useMyRequests() {
   const token = useToken()
   return useQuery({ queryKey: keys.mine, queryFn: () => api.myRequests(token), refetchInterval: LIVE })

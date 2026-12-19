@@ -7,6 +7,7 @@ import {
   type ServiceType,
 } from '@prisma/client';
 import { getEnv } from '../../config/env.js';
+import { roomCleaningsThisYear } from './roomQuota.js';
 import { Errors } from '../../lib/errors.js';
 import {
   DEFAULT_TIME_SLOTS,
@@ -186,6 +187,18 @@ export async function createRequest(
         throw Errors.conflict('OPEN_REQUEST_EXISTS', 'You already have an open cleaning request. Finish or cancel it first.', {
           existingRequestId: openOfMine.id,
         });
+      }
+
+      // About 3 room cleanings a week: 156 a year per room.
+      if (serviceType === 'ROOM_CLEANING' && effectiveRoomId) {
+        const usage = await roomCleaningsThisYear(tx, effectiveRoomId);
+        if (usage.used >= usage.limit) {
+          throw Errors.conflict(
+            'YEARLY_LIMIT_REACHED',
+            `This room has used all ${usage.limit} room cleanings for ${usage.year}.`,
+            { used: usage.used, limit: usage.limit, year: usage.year },
+          );
+        }
       }
 
       let floorGroupId: string | null = null;
