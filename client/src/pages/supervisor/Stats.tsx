@@ -12,6 +12,10 @@ import { cn, localDate } from '@/lib/utils'
 
 type RangePreset = '1' | '7' | '30' | 'month' | 'semester' | 'custom'
 
+/**
+ * A block's numbers: how many requests, how fast, how students rated it, busy hours.
+ * The Superadmin sees the block picked above, or every block together.
+ */
 export default function Stats() {
   const [preset, setPreset] = useState<RangePreset>('7')
   const [customFrom, setCustomFrom] = useState(() => localDate(-6))

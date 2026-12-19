@@ -42,7 +42,7 @@ export interface Api {
    */
   loginStudent(credential: string, name?: string): Promise<Session>
   /**
-   * Staff sign-in. `portal` is the sign-in page used: 'director' accepts only MH Director
+   * Staff sign-in. `portal` is the sign-in page used: 'director' accepts only Superadmin
    * accounts, 'staff' only supervisors and housekeepers.
    */
   loginSupervisor(username: string, password: string, portal?: 'staff' | 'director'): Promise<Session>
@@ -73,7 +73,12 @@ export interface Api {
   ): Promise<{ reported: CleaningRequest; followUp: CleaningRequest | null }>
   /** Rate (or re-rate) a confirmed cleaning, up to RATING_WINDOW_DAYS later. */
   rateRequest(token: string, id: string, rating: RatingInput): Promise<CleaningRequest>
-  cancelRequest(token: string, id: string): Promise<CleaningRequest>
+  /** Cancel an open request; the supervisor is told why. */
+  cancelRequest(token: string, id: string, reason: string): Promise<CleaningRequest>
+  /** Can't make today's slot: move to the backup slot (needs a reason). */
+  skipToday(token: string, id: string, reason: string): Promise<CleaningRequest>
+  /** Answer "was your room cleaned today?". No moves it to the backup slot. */
+  dayCheck(token: string, id: string, done: boolean, reason?: string): Promise<CleaningRequest>
 
   /** Cleaner endpoints */
   cleanerRequests(token: string): Promise<CleaningRequest[]>
@@ -82,7 +87,7 @@ export interface Api {
 
   /**
    * Every request in the supervisor's block, pending first (oldest first), then newest.
-   * The MH Director gets every block, or one when `blockId` is given.
+   * The Superadmin gets every block, or one when `blockId` is given.
    */
   supervisorRequests(token: string, blockId?: string): Promise<CleaningRequest[]>
   supervisorCleaners(token: string, blockId?: string): Promise<CleanerWorkload[]>
@@ -91,12 +96,14 @@ export interface Api {
   reassignRequest(token: string, id: string, cleanerId: string, note?: string): Promise<CleaningRequest>
   supervisorComplete(token: string, id: string): Promise<CleaningRequest>
   couldNotComplete(token: string, id: string, reason: string): Promise<CleaningRequest>
+  /** Supervisor/Director cancels an open request; the student is told why. */
+  supervisorCancel(token: string, id: string, reason: string): Promise<CleaningRequest>
   supervisorInsights(token: string, days: ReportDays, blockId?: string): Promise<Insights>
   supervisorAnalytics(token: string, params: { days?: number; from?: string; to?: string; blockId?: string }): Promise<OperationsAnalytics>
   /** Every request in the block (Director: every block, or one) for the period, oldest first, for the Excel download. */
   supervisorReport(token: string, days: ReportDays, blockId?: string): Promise<CleaningRequest[]>
 
-  /** MH Director: every block side by side. */
+  /** Superadmin: every block side by side. */
   directorOverview(token: string, days: ReportDays): Promise<DirectorOverview>
 
   /** Warden controls. Supervisors see their own block only; the Director sees all. */
@@ -105,7 +112,7 @@ export interface Api {
   roomChanges(token: string): Promise<RoomChange[]>
   decideRoomChange(token: string, id: string, approve: boolean): Promise<void>
 
-  /** MH Director only: supervisor accounts and bulk imports. */
+  /** Superadmin only: supervisor accounts and bulk imports. */
   supervisors(token: string): Promise<SupervisorAccount[]>
   createSupervisor(token: string, input: { username: string; name: string; blockId: string }): Promise<{ temporaryPassword: string }>
   resetSupervisorPassword(token: string, id: string): Promise<{ temporaryPassword: string }>

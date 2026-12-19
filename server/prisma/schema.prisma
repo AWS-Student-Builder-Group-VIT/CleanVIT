@@ -82,7 +82,7 @@ model TimeSlotConfig {
   label           String
   startTime       String
   endTime         String
-  durationMinutes Int     @default(10)
+  durationMinutes Int     @default(15)
   isActive        Boolean @default(true)
   sortOrder       Int     @default(0)
 
@@ -160,6 +160,12 @@ model Request {
   slotDate          DateTime?
   slotStart         String?
   slotEnd           String?
+  /// The student's second choice, the next day. Held until today's cleaning is confirmed.
+  backupSlotDate    DateTime?
+  backupSlotStart   String?
+  backupSlotEnd     String?
+  /// When the student was asked "was it cleaned?" for today's slot.
+  doneCheckAt       DateTime?
   status            RequestStatus  @default(PENDING)
   preferredTime     DateTime?
   note              String?
@@ -194,6 +200,7 @@ model Request {
   @@index([roomId, status, createdAt])
   @@index([status, createdAt])
   @@index([floorGroupId, slotDate, slotStart, status])
+  @@index([floorGroupId, backupSlotDate, backupSlotStart, status])
   @@index([assignedCleanerId, status])
 }
 

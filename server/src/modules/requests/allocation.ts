@@ -3,10 +3,9 @@ import { Errors } from '../../lib/errors.js';
 
 export const DEFAULT_MAX_CAPACITY = 5;
 
-const DEFAULT_SLOT_WINDOWS = [
-  ['09:00', '11:30'],
-  ['14:00', '16:30'],
-] as const;
+/** Booking slots run all day, every 15 minutes (the last one ends at 24:00, midnight). */
+const DEFAULT_SLOT_WINDOWS = [['00:00', '24:00']] as const;
+export const SLOT_MINUTES = 15;
 
 function formatClockTime(minutes: number): string {
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
@@ -15,11 +14,11 @@ function formatClockTime(minutes: number): string {
 export const DEFAULT_TIME_SLOTS = DEFAULT_SLOT_WINDOWS.flatMap(([from, to], windowIndex) => {
   const start = Number(from.slice(0, 2)) * 60 + Number(from.slice(3));
   const end = Number(to.slice(0, 2)) * 60 + Number(to.slice(3));
-  return Array.from({ length: (end - start) / 10 }, (_, index) => {
-    const startTime = formatClockTime(start + index * 10);
-    const endTime = formatClockTime(start + (index + 1) * 10);
-    const sortOrder = windowIndex * ((end - start) / 10) + index + 1;
-    return { label: `${startTime} - ${endTime}`, startTime, endTime, durationMinutes: 10, sortOrder };
+  return Array.from({ length: (end - start) / SLOT_MINUTES }, (_, index) => {
+    const startTime = formatClockTime(start + index * SLOT_MINUTES);
+    const endTime = formatClockTime(start + (index + 1) * SLOT_MINUTES);
+    const sortOrder = windowIndex * ((end - start) / SLOT_MINUTES) + index + 1;
+    return { label: `${startTime} - ${endTime}`, startTime, endTime, durationMinutes: SLOT_MINUTES, sortOrder };
   });
 });
 
@@ -112,23 +111,7 @@ export async function reserveFloorGroupSlot(
   // Row-level lock on FloorGroup serializes concurrent bookings for the same 3-floor batch.
   await tx.$queryRaw`SELECT id FROM "FloorGroup" WHERE id = ${group.id} FOR UPDATE`;
 
-  const occupied = await tx.request.count({
-    where: {
-      floorGroupId: group.id,
-      slotDate: params.slotDate,
-      slotStart: params.slotStart,
-      status: {
-        in: [
-          'PENDING',
-          'ASSIGNED',
-          'CLEANING_PENDING',
-          'CLEANING_DONE',
-          'REPORTED_UNCLEANED',
-          'UNCONFIRMED',
-        ],
-      },
-    },
-  });
+  const occupied = await countSlotUse(tx, group.id, params.slotDate, params.slotStart);
 
   if (occupied >= group.maxCapacity) {
     throw Errors.conflict(
@@ -143,6 +126,35 @@ export async function reserveFloorGroupSlot(
     occupied: occupied + 1,
     maxCapacity: group.maxCapacity,
   };
+}
+
+/** Statuses whose slot still takes up room in the floor group. */
+export const SLOT_HOLDING_STATUSES = [
+  'PENDING',
+  'ASSIGNED',
+  'CLEANING_PENDING',
+  'CLEANING_DONE',
+  'REPORTED_UNCLEANED',
+  'UNCONFIRMED',
+] as const;
+
+/**
+ * How many requests hold this slot: as their main slot, or as their backup slot for the
+ * next day. A backup is cleared as soon as it is no longer needed, so a set one always counts.
+ */
+export async function countSlotUse(
+  tx: Prisma.TransactionClient | PrismaClient,
+  floorGroupId: string,
+  slotDate: Date,
+  slotStart: string,
+): Promise<number> {
+  const [main, backup] = await Promise.all([
+    tx.request.count({ where: { floorGroupId, slotDate, slotStart, status: { in: [...SLOT_HOLDING_STATUSES] } } }),
+    tx.request.count({
+      where: { floorGroupId, backupSlotDate: slotDate, backupSlotStart: slotStart, status: { in: [...SLOT_HOLDING_STATUSES] } },
+    }),
+  ]);
+  return main + backup;
 }
 
 export async function getSlotAvailability(
@@ -173,29 +185,24 @@ export async function getSlotAvailability(
 
   const maxCapacity = group?.maxCapacity ?? DEFAULT_MAX_CAPACITY;
 
-  const counts = group
-    ? await prisma.request.groupBy({
-        by: ['slotStart'],
-        where: {
-          floorGroupId: group.id,
-          slotDate,
-          slotStart: { not: null },
-          status: {
-            in: [
-              'PENDING',
-              'ASSIGNED',
-              'CLEANING_PENDING',
-              'CLEANING_DONE',
-              'REPORTED_UNCLEANED',
-              'UNCONFIRMED',
-            ],
-          },
-        },
-        _count: { _all: true },
-      })
-    : [];
+  const [counts, backupCounts] = group
+    ? await Promise.all([
+        prisma.request.groupBy({
+          by: ['slotStart'],
+          where: { floorGroupId: group.id, slotDate, slotStart: { not: null }, status: { in: [...SLOT_HOLDING_STATUSES] } },
+          _count: { _all: true },
+        }),
+        prisma.request.groupBy({
+          by: ['backupSlotStart'],
+          where: { floorGroupId: group.id, backupSlotDate: slotDate, backupSlotStart: { not: null }, status: { in: [...SLOT_HOLDING_STATUSES] } },
+          _count: { _all: true },
+        }),
+      ])
+    : [[], []];
 
-  const countMap = new Map(counts.map((c) => [c.slotStart ?? '', c._count._all]));
+  const countMap = new Map<string, number>();
+  for (const c of counts) countMap.set(c.slotStart ?? '', (countMap.get(c.slotStart ?? '') ?? 0) + c._count._all);
+  for (const c of backupCounts) countMap.set(c.backupSlotStart ?? '', (countMap.get(c.backupSlotStart ?? '') ?? 0) + c._count._all);
 
   return {
     floor: params.floor,

@@ -2,32 +2,28 @@ import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 
-// Partner logos live in public/partners/. Until a file is added, its name shows as text.
-const PARTNERS = [
-  { src: '/partners/aws.png', name: 'AWS' },
-  { src: '/partners/aws-student-builder-group.png', name: 'AWS Student Builder Group VIT' },
-]
+const LOGO = '/partners/asbg-vit.png'
 
-function PartnerLogo({ src, name, size }: { src: string; name: string; size: 'sm' | 'md' }) {
-  const [missing, setMissing] = useState(false)
-  if (missing) {
-    return <span className={cn('whitespace-nowrap font-bold text-ink/70', size === 'sm' ? 'text-[11px]' : 'text-xs')}>{name}</span>
-  }
-  return <img src={src} alt={name} onError={() => setMissing(true)} className={cn('w-auto object-contain', size === 'sm' ? 'h-5' : 'h-7')} />
-}
-
-/** "In partnership with" strip: AWS and AWS Student Builder Group VIT. */
+/** "In partnership with" strip: the AWS Student Builder Group at VIT logo with its name beside it. */
 export function Partners({ size = 'md', className }: { size?: 'sm' | 'md'; className?: string }) {
+  const [missing, setMissing] = useState(false)
   return (
     <div className={cn('flex flex-col items-center gap-2', className)}>
       <p className="text-[11px] font-semibold text-muted">{t('In partnership with')}</p>
-      <div className={cn('flex flex-wrap items-center justify-center', size === 'sm' ? 'gap-3' : 'gap-5')}>
-        {PARTNERS.map((p, i) => (
-          <div key={p.name} className="flex items-center gap-3">
-            {i > 0 && <span aria-hidden className="h-5 w-px bg-line" />}
-            <PartnerLogo {...p} size={size} />
-          </div>
-        ))}
+      <div className={cn('flex items-center', size === 'sm' ? 'gap-2' : 'gap-3')}>
+        {!missing && (
+          <img
+            src={LOGO}
+            alt=""
+            onError={() => setMissing(true)}
+            className={cn('w-auto object-contain', size === 'sm' ? 'h-8' : 'h-12')}
+          />
+        )}
+        <span className={cn('font-bold leading-tight text-ink', size === 'sm' ? 'text-[11px]' : 'text-xs')}>
+          AWS Student Builder Group
+          <br />
+          <span className="font-semibold text-muted">Vellore Institute of Technology</span>
+        </span>
       </div>
     </div>
   )

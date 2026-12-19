@@ -25,7 +25,7 @@ function toRooms(rows: Record<string, string>[]) {
   return rows.map((r) => ({ block: pick(r, 'block', 'hostelblock', 'hostel'), number: pick(r, 'room', 'roomno', 'roomnumber', 'number') }))
 }
 
-/** MH Director: load the hostel's room list and students (pre-approved) from Excel. */
+/** Superadmin: load the hostel's room list and students (pre-approved) from Excel. */
 export default function Import() {
   return (
     <Page className="min-w-0 px-5 pb-10 pt-safe md:px-10">

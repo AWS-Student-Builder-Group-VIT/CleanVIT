@@ -328,7 +328,7 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
         throw Errors.badRequest('CANNOT_CHANGE_SELF', 'You cannot switch off your own account');
       }
       if (user.role === 'SUPERADMIN' && session.user.role !== 'SUPERADMIN') {
-        throw Errors.forbidden('FORBIDDEN', 'Only the MH Director can change this account');
+        throw Errors.forbidden('FORBIDDEN', 'Only the Superadmin can change this account');
       }
 
       const updated = await prisma.user.update({

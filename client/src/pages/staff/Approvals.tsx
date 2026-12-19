@@ -10,7 +10,7 @@ import { Button, Card, ErrorNote, Page, Spinner } from '@/components/ui'
 
 /**
  * Warden controls: approve new students' rooms and room moves.
- * A supervisor sees their own block only; the MH Director sees every block.
+ * A supervisor sees their own block only; the Superadmin sees every block.
  */
 export default function Approvals() {
   const { isDirector, base } = useStaff()

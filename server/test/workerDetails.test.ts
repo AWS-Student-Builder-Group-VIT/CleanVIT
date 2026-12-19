@@ -40,7 +40,7 @@ describe('Supervisor records the housekeeper sent (name + employee ID)', () => {
       method: 'POST',
       url: '/requests',
       headers: { authorization: studentAuth },
-      payload: { serviceType: 'ROOM_CLEANING', floor: 4, slotDate: tomorrow(), slotStart: '10:00', slotEnd: '10:30', note: 'Cleaning: Full room' },
+      payload: { serviceType: 'ROOM_CLEANING', floor: 4, slotDate: tomorrow(), slotStart: '10:00', slotEnd: '10:15', note: 'Cleaning: Full room' },
     });
     const id = created.json().id;
 
@@ -65,7 +65,7 @@ describe('Supervisor records the housekeeper sent (name + employee ID)', () => {
       method: 'POST',
       url: '/requests',
       headers: { authorization: studentAuth },
-      payload: { serviceType: 'ROOM_CLEANING', floor: 4, slotDate: tomorrow(), slotStart: '11:00', slotEnd: '11:30', note: 'Cleaning: Full room' },
+      payload: { serviceType: 'ROOM_CLEANING', floor: 4, slotDate: tomorrow(), slotStart: '11:00', slotEnd: '11:15', note: 'Cleaning: Full room' },
     });
     const res = await app.inject({ method: 'POST', url: `/supervisor/requests/${created.json().id}/assign`, headers: { authorization: supervisorAuth } });
     expect(res.statusCode).toBe(200);

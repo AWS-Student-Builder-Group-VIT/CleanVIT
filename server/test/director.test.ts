@@ -6,7 +6,7 @@ import { authHeadersForUser, createBlockAndRoom, createStaff, createStudent, res
 import { buildApp } from '../src/app.js';
 import type { Notifier } from '../src/modules/notifications/notifier.js';
 
-describe('MH Director and block warden controls', () => {
+describe('Superadmin and block warden controls', () => {
   let prisma: PrismaClient;
   let app: FastifyInstance;
   const notifier: Notifier = { async notify() {} };
@@ -36,7 +36,7 @@ describe('MH Director and block warden controls', () => {
     const stuB = await createStudent(prisma, { email: 'b@vitstudent.ac.in', roomId: b.room.id });
     const supA = await createStaff(prisma, { role: 'SUPERVISOR', username: 'supA', blockId: a.block.id });
     const supB = await createStaff(prisma, { role: 'SUPERVISOR', username: 'supB', blockId: b.block.id });
-    const director = await createStaff(prisma, { role: 'SUPERADMIN', username: 'mhdirector', name: 'MH Director' });
+    const director = await createStaff(prisma, { role: 'SUPERADMIN', username: 'mhdirector', name: 'Superadmin' });
     const h = {
       stuA: await authHeadersForUser(prisma, stuA.id),
       stuB: await authHeadersForUser(prisma, stuB.id),

@@ -3,7 +3,7 @@ import { t } from '@/lib/i18n'
 import { useBlocks } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
-/** The MH Director's block filter: every block, or one. Shared by Requests and Stats. */
+/** The Superadmin's block filter: every block, or one. Shared by Requests and Stats. */
 export function BlockPicker({ className }: { className?: string }) {
   const [blockId, setBlockId] = useDirectorBlock()
   const blocks = useBlocks().data ?? []

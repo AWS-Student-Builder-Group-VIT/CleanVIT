@@ -85,6 +85,12 @@ export interface CleaningRequest {
   slotDate?: string | null
   slotStart?: string | null
   slotEnd?: string | null
+  /** The backup slot (a later day), kept until today's cleaning is confirmed. */
+  backupSlotDate?: string | null
+  backupSlotStart?: string | null
+  backupSlotEnd?: string | null
+  /** Set once the student has been asked "was your room cleaned?" for today's slot. */
+  doneCheckAt?: string | null
   areas: string[]
   note: string
   /** When the student is free: usually one slot today and one tomorrow. Empty means "anytime". */
@@ -160,6 +166,9 @@ export interface NewRequestInput {
   slotDate?: string
   slotStart?: string
   slotEnd?: string
+  backupSlotDate?: string
+  backupSlotStart?: string
+  backupSlotEnd?: string
   areas: string[]
   note: string
   /** One slot per day (today, tomorrow). Empty means "anytime". */
@@ -245,7 +254,7 @@ export interface AuditLogItem {
 /** Report and stats period: today, or the last 7 or 30 days (India time). */
 export type ReportDays = 1 | 7 | 30
 
-/** One hostel block on the MH Director's overview (see the server's /director/overview). */
+/** One hostel block on the Superadmin's overview (see the server's /director/overview). */
 export interface BlockOverview {
   blockId: string
   blockName: string

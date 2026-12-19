@@ -37,7 +37,7 @@ describe('One open request per student, across room, dustbin and corridor', () =
       method: 'POST',
       url: '/requests',
       headers: { authorization: auth },
-      payload: { serviceType, floor: 4, slotDate: tomorrow(), slotStart, slotEnd: slotStart.replace(':00', ':30'), note: 'Cleaning: test' },
+      payload: { serviceType, floor: 4, slotDate: tomorrow(), slotStart, slotEnd: slotStart.replace(':00', ':15'), note: 'Cleaning: test' },
     });
 
   it('refuses a corridor or dustbin request while a room request is open, then allows it after cancelling', async () => {

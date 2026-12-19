@@ -54,7 +54,7 @@ const showGoogle = api.mode === 'http' && !!GOOGLE_CLIENT_ID
 
 /**
  * Opens on the supervisor form when the user came from "Switch block" (read once, then cleared),
- * and on the MH Director form from the /director link.
+ * and on the Superadmin form from the /director link.
  */
 function initialMode(): Mode {
   if (new URLSearchParams(window.location.search).get('as') === 'director') return 'director'
@@ -172,7 +172,7 @@ export default function Login() {
     }
   }
 
-  // The MH Director has a sign-in of their own: it takes only Director accounts.
+  // The Superadmin has a sign-in of their own: it takes only Director accounts.
   const directorSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!directorId.trim() || !password) return setError(t('Enter your username and password.'))

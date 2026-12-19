@@ -126,7 +126,7 @@ export function useOperationsAnalytics(params: { days?: number; from?: string; t
   })
 }
 
-/** MH Director: every block side by side. */
+/** Superadmin: every block side by side. */
 export function useDirectorOverview(days: ReportDays) {
   const token = useToken()
   return useQuery({ queryKey: ['requests', 'overview', days], queryFn: () => api.directorOverview(token, days), refetchInterval: 60_000 })
@@ -168,7 +168,7 @@ export function useDecideRoomChange() {
   return useMutation({ mutationFn: ({ id, approve }: { id: string; approve: boolean }) => api.decideRoomChange(token, id, approve), onSuccess: done })
 }
 
-// ---------- MH Director only ----------
+// ---------- Superadmin only ----------
 
 export function useSupervisorAccounts() {
   const token = useToken()
@@ -207,7 +207,28 @@ export function useImportRooms() {
 export function useCancelRequest() {
   const token = useToken()
   const done = useInvalidateRequests()
-  return useMutation({ mutationFn: (id: string) => api.cancelRequest(token, id), onSuccess: done })
+  return useMutation({ mutationFn: ({ id, reason }: { id: string; reason: string }) => api.cancelRequest(token, id, reason), onSuccess: done })
+}
+
+export function useSkipToday() {
+  const token = useToken()
+  const done = useInvalidateRequests()
+  return useMutation({ mutationFn: ({ id, reason }: { id: string; reason: string }) => api.skipToday(token, id, reason), onSuccess: done })
+}
+
+export function useDayCheck() {
+  const token = useToken()
+  const done = useInvalidateRequests()
+  return useMutation({
+    mutationFn: ({ id, done: cleaned, reason }: { id: string; done: boolean; reason?: string }) => api.dayCheck(token, id, cleaned, reason),
+    onSuccess: done,
+  })
+}
+
+export function useSupervisorCancel() {
+  const token = useToken()
+  const done = useInvalidateRequests()
+  return useMutation({ mutationFn: ({ id, reason }: { id: string; reason: string }) => api.supervisorCancel(token, id, reason), onSuccess: done })
 }
 
 export function useCouldNotComplete() {
