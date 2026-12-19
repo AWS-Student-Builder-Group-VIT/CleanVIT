@@ -8,6 +8,7 @@ import { Toaster } from 'sonner'
 import { registerSW } from 'virtual:pwa-register'
 import App from './App'
 import { api } from './lib/api'
+import { apiBase } from './lib/api/http'
 import { MOCK_DB_KEY } from './lib/api/mock'
 import { AuthProvider } from './lib/auth'
 import { LanguageProvider } from './lib/i18n'
@@ -28,7 +29,7 @@ if (api.mode === 'mock') {
 // after 15 idle minutes and takes up to a minute to start, so by the time the student has
 // picked their Google account it is usually ready. /health also wakes the database.
 if (api.mode !== 'mock') {
-  const base = (import.meta.env.VITE_API_URL as string).replace(/\/$/, '')
+  const base = apiBase()
   fetch(`${base}/health`, { cache: 'no-store' }).catch(() => {})
 }
 
