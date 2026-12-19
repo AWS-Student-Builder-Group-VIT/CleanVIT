@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { DUSTBIN_WINGS, dustbinArea, extractFloor, FULL_ROOM, washroomArea, WINGS, type DustbinWing, type Wing } from '@/lib/api/seed'
+import { DUSTBIN_WINGS, dustbinArea, extractFloor, FULL_ROOM, OLD_WASHROOM_AREA, washroomArea, WINGS, type DustbinWing, type Wing } from '@/lib/api/seed'
 import { useAuth, useStudent } from '@/lib/auth'
 import { t } from '@/lib/i18n'
 import { useBlocks, useCreateRequest, useMyRequests } from '@/lib/queries'
@@ -21,7 +21,7 @@ export default function NewRequest() {
   const create = useCreateRequest()
   const navigate = useNavigate()
   const repeat = (useLocation().state as { repeat?: CleaningRequest } | null)?.repeat
-  const repeatWing = WINGS.find((w) => repeat?.areas.includes(washroomArea(w))) ?? null
+  const repeatWing = WINGS.find((w) => repeat?.areas.includes(washroomArea(w)) || repeat?.areas.includes(OLD_WASHROOM_AREA[w])) ?? null
   const repeatDustbin = DUSTBIN_WINGS.find((w) => repeat?.areas.includes(dustbinArea(w))) ?? null
 
   const [serviceType, setServiceType] = useState<ServiceType>(repeat?.serviceType ?? 'ROOM_CLEANING')
@@ -59,7 +59,7 @@ export default function NewRequest() {
       return setError('Set your block and room number in your profile first.')
     }
     if (serviceType === 'ROOM_CLEANING') {
-      if (washroom && !wing) return setError(t('Pick which washroom: left wing or right wing.'))
+      if (washroom && !wing) return setError(t('Pick which washroom: Wing A or Wing B.'))
       if (areas.length === 0) return setError(t('Pick at least one thing to clean.'))
     }
     if (serviceType === 'DUSTBIN_CLEANING' && !dustbinWing) return setError(t('Pick which dustbin: Wing A or Wing B.'))
@@ -205,7 +205,7 @@ export default function NewRequest() {
                           wing === w ? 'bg-coral-500 text-white' : 'bg-white text-ink ring-1 ring-line hover:ring-coral-300',
                         )}
                       >
-                        {t(w === 'Left' ? 'Left wing' : 'Right wing')}
+                        {t(`Wing ${w}`)}
                       </button>
                     ))}
                   </div>

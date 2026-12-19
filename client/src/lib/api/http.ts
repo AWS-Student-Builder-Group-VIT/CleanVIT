@@ -162,7 +162,7 @@ const ROLE_MAP: Record<ApiMe['role'], Role> = {
 
 // The backend has no "areas" field and stores one preferred start time. The app keeps the rest
 // in a readable first line of the note:
-//   "Cleaning: Full room, Washroom (left wing) | free until 16:00 | then 2026-12-13 10:00-12:00"
+//   "Cleaning: Full room, Washroom (Wing A) | free until 16:00 | then 2026-12-13 10:00-12:00"
 // preferredTime is the first slot's start; "free until" is its end; "then" is the next day's slot.
 const AREAS_PREFIX = 'Cleaning: '
 const UNTIL = 'free until '
