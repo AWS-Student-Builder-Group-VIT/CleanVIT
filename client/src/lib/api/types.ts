@@ -16,6 +16,7 @@ import type {
   Insights,
   ManagedUser,
   NewRequestInput,
+  OperationsAnalytics,
   RatingInput,
   Role,
   Session,
@@ -98,6 +99,7 @@ export interface Api {
   /** Supervisor/Director cancels an open request; the student is told why. */
   supervisorCancel(token: string, id: string, reason: string): Promise<CleaningRequest>
   supervisorInsights(token: string, days: ReportDays, blockId?: string): Promise<Insights>
+  supervisorAnalytics(token: string, params: { days?: number; from?: string; to?: string; blockId?: string }): Promise<OperationsAnalytics>
   /** Every request in the block (Director: every block, or one) for the period, oldest first, for the Excel download. */
   supervisorReport(token: string, days: ReportDays, blockId?: string): Promise<CleaningRequest[]>
 

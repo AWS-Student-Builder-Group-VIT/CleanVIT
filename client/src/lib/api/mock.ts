@@ -8,6 +8,7 @@ import {
   type FreeTime,
   type Insights,
   type ManagedUser,
+  type OperationsAnalytics,
   type RequestStatus,
   type ReportDays,
   type Session,
@@ -625,6 +626,21 @@ export const mockApi: Api = {
     return computeInsights(db.requests.filter(inScope(who, blockId)), days)
   },
 
+  async supervisorAnalytics(token, params) {
+    await wait(150)
+    const db = load()
+    const who = whoami(db, token)
+    const days = params.days ?? 7
+    const todayStart = Date.parse(istDate(Date.now()) + 'T00:00:00Z') - IST
+    const fromMs = params.from ? Date.parse(params.from + 'T00:00:00Z') - IST : todayStart - (days - 1) * 86_400_000
+    const toMs = params.to ? Date.parse(params.to + 'T23:59:59Z') - IST : Date.now()
+    const rows = db.requests.filter(inScope(who, params.blockId)).filter((r) => {
+      const t = Date.parse(r.createdAt)
+      return t >= fromMs && t <= toMs
+    })
+    return computeMockAnalytics(rows, istDate(fromMs), istDate(toMs), days)
+  },
+
   async supervisorReport(token, days, blockId) {
     await wait(150)
     const db = load()
@@ -1188,6 +1204,189 @@ function tempPassword() {
   return Array.from(bytes, (b) => abc[b % abc.length]).join('')
 }
 const istDate = (iso: string | number) => new Date(new Date(iso).getTime() + IST).toISOString().slice(0, 10)
+
+function computeMockAnalytics(rows: Db['requests'], from: string, to: string, days: number): OperationsAnalytics {
+  const round2 = (n: number) => Math.round(n * 100) / 100
+  const round1 = (n: number) => Math.round(n * 10) / 10
+  let completed = 0
+  let pending = 0
+  let inProgress = 0
+  let unassigned = 0
+  let cancelled = 0
+  let failed = 0
+  let assignedEligible = 0
+  const responseMins: number[] = []
+  const resolutionMins: number[] = []
+  const blockCounts = new Map<string, number>()
+  const catCounts = new Map<string, number>()
+  const roomMap = new Map<string, { blockName: string; roomNumber: string; total: number; completed: number; pending: number; cancelled: number; failed: number; mins: number[] }>()
+  const workerMap = new Map<string, { workerKey: string; workerName: string; workerEmpId: string | null; assigned: number; completed: number; pending: number; cancelled: number; failed: number; mins: number[] }>()
+  const byHour = Array<number>(24).fill(0)
+  const byWd = Array<number>(7).fill(0)
+  const heatmap = Array.from({ length: 7 }, () => Array<number>(24).fill(0))
+  const perDay = new Map<string, { requests: number; completed: number }>()
+  const history: OperationsAnalytics['assignmentHistory'] = []
+
+  for (const r of rows) {
+    const isDone = r.status === 'DONE' || r.status === 'UNCONFIRMED'
+    const isCancel = r.status === 'CANCELLED'
+    const isFail = r.status === 'NOT_DONE' || r.status === 'REPORTED_UNCLEANED'
+    const isPend = r.status === 'PENDING'
+    const isProg = r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING'
+    if (isDone) completed++
+    else if (isPend) pending++
+    else if (isProg) inProgress++
+    else if (isCancel) cancelled++
+    else if (isFail) failed++
+
+    const wName = r.workerName ?? r.assignedCleanerName ?? null
+    const wEmp = r.workerEmpId ?? null
+    const hasWorker = Boolean(r.assignedAt || wName || wEmp)
+    if (isPend && !hasWorker) unassigned++
+    if (!isCancel && hasWorker) assignedEligible++
+    if (r.assignedAt) responseMins.push(Math.max(0, (Date.parse(r.assignedAt) - Date.parse(r.createdAt)) / 60000))
+    if (isDone && r.doneAt) resolutionMins.push(Math.max(0, (Date.parse(r.doneAt) - Date.parse(r.createdAt)) / 60000))
+
+    blockCounts.set(r.blockId, (blockCounts.get(r.blockId) ?? 0) + 1)
+    const cat = r.areas.some((a) => a.toLowerCase().includes('washroom'))
+      ? 'Washroom'
+      : r.serviceType === 'DUSTBIN_CLEANING'
+        ? 'Dustbin Cleaning'
+        : r.serviceType === 'CORRIDOR_CLEANING'
+          ? 'Corridor Cleaning'
+          : 'Room Cleaning'
+    catCounts.set(cat, (catCounts.get(cat) ?? 0) + 1)
+
+    const rk = `${r.blockId}-${r.roomNo}`
+    const rm = roomMap.get(rk) ?? { blockName: r.blockId, roomNumber: r.roomNo, total: 0, completed: 0, pending: 0, cancelled: 0, failed: 0, mins: [] as number[] }
+    rm.total++
+    if (isDone) {
+      rm.completed++
+      if (r.doneAt) rm.mins.push(Math.max(0, (Date.parse(r.doneAt) - Date.parse(r.assignedAt ?? r.createdAt)) / 60000))
+    } else if (isPend || isProg) rm.pending++
+    else if (isCancel) rm.cancelled++
+    else if (isFail) rm.failed++
+    roomMap.set(rk, rm)
+
+    if (hasWorker) {
+      const wk = wEmp || wName || 'worker'
+      const w = workerMap.get(wk) ?? { workerKey: wk, workerName: wName || 'Housekeeper', workerEmpId: wEmp, assigned: 0, completed: 0, pending: 0, cancelled: 0, failed: 0, mins: [] as number[] }
+      w.assigned++
+      if (isDone) {
+        w.completed++
+        if (r.assignedAt && r.doneAt) w.mins.push(Math.max(0, (Date.parse(r.doneAt) - Date.parse(r.assignedAt)) / 60000))
+      } else if (isCancel) w.cancelled++
+      else if (isFail) w.failed++
+      else w.pending++
+      workerMap.set(wk, w)
+      if (r.assignedAt) {
+        history.push({ id: `h-${r.id}`, requestId: r.id, roomLabel: rk, workerName: w.workerName, workerEmpId: wEmp, assignedAt: r.assignedAt, endedAt: r.doneAt, status: isDone ? 'COMPLETED' : isCancel ? 'CANCELLED' : isFail ? 'FAILED' : 'ACTIVE' })
+      }
+    }
+
+    const ist = new Date(Date.parse(r.createdAt) + IST)
+    const hr = ist.getUTCHours()
+    const wd = ist.getUTCDay() === 0 ? 6 : ist.getUTCDay() - 1
+    byHour[hr] = (byHour[hr] ?? 0) + 1
+    byWd[wd] = (byWd[wd] ?? 0) + 1
+    heatmap[wd]![hr] = (heatmap[wd]![hr] ?? 0) + 1
+    const dk = istDate(r.createdAt)
+    const dBucket = perDay.get(dk) ?? { requests: 0, completed: 0 }
+    dBucket.requests++
+    if (isDone) dBucket.completed++
+    perDay.set(dk, dBucket)
+  }
+
+  const total = rows.length
+  const eligible = total - cancelled
+  const avg = (xs: number[]) => (xs.length ? round1(xs.reduce((a, b) => a + b, 0) / xs.length) : null)
+  const byRoom = [...roomMap.entries()].map(([roomKey, rm]) => ({
+    roomKey,
+    blockName: rm.blockName,
+    roomNumber: rm.roomNumber,
+    total: rm.total,
+    completed: rm.completed,
+    pending: rm.pending,
+    cancelled: rm.cancelled,
+    failed: rm.failed,
+    repeated: Math.max(0, rm.total - 1),
+    avgCompletionMinutes: avg(rm.mins),
+    completionRate: rm.total - rm.cancelled > 0 ? round2((rm.completed / (rm.total - rm.cancelled)) * 100) : null,
+  })).sort((a, b) => b.total - a.total)
+
+  const totalAssigns = [...workerMap.values()].reduce((s, w) => s + w.assigned, 0)
+  const byWorker = [...workerMap.values()].map((w) => ({
+    workerKey: w.workerKey,
+    workerName: w.workerName,
+    workerEmpId: w.workerEmpId,
+    assigned: w.assigned,
+    completed: w.completed,
+    pending: w.pending,
+    cancelled: w.cancelled,
+    failed: w.failed,
+    reassignedOut: 0,
+    reassignedIn: 0,
+    avgCompletionMinutes: avg(w.mins),
+    completionRate: w.assigned - w.cancelled > 0 ? round2((w.completed / (w.assigned - w.cancelled)) * 100) : null,
+    workloadPct: totalAssigns > 0 ? round2((w.assigned / totalAssigns) * 100) : 0,
+  })).sort((a, b) => b.assigned - a.assigned)
+
+  const categories = [...catCounts.entries()].map(([category, count]) => ({ category, count, percentage: total > 0 ? round2((count / total) * 100) : 0 })).sort((a, b) => b.count - a.count)
+  const daysNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+  return {
+    range: { from, to, days },
+    overview: {
+      totalRequests: total,
+      completed,
+      pending,
+      inProgress,
+      unassigned,
+      cancelled,
+      failed,
+      eligible,
+      completionRate: eligible > 0 ? round2((completed / eligible) * 100) : null,
+      assignmentRate: eligible > 0 ? round2((assignedEligible / eligible) * 100) : null,
+      reassignmentRate: 0,
+      avgResponseMinutes: avg(responseMins),
+      medianResponseMinutes: avg(responseMins),
+      avgResolutionMinutes: avg(resolutionMins),
+    },
+    roomsSummary: {
+      totalRoomsRequesting: byRoom.length,
+      avgRequestsPerRoom: byRoom.length > 0 ? round2(total / byRoom.length) : 0,
+      topCategory: categories[0]?.category ?? null,
+      byBlock: [...blockCounts.entries()].map(([blockName, count]) => ({ blockName, count, percentage: total > 0 ? round2((count / total) * 100) : 0 })),
+      demandBuckets: [
+        { label: '1 request', rooms: byRoom.filter((r) => r.total === 1).length },
+        { label: '2–3 requests', rooms: byRoom.filter((r) => r.total >= 2 && r.total <= 3).length },
+        { label: '4+ requests', rooms: byRoom.filter((r) => r.total >= 4).length },
+      ],
+    },
+    workersSummary: {
+      totalActiveWorkers: byWorker.length,
+      totalAssignments: totalAssigns,
+      unassignedCount: unassigned,
+      overallCompletionRate: totalAssigns > 0 ? round2((byWorker.reduce((s, w) => s + w.completed, 0) / totalAssigns) * 100) : null,
+      avgWorkload: byWorker.length > 0 ? round1(totalAssigns / byWorker.length) : 0,
+      highestWorkloadWorker: byWorker[0] ? { name: byWorker[0].workerName, count: byWorker[0].assigned, workloadPct: byWorker[0].workloadPct } : null,
+      workersWithPending: byWorker.filter((w) => w.pending > 0).length,
+    },
+    categories,
+    time: {
+      perDay: [...perDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, v]) => ({ date, ...v })),
+      byHour,
+      byWeekday: daysNames.map((day, idx) => ({ day, count: byWd[idx] ?? 0 })),
+      heatmap,
+      peakHour: byHour.reduce((best, v, h) => (v > (byHour[best] ?? 0) ? h : best), 0),
+      avgDailyRequests: round1(total / Math.max(1, days)),
+      avgDailyCompletions: round1(completed / Math.max(1, days)),
+    },
+    bottlenecks: [],
+    byRoom,
+    byWorker,
+    assignmentHistory: history,
+  }
+}
 
 /** Same numbers as the server's /supervisor/insights, worked out from the demo data. */
 function computeInsights(rows: Db['requests'], days: ReportDays): Insights {

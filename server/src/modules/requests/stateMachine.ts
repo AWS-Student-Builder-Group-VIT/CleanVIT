@@ -354,7 +354,7 @@ export async function transition(
       if ((action === 'assign' || action === 'reassign') && payload.cleanerId) {
         const cleaner = await tx.user.findUnique({
           where: { id: payload.cleanerId },
-          select: { id: true, role: true, isActive: true },
+          select: { id: true, name: true, role: true, isActive: true },
         });
         if (!cleaner || cleaner.role !== 'CLEANER' || !cleaner.isActive) {
           throw Errors.badRequest('INVALID_CLEANER', 'Selected cleaner is not active');
@@ -454,6 +454,62 @@ export async function transition(
           meta: Object.keys(meta).length > 0 ? meta : undefined,
         },
       });
+
+      if (action === 'assign' || action === 'reassign') {
+        if (action === 'reassign') {
+          await tx.assignmentHistory.updateMany({
+            where: { requestId, status: 'ACTIVE' },
+            data: { status: 'REASSIGNED', endedAt: now },
+          });
+        }
+        const cleanerRecord = payload.cleanerId
+          ? await tx.user.findUnique({
+              where: { id: payload.cleanerId },
+              select: { name: true },
+            })
+          : null;
+        const resolvedName =
+          payload.workerName?.trim() ||
+          cleanerRecord?.name ||
+          existing.workerName ||
+          'Assigned Housekeeper';
+        const resolvedEmpId = payload.workerEmpId?.trim() || existing.workerEmpId || null;
+        const resolvedCleanerId = payload.cleanerId ?? existing.assignedCleanerId ?? null;
+        const workerKey = resolvedEmpId || resolvedName || resolvedCleanerId || 'unknown';
+
+        await tx.assignmentHistory.create({
+          data: {
+            requestId,
+            workerKey,
+            workerName: resolvedName,
+            workerEmpId: resolvedEmpId,
+            cleanerId: resolvedCleanerId,
+            assignedById: actor.type === 'SYSTEM' ? null : actor.userId,
+            assignedAt: now,
+            status: 'ACTIVE',
+          },
+        });
+      } else if (
+        action === 'confirm' ||
+        action === 'cleaner-complete' ||
+        action === 'supervisor-complete' ||
+        action === 'auto-close'
+      ) {
+        await tx.assignmentHistory.updateMany({
+          where: { requestId, status: 'ACTIVE' },
+          data: { status: 'COMPLETED', endedAt: now },
+        });
+      } else if (action === 'could-not-complete' || action === 'report-uncleaned') {
+        await tx.assignmentHistory.updateMany({
+          where: { requestId, status: 'ACTIVE' },
+          data: { status: 'FAILED', endedAt: now },
+        });
+      } else if (action === 'cancel' || action === 'reopen') {
+        await tx.assignmentHistory.updateMany({
+          where: { requestId, status: 'ACTIVE' },
+          data: { status: 'CANCELLED', endedAt: now },
+        });
+      }
 
       return tx.request.findUniqueOrThrow({ where: { id: requestId } });
     });

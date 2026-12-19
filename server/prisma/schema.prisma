@@ -32,6 +32,14 @@ enum RequestStatus {
   UNCONFIRMED
 }
 
+enum AssignmentStatus {
+  ACTIVE
+  REASSIGNED
+  COMPLETED
+  CANCELLED
+  FAILED
+}
+
 enum ProfileStatus {
   PENDING_APPROVAL
   VERIFIED
@@ -187,6 +195,7 @@ model Request {
   ratedAt           DateTime?
   events            RequestEvent[]
   feedback          Feedback[]
+  assignments       AssignmentHistory[]
 
   @@index([roomId, status, createdAt])
   @@index([status, createdAt])
@@ -206,6 +215,23 @@ model RequestEvent {
   meta       Json?
 
   @@index([requestId, at])
+}
+
+model AssignmentHistory {
+  id           String           @id @default(uuid())
+  requestId    String
+  request      Request          @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  workerKey    String
+  workerName   String
+  workerEmpId  String?
+  cleanerId    String?
+  assignedById String?
+  assignedAt   DateTime         @default(now())
+  endedAt      DateTime?
+  status       AssignmentStatus @default(ACTIVE)
+
+  @@index([requestId, assignedAt])
+  @@index([workerKey, assignedAt])
 }
 
 model Feedback {

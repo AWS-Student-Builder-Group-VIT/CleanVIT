@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { useDirectorBlock } from '@/lib/directorBlock'
-import type { BlockOverview, Insights, NewRequestInput, RatingInput, ReportDays, StudentImportRow, Worker } from '@/lib/types'
+import type { BlockOverview, Insights, NewRequestInput, OperationsAnalytics, RatingInput, ReportDays, StudentImportRow, Worker } from '@/lib/types'
 
 const LIVE = 15_000 // refresh lists every 15 s so new requests show up without reloading
 
@@ -86,15 +86,25 @@ export function useDownloadReport() {
       scope: string
       blockId?: string
       insights?: Insights
+      analytics?: OperationsAnalytics
       blocks?: BlockOverview[]
       blockTotals?: Omit<BlockOverview, 'blockId' | 'blockName'>
     }) => {
-      const [requests, insights, report] = await Promise.all([
+      const [requests, insights, analytics, report] = await Promise.all([
         api.supervisorReport(token, input.days, input.blockId),
         input.insights ?? api.supervisorInsights(token, input.days, input.blockId),
+        input.analytics ?? api.supervisorAnalytics(token, { days: input.days, blockId: input.blockId }),
         import('@/lib/report'),
       ])
-      report.downloadReport({ scope: input.scope, days: input.days, insights, requests, blocks: input.blocks, blockTotals: input.blockTotals })
+      report.downloadReport({
+        scope: input.scope,
+        days: input.days,
+        insights,
+        analytics,
+        requests,
+        blocks: input.blocks,
+        blockTotals: input.blockTotals,
+      })
     },
   })
 }
@@ -104,6 +114,16 @@ export function useInsights(days: ReportDays) {
   const token = useToken()
   const blockId = useStaffBlock()
   return useQuery({ queryKey: ['requests', 'insights', days, blockId ?? 'all'], queryFn: () => api.supervisorInsights(token, days, blockId), refetchInterval: 5 * 60_000 })
+}
+
+export function useOperationsAnalytics(params: { days?: number; from?: string; to?: string }) {
+  const token = useToken()
+  const blockId = useStaffBlock()
+  return useQuery({
+    queryKey: ['requests', 'analytics', params.days ?? null, params.from ?? null, params.to ?? null, blockId ?? 'all'],
+    queryFn: () => api.supervisorAnalytics(token, { ...params, blockId }),
+    refetchInterval: 5 * 60_000,
+  })
 }
 
 /** Superadmin: every block side by side. */
