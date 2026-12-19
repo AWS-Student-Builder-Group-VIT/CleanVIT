@@ -28,7 +28,7 @@ export function StudentLayout() {
               to={to}
               end={end}
               className={({ isActive }) =>
-                cn('flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-semibold transition', isActive ? 'text-coral-500' : 'text-muted hover:text-ink')
+                cn('flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-semibold transition', isActive ? 'text-brand-700' : 'text-muted hover:text-ink')
               }
             >
               <Icon className="size-[22px]" aria-hidden />
@@ -86,7 +86,7 @@ export function SupervisorLayout() {
         <div className="mb-8 flex items-center gap-3">
           <Logo className="size-9" />
           <div>
-            <div className="text-lg font-extrabold leading-tight">Clean<span className="text-coral-500">VIT</span></div>
+            <div className="text-lg font-extrabold leading-tight">Clean<span className="text-brand-500">VIT</span></div>
             <div className="text-xs font-medium text-muted">{user.name}</div>
           </div>
         </div>
@@ -97,7 +97,7 @@ export function SupervisorLayout() {
               to={`/supervisor?tab=${status.toLowerCase()}`}
               className={cn(
                 'flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold transition',
-                tab === status && !onStats && !onApprovals ? 'bg-coral-50 text-coral-800' : 'text-muted hover:bg-sand hover:text-ink',
+                tab === status && !onStats && !onApprovals ? 'bg-brand-50 text-brand-800' : 'text-muted hover:bg-sand hover:text-ink',
               )}
             >
               <Icon className="size-5" aria-hidden />
@@ -116,7 +116,7 @@ export function SupervisorLayout() {
             to="/supervisor/stats"
             className={cn(
               'mt-2 flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold transition',
-              onStats ? 'bg-coral-50 text-coral-800' : 'text-muted hover:bg-sand hover:text-ink',
+              onStats ? 'bg-brand-50 text-brand-800' : 'text-muted hover:bg-sand hover:text-ink',
             )}
           >
             <BarChart3 className="size-5" aria-hidden />
@@ -126,7 +126,7 @@ export function SupervisorLayout() {
             to="/supervisor/approvals"
             className={cn(
               'flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold transition',
-              onApprovals ? 'bg-coral-50 text-coral-800' : 'text-muted hover:bg-sand hover:text-ink',
+              onApprovals ? 'bg-brand-50 text-brand-800' : 'text-muted hover:bg-sand hover:text-ink',
             )}
           >
             <ShieldCheck className="size-5" aria-hidden />
@@ -172,7 +172,7 @@ export function DirectorLayout() {
   const subtitle = name && name !== 'MH Director' ? `${t('MH Director')} · ${name}` : t('MH Director')
   const badge = (to: string) => (to === '/admin/requests' ? counts.PENDING : to === '/admin/approvals' ? approvals : 0)
   const linkClass = ({ isActive }: { isActive: boolean }) =>
-    cn('flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold transition', isActive ? 'bg-coral-50 text-coral-800' : 'text-muted hover:bg-sand hover:text-ink')
+    cn('flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold transition', isActive ? 'bg-brand-50 text-brand-800' : 'text-muted hover:bg-sand hover:text-ink')
 
   return (
     <div className="min-h-dvh bg-sand md:grid md:grid-cols-[260px_minmax(0,1fr)]">
@@ -180,7 +180,7 @@ export function DirectorLayout() {
         <div className="mb-8 flex items-center gap-3">
           <Logo className="size-9" />
           <div>
-            <div className="text-lg font-extrabold leading-tight">Clean<span className="text-coral-500">VIT</span></div>
+            <div className="text-lg font-extrabold leading-tight">Clean<span className="text-brand-500">VIT</span></div>
             <div className="text-xs font-medium text-muted">{subtitle}</div>
           </div>
         </div>
@@ -201,16 +201,16 @@ export function DirectorLayout() {
       </aside>
       <div className="min-w-0">
         {/* Phone: name, sign out and language scroll away; the section tabs stay pinned. */}
-        <div className="px-5 pt-safe md:hidden">
+        <div className="rounded-b-3xl bg-ink px-5 pb-4 pt-safe text-white md:hidden">
           <div className="flex items-center justify-between gap-2 pt-4">
             <div className="flex min-w-0 items-center gap-2.5">
               <Logo className="size-8 shrink-0" />
               <div className="min-w-0">
-                <div className="text-xs font-medium text-muted">CleanVIT</div>
+                <div className="text-xs font-medium text-white/60">CleanVIT</div>
                 <div className="truncate font-bold leading-tight">{subtitle}</div>
               </div>
             </div>
-            <button onClick={signOut} aria-label={t('Sign out')} className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-muted ring-1 ring-line">
+            <button onClick={signOut} aria-label={t('Sign out')} className="grid size-10 shrink-0 place-items-center rounded-full bg-white/10 text-white/80 ring-1 ring-white/15">
               <LogOut className="size-5" />
             </button>
           </div>
@@ -223,7 +223,7 @@ export function DirectorLayout() {
               to={to}
               end={end}
               className={({ isActive }) =>
-                cn('flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold ring-1 transition', isActive ? 'bg-coral-500 text-white ring-coral-500' : 'bg-white text-ink ring-line')
+                cn('flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold ring-1 transition', isActive ? 'bg-brand-500 text-ink ring-brand-500' : 'bg-white text-ink ring-line')
               }
             >
               <Icon className="size-4" aria-hidden />

@@ -267,7 +267,7 @@ export default function RequestDetail() {
             type="checkbox"
             checked={createFollowUp}
             onChange={(e) => setCreateFollowUp(e.target.checked)}
-            className="size-4 accent-[#D85A30]"
+            className="size-4 accent-brand-500"
           />
           Automatically create a follow-up cleaning request
         </label>

@@ -60,7 +60,7 @@ export default function RequestView() {
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="space-y-4">
             <Card className="flex items-center gap-4">
-              <div className="grid size-16 place-items-center rounded-2xl bg-coral-50 text-2xl font-extrabold text-coral-800">{r.roomNo}</div>
+              <div className="grid size-16 place-items-center rounded-2xl bg-brand-50 text-2xl font-extrabold text-brand-800">{r.roomNo}</div>
               <div className="min-w-0">
                 <div className="text-lg font-bold">{r.studentName ?? t('Room {room}', { room: r.roomNo })}</div>
                 <div className="text-sm text-muted">

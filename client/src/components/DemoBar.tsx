@@ -37,7 +37,7 @@ export function DemoBar() {
   const labelMap = { student: 'Student', cleaner: 'Cleaner', supervisor: 'Supervisor', superadmin: 'MH Director' }
 
   return (
-    <div className="sticky top-0 z-50 box-content flex h-10 items-center pt-[env(safe-area-inset-top)] gap-2 bg-coral-500 px-3 text-[13px] text-white">
+    <div className="sticky top-0 z-50 box-content flex h-10 items-center pt-[env(safe-area-inset-top)] gap-2 bg-ink px-3 text-[13px] text-white">
       <span className="flex-1 truncate py-1.5 font-semibold">{t('Demo mode')} ({labelMap[session.role]})</span>
       <button type="button" onClick={switchRole} disabled={busy} className="flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold hover:bg-white/15 disabled:opacity-60">
         <ArrowLeftRight className="size-3.5" aria-hidden />

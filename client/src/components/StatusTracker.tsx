@@ -38,22 +38,22 @@ export function StatusTracker({ request, compact }: { request: CleaningRequest; 
   const next = active ? request.freeTimes[request.freeTimes.indexOf(active) + 1] : undefined
   const since = !open ? request.doneAt : request.status === 'ASSIGNED' ? request.assignedAt : request.createdAt
   return (
-    <div className={cn('rounded-[28px] bg-coral-50 text-coral-900 ring-1 ring-coral-100', compact ? 'p-4' : 'p-5')}>
+    <div className={cn('rounded-[28px] bg-brand-50 text-brand-900 ring-1 ring-brand-100', compact ? 'p-4' : 'p-5')}>
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-sm font-semibold text-coral-800">{areasLabel(request.areas) || t('Cleaning')}</span>
+        <span className="truncate text-sm font-semibold text-brand-800">{areasLabel(request.areas) || t('Cleaning')}</span>
         <StatusPill status={request.status} className="shrink-0 bg-white" />
       </div>
       <motion.div
         key={request.status}
         initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
-        className={cn('mt-1 font-bold tracking-tight text-coral-900', compact ? 'text-xl' : 'text-2xl')}
+        className={cn('mt-1 font-bold tracking-tight text-brand-900', compact ? 'text-xl' : 'text-2xl')}
       >
         {open ? formatFreeTime(active) : t(copy[request.status])}
       </motion.div>
-      {open && next && <p className="text-sm text-coral-700">{t('Backup: {time}', { time: formatFreeTime(next) })}</p>}
-      {open && <p className="mt-0.5 text-sm text-coral-700">{t(copy[request.status])}</p>}
-      {request.closeReason && <p className="mt-1 text-sm font-semibold text-coral-900">{t('Reason: {reason}', { reason: t(request.closeReason) })}</p>}
+      {open && next && <p className="text-sm text-brand-700">{t('Backup: {time}', { time: formatFreeTime(next) })}</p>}
+      {open && <p className="mt-0.5 text-sm text-brand-700">{t(copy[request.status])}</p>}
+      {request.closeReason && <p className="mt-1 text-sm font-semibold text-brand-900">{t('Reason: {reason}', { reason: t(request.closeReason) })}</p>}
 
       <ol className="mt-4 grid grid-cols-4" aria-label={t('Step {n} of 4', { n: step + 1 })}>
         {STEPS.map((label, i) => {
@@ -62,9 +62,9 @@ export function StatusTracker({ request, compact }: { request: CleaningRequest; 
           return (
             <li key={label} className="relative flex flex-col items-center text-center">
               {i > 0 && (
-                <span aria-hidden className="absolute right-1/2 top-[6px] h-0.5 w-full -translate-x-[7px] overflow-hidden rounded bg-coral-200">
+                <span aria-hidden className="absolute right-1/2 top-[6px] h-0.5 w-full -translate-x-[7px] overflow-hidden rounded bg-brand-200">
                   <motion.span
-                    className="block h-full origin-left bg-coral-500"
+                    className="block h-full origin-left bg-brand-500"
                     initial={{ scaleX: 0 }}
                     animate={{ scaleX: i <= step ? 1 : 0 }}
                     transition={{ delay: 0.1 + i * 0.15, duration: 0.4 }}
@@ -74,24 +74,24 @@ export function StatusTracker({ request, compact }: { request: CleaningRequest; 
               <span
                 className={cn(
                   'relative z-10 size-3.5 rounded-full',
-                  done ? 'bg-coral-500' : current ? 'bg-white ring-[3px] ring-coral-500' : 'bg-coral-200',
+                  done ? 'bg-brand-500' : current ? 'bg-white ring-[3px] ring-brand-500' : 'bg-brand-200',
                 )}
               />
-              <span className={cn('mt-1.5 text-[11px] font-semibold', i <= step ? 'text-coral-800' : 'text-coral-400')}>{t(label)}</span>
+              <span className={cn('mt-1.5 text-[11px] font-semibold', i <= step ? 'text-brand-800' : 'text-muted')}>{t(label)}</span>
             </li>
           )
         })}
       </ol>
-      <p className="mt-2 text-right text-xs font-medium text-coral-700">{t('since {time}', { time: formatTime(since) })}</p>
+      <p className="mt-2 text-right text-xs font-medium text-brand-700">{t('since {time}', { time: formatTime(since) })}</p>
 
       {request.workerName && (
-        <div className="mt-3 flex items-center gap-3 border-t border-coral-100 pt-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-coral-700">
+        <div className="mt-3 flex items-center gap-3 border-t border-brand-100 pt-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-brand-700">
             <UserRound className="size-4" aria-hidden />
           </span>
           <div className="min-w-0 text-sm">
-            <div className="truncate font-bold text-coral-900">{request.workerName}</div>
-            <div className="text-coral-700">
+            <div className="truncate font-bold text-brand-900">{request.workerName}</div>
+            <div className="text-brand-700">
               {t('Housekeeper')}
               {request.workerEmpId ? ` · ${request.workerEmpId}` : ''}
             </div>
@@ -124,7 +124,7 @@ export function Timeline({ request }: { request: CleaningRequest }) {
     <ol className="space-y-3">
       {rows.map((r) => (
         <li key={r.label} className="flex items-center gap-3 text-sm">
-          <span className={cn('size-2.5 rounded-full', r.at ? 'bg-coral-500' : 'bg-line')} />
+          <span className={cn('size-2.5 rounded-full', r.at ? 'bg-brand-500' : 'bg-line')} />
           <span className={cn('flex-1', r.at ? 'text-ink' : 'text-muted')}>{t(r.label)}</span>
           <span className="whitespace-nowrap font-semibold tabular-nums text-muted">{formatTime(r.at)}</span>
         </li>

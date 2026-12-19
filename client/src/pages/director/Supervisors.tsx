@@ -115,7 +115,7 @@ export default function Supervisors() {
                 <select
                   value={form.blockId}
                   onChange={(e) => setForm((f) => ({ ...f, blockId: e.target.value }))}
-                  className="mt-1 h-12 w-full rounded-2xl bg-white px-3 text-base font-normal ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-coral-400"
+                  className="mt-1 h-12 w-full rounded-2xl bg-white px-3 text-base font-normal ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-brand-400"
                 >
                   <option value="">{t('Pick a block')}</option>
                   {blocks.map((b) => (
@@ -155,7 +155,7 @@ export default function Supervisors() {
             .sort((a, b) => (a.blockName ?? '').localeCompare(b.blockName ?? '') || a.name.localeCompare(b.name))
             .map((s) => (
               <li key={s.id} className={cn('flex flex-wrap items-center gap-3 rounded-3xl bg-white p-4 ring-1 ring-line', !s.isActive && 'opacity-70')}>
-                <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-coral-50 text-lg font-extrabold text-coral-800">
+                <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-brand-50 text-lg font-extrabold text-brand-800">
                   {(s.blockName ?? '?').replace('-block', '')}
                 </div>
                 <div className="min-w-0 flex-1">

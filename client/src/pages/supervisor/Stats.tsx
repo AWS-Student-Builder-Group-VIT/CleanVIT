@@ -193,7 +193,7 @@ function BarList({ rows, className }: { rows: { label: string; value: number }[]
             <span className="font-semibold tabular-nums">{r.value}</span>
           </div>
           <div className="mt-1 h-2 rounded-full bg-sand">
-            <div className="h-2 rounded-full bg-coral-500" style={{ width: `${(r.value / max) * 100}%` }} />
+            <div className="h-2 rounded-full bg-brand-500" style={{ width: `${(r.value / max) * 100}%` }} />
           </div>
         </li>
       ))}
@@ -232,7 +232,7 @@ function Columns({
             className="group flex h-full min-w-0 flex-1 items-end"
           >
             <span
-              className={cn('block w-full rounded-t bg-coral-500 transition-opacity', active !== null && active !== i && 'opacity-40')}
+              className={cn('block w-full rounded-t bg-brand-500 transition-opacity', active !== null && active !== i && 'opacity-40')}
               style={{ height: b.value ? `${Math.max(4, (b.value / max) * 100)}%` : '0' }}
             />
           </button>

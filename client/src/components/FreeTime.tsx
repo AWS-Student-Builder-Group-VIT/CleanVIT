@@ -40,7 +40,7 @@ export function BeInRoomNote({ request, compact }: { request: CleaningRequest; c
   if (compact) {
     return (
       <div className="flex items-center gap-3 rounded-3xl bg-white p-4 ring-1 ring-line">
-        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-coral-50 text-coral-600">
+        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600">
           <DoorOpen className="size-5" aria-hidden />
         </span>
         <div className="min-w-0 text-sm">
@@ -60,7 +60,7 @@ export function BeInRoomNote({ request, compact }: { request: CleaningRequest; c
   }
   return (
     <div className="flex gap-3 rounded-3xl bg-white p-4 ring-1 ring-line">
-      <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-coral-50 text-coral-600">
+      <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600">
         <DoorOpen className="size-5" aria-hidden />
       </span>
       <div className="text-sm">

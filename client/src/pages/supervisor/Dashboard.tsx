@@ -34,12 +34,12 @@ function Row({ r, now, base, blockLabel }: { r: CleaningRequest; now: number; ba
       exit={{ opacity: 0, x: 40, transition: { duration: 0.2 } }}
       className={cn(
         'rounded-3xl bg-white p-4 shadow-[0_1px_2px_rgba(35,26,22,.04),0_4px_16px_rgba(35,26,22,.05)] ring-1 ring-line',
-        late && 'ring-red-200',
+        late && 'ring-fuchsia-300',
       )}
     >
       <Link to={`${base}/requests/${r.id}`} className="block min-w-0">
         <div className="flex items-start gap-3">
-          <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-coral-50 text-coral-800">
+          <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-ink text-brand-500">
             <span className="text-center leading-tight">
               {blockLabel && <span className="block text-[10px] font-bold uppercase opacity-70">{blockLabel}</span>}
               <span className="text-base font-extrabold">{r.roomNo}</span>
@@ -53,7 +53,7 @@ function Row({ r, now, base, blockLabel }: { r: CleaningRequest; now: number; ba
                 <span
                   className={cn(
                     'shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ring-1',
-                    late ? 'bg-red-50 text-red-700 ring-red-200' : 'bg-amber-50 text-amber-800 ring-amber-200',
+                    late ? 'bg-fuchsia-50 text-fuchsia-800 ring-fuchsia-200' : 'bg-sky-50 text-sky-800 ring-sky-200',
                   )}
                 >
                   {waitingLabel(r.createdAt, now)}
@@ -142,13 +142,13 @@ function SlotUsage({ requests }: { requests: CleaningRequest[] }) {
                 <span className="truncate">
                   <span className="font-semibold">{row.time}</span> <span className="text-muted">· {row.group}</span>
                 </span>
-                <span className={cn('shrink-0 font-semibold tabular-nums', full ? 'text-red-700' : 'text-muted')}>
+                <span className={cn('shrink-0 font-semibold tabular-nums', full ? 'text-fuchsia-800' : 'text-muted')}>
                   {full ? t('{n}/{max} full', { n: row.used, max: SLOT_CAPACITY }) : `${row.used}/${SLOT_CAPACITY}`}
                 </span>
               </div>
-              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-coral-50">
+              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-brand-50">
                 <div
-                  className={cn('h-full rounded-full', full ? 'bg-red-500' : row.used === SLOT_CAPACITY - 1 ? 'bg-amber-500' : 'bg-coral-500')}
+                  className={cn('h-full rounded-full', full ? 'bg-aws-magenta' : 'bg-brand-500')}
                   style={{ width: `${pct}%` }}
                 />
               </div>
@@ -182,20 +182,20 @@ export default function Dashboard() {
     <Page className="min-w-0 px-5 pb-10 pt-safe md:px-10">
       {/* Phone header (the Director's menu already has one) */}
       {!isDirector && (
-      <header className="flex items-center justify-between gap-2 pt-6 md:hidden">
+      <header className="-mx-5 flex items-center justify-between gap-2 rounded-b-3xl bg-ink px-5 pb-5 pt-6 text-white md:hidden">
         <div className="flex min-w-0 items-center gap-2.5">
           <Logo className="size-9 shrink-0" />
           <div className="min-w-0">
-            <div className="text-xs font-medium truncate text-muted">{t(isDirector ? 'MH Director' : 'Supervisor')}</div>
+            <div className="text-xs font-medium truncate text-white/60">{t(isDirector ? 'MH Director' : 'Supervisor')}</div>
             <div className="truncate font-bold leading-tight">{isDirector ? t('All hostels') : user.name.replace(' supervisor', '')}</div>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {!isDirector && <button onClick={switchBlock} className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-4 text-sm font-semibold text-ink ring-1 ring-line">
+          {!isDirector && <button onClick={switchBlock} className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-4 text-sm font-semibold text-white ring-1 ring-white/15">
             <ArrowLeftRight className="size-4" aria-hidden />
             {t('Switch block')}
           </button>}
-          <button onClick={signOut} aria-label={t('Sign out')} className="grid size-11 place-items-center rounded-full bg-white text-muted ring-1 ring-line">
+          <button onClick={signOut} aria-label={t('Sign out')} className="grid size-11 place-items-center rounded-full bg-white/10 text-white/80 ring-1 ring-white/15">
             <LogOut className="size-5" />
           </button>
         </div>
@@ -226,7 +226,7 @@ export default function Dashboard() {
             to={`${base === '/admin' ? '/admin/requests' : base}?tab=${status.toLowerCase()}`}
             className={cn(
               'rounded-3xl p-3 ring-1 transition md:p-4',
-              status === 'PENDING' ? 'bg-amber-50 text-amber-800 ring-amber-200' : status === 'ASSIGNED' ? 'bg-coral-50 text-coral-700 ring-coral-200' : 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+              status === 'PENDING' ? 'bg-sky-50 text-sky-800 ring-sky-200' : status === 'ASSIGNED' ? 'bg-purple-50 text-purple-800 ring-purple-200' : 'bg-emerald-50 text-emerald-800 ring-emerald-200',
               tab === status ? 'ring-2' : 'opacity-80 hover:opacity-100',
             )}
           >

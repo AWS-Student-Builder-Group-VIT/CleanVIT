@@ -30,9 +30,9 @@ function DemoButton({ icon, title, sub, disabled, onClick }: { icon: ReactNode; 
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="flex items-center gap-2 rounded-2xl bg-coral-50 px-2.5 py-3 text-left transition hover:bg-coral-100 active:scale-[0.98] disabled:opacity-60"
+      className="flex items-center gap-2 rounded-2xl bg-brand-50 px-2.5 py-3 text-left transition hover:bg-brand-100 active:scale-[0.98] disabled:opacity-60"
     >
-      <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-coral-500 text-white">{icon}</span>
+      <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand-500 text-ink">{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-bold">{title}</span>
         <span className="block truncate text-xs text-muted">{sub}</span>
@@ -222,8 +222,8 @@ export default function Login() {
     // laptop the circles spill past the column instead of being cut off at its edge.
     <div className="min-h-dvh overflow-x-clip">
     <Page className="relative mx-auto flex min-h-dvh max-w-md flex-col px-6 pt-safe pb-safe">
-      <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-coral-100/70" />
-      <div aria-hidden className="pointer-events-none absolute -right-6 top-40 size-24 rounded-full bg-coral-200/60" />
+      <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-brand-100/70" />
+      <div aria-hidden className="pointer-events-none absolute -right-6 top-40 size-24 rounded-full bg-brand-200/60" />
 
       <LanguagePicker className="relative mt-5 justify-end" />
       <div className="relative mt-6">
@@ -234,7 +234,7 @@ export default function Login() {
         <h1 className="text-[44px] font-extrabold leading-[1.02] tracking-tight">
           {t('Your room,')}
           <br />
-          <span className="text-coral-500">{t('sorted.')}</span>
+          <span className="text-brand-500">{t('sorted.')}</span>
         </h1>
         <p className="mt-4 max-w-xs text-[17px] text-muted">{t("Request hostel room cleaning, track it live, and confirm when it's done. No more WhatsApp threads.")}</p>
 
@@ -265,8 +265,8 @@ export default function Login() {
                 {t("I'm the MH Director")}
               </Button>
               {api.mode === 'mock' && (
-                <div className="mt-4 rounded-3xl border border-coral-100 bg-white/70 p-3">
-                  <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-coral-700">{t('Try the demo · no sign-in')}</p>
+                <div className="mt-4 rounded-3xl border border-brand-100 bg-white/70 p-3">
+                  <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-brand-700">{t('Try the demo · no sign-in')}</p>
                   <div className="grid grid-cols-2 gap-2 [&>*:last-child]:col-span-2">
                     <DemoButton icon={<GraduationCap className="size-4" aria-hidden />} title={t('Student')} sub={`${SEED_STUDENTS[0].name.split(' ')[0]} · A-${SEED_STUDENTS[0].roomNo}`} disabled={busy} onClick={() => demoSignIn('student')} />
                     <DemoButton icon={<ClipboardList className="size-4" aria-hidden />} title={t('Supervisor')} sub={t('{block}-block', { block: 'A' })} disabled={busy} onClick={() => demoSignIn('supervisor')} />
@@ -286,7 +286,7 @@ export default function Login() {
               )}
               {showEmailForm && (
                 <>
-                  <p className="rounded-2xl bg-coral-50 px-4 py-3 text-sm text-coral-800">
+                  <p className="rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-800">
                     {api.mode === 'mock'
                       ? t('Demo mode: Google sign-in is simulated. Type any @{domain} email.', { domain: VIT_EMAIL_DOMAIN })
                       : t('Dev login: type the email of a student seeded in the backend.')}
@@ -338,7 +338,7 @@ export default function Login() {
                       }}
                       className={cn(
                         'h-12 rounded-2xl text-[17px] font-bold transition active:scale-[0.97]',
-                        block === b.id ? 'bg-coral-500 text-white shadow-md shadow-coral-500/25' : 'bg-white text-ink ring-1 ring-line hover:bg-coral-50',
+                        block === b.id ? 'bg-brand-500 text-ink shadow-md shadow-brand-500/25' : 'bg-white text-ink ring-1 ring-line hover:bg-brand-50',
                       )}
                     >
                       {b.id}
@@ -355,7 +355,7 @@ export default function Login() {
               </label>
               <Input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
               {api.mode === 'mock' && (
-                <p className="rounded-2xl bg-coral-50 px-4 py-3 text-sm text-coral-800">
+                <p className="rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-800">
                   {t('Demo: username "{user}" · password {password} · pick any block', { user: COMMON_SUPERVISOR_ID, password: DEMO_SUPERVISOR_PASSWORD })}
                 </p>
               )}
@@ -373,7 +373,7 @@ export default function Login() {
           {mode === 'director' && (
             <motion.form key="director" onSubmit={directorSubmit} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-8 space-y-3">
               <div className="flex items-center gap-3 rounded-3xl bg-white p-4 ring-1 ring-line">
-                <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-coral-50 text-coral-700">
+                <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-700">
                   <Shield className="size-5" aria-hidden />
                 </span>
                 <div>
@@ -390,7 +390,7 @@ export default function Login() {
               </label>
               <Input id="director-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
               {api.mode === 'mock' && (
-                <p className="rounded-2xl bg-coral-50 px-4 py-3 text-sm text-coral-800">
+                <p className="rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-800">
                   {t('Demo: username "{user}" · password {password}', { user: SEED_SUPERADMIN.username, password: DEMO_SUPERVISOR_PASSWORD })}
                 </p>
               )}
@@ -408,7 +408,7 @@ export default function Login() {
           {mode === 'newPassword' && pending && (
             <motion.form key="newPassword" onSubmit={newPasswordSubmit} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-8 space-y-3">
               <div className="flex items-center gap-3 rounded-3xl bg-white p-4 ring-1 ring-line">
-                <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-coral-50 text-coral-700">
+                <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-700">
                   <KeyRound className="size-5" aria-hidden />
                 </span>
                 <div>

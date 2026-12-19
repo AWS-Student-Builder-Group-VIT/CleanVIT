@@ -52,7 +52,7 @@ export default function Profile() {
   return (
     <Page className="px-5 pt-safe">
       <header className="flex items-center gap-4 pb-6 pt-8">
-        <div className="grid size-16 place-items-center rounded-full bg-coral-500 text-xl font-bold text-white">{initials}</div>
+        <div className="grid size-16 place-items-center rounded-full bg-brand-500 text-xl font-bold text-ink">{initials}</div>
         <div className="min-w-0">
           <h1 className="truncate text-2xl font-extrabold tracking-tight">{user.name}</h1>
           {user.email && <p className="truncate text-sm text-muted">{user.email}</p>}
@@ -85,7 +85,7 @@ export default function Profile() {
           </form>
         ) : (
           <div className="flex items-center gap-3">
-            <MapPin className="size-5 text-coral-500" aria-hidden />
+            <MapPin className="size-5 text-brand-500" aria-hidden />
             <div className="flex-1">
               <div className="text-xs font-semibold text-muted">{t('Your room')}</div>
               <div className="font-bold">

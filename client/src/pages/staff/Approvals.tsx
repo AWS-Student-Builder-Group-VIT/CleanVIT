@@ -60,7 +60,7 @@ export default function Approvals() {
 
       <section className="mt-8 max-w-3xl">
         <h2 className="flex items-center gap-2 text-lg font-bold">
-          <UserPlus className="size-5 text-coral-600" aria-hidden />
+          <UserPlus className="size-5 text-brand-600" aria-hidden />
           {t('New students')}
         </h2>
         <p className="text-sm text-muted">{t('Check the room is right. Once approved, the student can request cleaning.')}</p>
@@ -72,7 +72,7 @@ export default function Approvals() {
           <ul className="mt-4 space-y-2.5">
             {profiles.data.map((p) => (
               <li key={p.userId} className="flex flex-wrap items-center gap-3 rounded-3xl bg-white p-4 ring-1 ring-line">
-                <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-coral-50 text-center leading-tight text-coral-800">
+                <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-brand-50 text-center leading-tight text-brand-800">
                   <span>
                     <span className="block text-[11px] font-bold uppercase opacity-70">{p.blockName.replace('-block', '')}</span>
                     <span className="text-lg font-extrabold">{p.roomNumber}</span>
@@ -102,7 +102,7 @@ export default function Approvals() {
 
       <section className="mt-10 max-w-3xl">
         <h2 className="flex items-center gap-2 text-lg font-bold">
-          <DoorOpen className="size-5 text-coral-600" aria-hidden />
+          <DoorOpen className="size-5 text-brand-600" aria-hidden />
           {t('Room changes')}
         </h2>
         <p className="text-sm text-muted">{t('Students moving into or out of {where}.', { where: isDirector ? t('any block') : t('your block') })}</p>

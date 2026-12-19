@@ -30,14 +30,14 @@ function rowDetail(r: CleaningRequest) {
 
 export function RequestRow({ r }: { r: CleaningRequest }) {
   return (
-    <Link to={`/student/requests/${r.id}`} className="flex items-center gap-3 rounded-3xl bg-white p-4 shadow-[0_1px_2px_rgba(35,26,22,.04),0_4px_16px_rgba(35,26,22,.05)] ring-1 ring-line transition hover:ring-coral-200">
+    <Link to={`/student/requests/${r.id}`} className="flex items-center gap-3 rounded-3xl bg-white p-4 shadow-[0_1px_2px_rgba(35,26,22,.04),0_4px_16px_rgba(35,26,22,.05)] ring-1 ring-line transition hover:ring-brand-200">
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           <span className="truncate font-bold">
             {formatDay(r.createdAt)} · {areasLabel(r.areas) || t('Cleaning')}
           </span>
         </div>
-        <p className={cn('truncate text-sm', r.status === 'DONE' && r.rating ? 'text-coral-600' : 'text-muted')}>{rowDetail(r)}</p>
+        <p className={cn('truncate text-sm', r.status === 'DONE' && r.rating ? 'text-brand-700' : 'text-muted')}>{rowDetail(r)}</p>
       </div>
       {r.feedbackCount > 0 && (
         <span className="flex items-center gap-1 text-xs font-semibold text-muted">
@@ -82,12 +82,12 @@ export default function Home() {
 
   return (
     <Page className="px-5 pt-safe">
-      <header className="flex items-center justify-between pb-6 pt-8">
+      <header className="-mx-5 mb-5 flex items-center justify-between rounded-b-3xl bg-ink px-5 pb-6 pt-8 text-white">
         <div>
-          <p className="text-sm font-medium text-muted">{greeting()}</p>
+          <p className="text-sm font-medium text-white/60">{greeting()}</p>
           <h1 className="text-[28px] font-extrabold leading-tight tracking-tight">{firstName(user.name)}</h1>
         </div>
-        <span className="rounded-full bg-white px-3.5 py-2 text-sm font-semibold ring-1 ring-line">
+        <span className="rounded-full bg-brand-500 px-3.5 py-2 text-sm font-bold text-ink">
           {blockName(blocks.data, user.blockId)} · {user.roomNo}
         </span>
       </header>
@@ -133,23 +133,23 @@ export default function Home() {
         </section>
       ) : (
         <motion.section initial={{ scale: 0.97, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
-          <Card className="relative overflow-hidden bg-coral-500 p-6 text-white ring-0">
+          <Card className="relative overflow-hidden bg-ink p-6 text-white ring-0">
             <div aria-hidden className="absolute -right-10 -top-10 size-40 rounded-full bg-white/10" />
             <div aria-hidden className="absolute -bottom-12 right-10 size-28 rounded-full bg-white/10" />
             {justFinished ? (
               <>
-                <p className="text-sm font-semibold text-coral-100">{t('All done')}</p>
+                <p className="text-sm font-semibold text-brand-400">{t('All done')}</p>
                 <h2 className="mt-1 text-[28px] font-extrabold leading-tight">{t('Room {room} is clean.', { room: user.roomNo ?? '' })}</h2>
-                <p className="mt-1 text-coral-100">{t('Confirmed at {time}. Tell us how it went.', { time: formatTime(lastDone!.doneAt) })}</p>
+                <p className="mt-1 text-white/70">{t('Confirmed at {time}. Tell us how it went.', { time: formatTime(lastDone!.doneAt) })}</p>
               </>
             ) : (
               <>
-                <p className="text-sm font-semibold text-coral-100">{t('No open request')}</p>
+                <p className="text-sm font-semibold text-brand-400">{t('No open request')}</p>
                 <h2 className="mt-1 text-[28px] font-extrabold leading-tight">{t('Room needs a clean?')}</h2>
-                <p className="mt-1 text-coral-100">{t('Your block supervisor sees it straight away.')}</p>
+                <p className="mt-1 text-white/70">{t('Your block supervisor sees it straight away.')}</p>
               </>
             )}
-            <Button size="lg" variant="secondary" className="relative mt-6 h-14 text-coral-700 ring-0" onClick={() => navigate('/student/new')}>
+            <Button size="lg" variant="secondary" className="relative mt-6 h-14 text-brand-700 ring-0" onClick={() => navigate('/student/new')}>
               <Plus className="size-5" aria-hidden />
               {t('Request room cleaning')}
             </Button>
@@ -176,7 +176,7 @@ export default function Home() {
         <section className="mt-8">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-lg font-bold">{t('Recent')}</h2>
-            <Link to="/student/history" className="text-sm font-semibold text-coral-600">
+            <Link to="/student/history" className="text-sm font-semibold text-brand-700">
               {t('See all')}
             </Link>
           </div>

@@ -96,7 +96,7 @@ export default function SuperadminDashboard() {
               type="button"
               onClick={() => setTab(id)}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                tab === id ? 'bg-[#D85A30] text-white' : 'bg-white text-stone-700 border border-stone-200 hover:bg-stone-100'
+                tab === id ? 'bg-brand-500 text-ink' : 'bg-white text-stone-700 border border-stone-200 hover:bg-stone-100'
               }`}
             >
               <Icon className="size-3.5" /> {label}
@@ -151,7 +151,7 @@ export default function SuperadminDashboard() {
                         <button
                           type="button"
                           onClick={() => toggleUser.mutate({ id: u.id, isActive: !u.isActive })}
-                          className="text-xs font-semibold text-[#D85A30] hover:underline"
+                          className="text-xs font-semibold text-brand-700 hover:underline"
                         >
                           {u.isActive ? 'Deactivate' : 'Activate'}
                         </button>
@@ -178,7 +178,7 @@ export default function SuperadminDashboard() {
                 <input type="number" value={fgMin} onChange={(e) => setFgMin(Number(e.target.value))} placeholder="Min floor" className="rounded-lg border border-stone-300 px-3 py-2 text-sm" />
                 <input type="number" value={fgMax} onChange={(e) => setFgMax(Number(e.target.value))} placeholder="Max floor" className="rounded-lg border border-stone-300 px-3 py-2 text-sm" />
                 <input type="number" value={fgCap} onChange={(e) => setFgCap(Number(e.target.value))} placeholder="Max capacity" className="rounded-lg border border-stone-300 px-3 py-2 text-sm" />
-                <button type="button" onClick={() => saveFloorGroup.mutate()} className="rounded-lg bg-[#D85A30] px-4 py-2 text-sm font-semibold text-white">
+                <button type="button" onClick={() => saveFloorGroup.mutate()} className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-ink">
                   Save Group
                 </button>
               </div>
