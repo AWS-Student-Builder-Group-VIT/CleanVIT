@@ -40,16 +40,19 @@ export const SEED_SUPERADMIN = {
   password: DEMO_SUPERVISOR_PASSWORD,
 }
 
-export const DEFAULT_SLOTS = [
-  { id: 'slot-1', label: '09:00 - 09:30', startTime: '09:00', endTime: '09:30', durationMinutes: 30, isActive: true, sortOrder: 1 },
-  { id: 'slot-2', label: '09:30 - 10:00', startTime: '09:30', endTime: '10:00', durationMinutes: 30, isActive: true, sortOrder: 2 },
-  { id: 'slot-3', label: '10:00 - 10:30', startTime: '10:00', endTime: '10:30', durationMinutes: 30, isActive: true, sortOrder: 3 },
-  { id: 'slot-4', label: '10:30 - 11:00', startTime: '10:30', endTime: '11:00', durationMinutes: 30, isActive: true, sortOrder: 4 },
-  { id: 'slot-5', label: '11:00 - 11:30', startTime: '11:00', endTime: '11:30', durationMinutes: 30, isActive: true, sortOrder: 5 },
-  { id: 'slot-6', label: '14:00 - 14:30', startTime: '14:00', endTime: '14:30', durationMinutes: 30, isActive: true, sortOrder: 6 },
-  { id: 'slot-7', label: '14:30 - 15:00', startTime: '14:30', endTime: '15:00', durationMinutes: 30, isActive: true, sortOrder: 7 },
-  { id: 'slot-8', label: '15:00 - 15:30', startTime: '15:00', endTime: '15:30', durationMinutes: 30, isActive: true, sortOrder: 8 },
-]
+const DEFAULT_SLOT_WINDOWS = [['09:00', '11:30'], ['14:00', '16:30']] as const
+const formatSlotTime = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+
+export const DEFAULT_SLOTS = DEFAULT_SLOT_WINDOWS.flatMap(([from, to], windowIndex) => {
+  const start = Number(from.slice(0, 2)) * 60 + Number(from.slice(3))
+  const end = Number(to.slice(0, 2)) * 60 + Number(to.slice(3))
+  return Array.from({ length: (end - start) / 10 }, (_, index) => {
+    const startTime = formatSlotTime(start + index * 10)
+    const endTime = formatSlotTime(start + (index + 1) * 10)
+    const sortOrder = windowIndex * ((end - start) / 10) + index + 1
+    return { id: `slot-${sortOrder}`, label: `${startTime} - ${endTime}`, startTime, endTime, durationMinutes: 10, isActive: true, sortOrder }
+  })
+})
 
 export function extractFloor(roomNo: string): number {
   const digits = roomNo.replace(/\D/g, '')

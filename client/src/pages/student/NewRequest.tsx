@@ -91,7 +91,7 @@ export default function NewRequest() {
       if (areas.length === 0) return setError(t('Pick at least one thing to clean.'))
     }
     if (serviceType === 'DUSTBIN_CLEANING' && !dustbinWing) return setError(t('Pick which dustbin: Wing A or Wing B.'))
-    if (!selectedSlot) return setError('Pick an available 30-minute time slot.')
+    if (!selectedSlot) return setError('Pick an available 10-minute time slot.')
 
     create.mutate(
       {
