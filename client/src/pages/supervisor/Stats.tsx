@@ -3,35 +3,45 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button, Card, Chip, ErrorNote, Page, Spinner } from '@/components/ui'
-import { useSupervisor } from '@/lib/auth'
+import { BlockPicker } from '@/components/BlockPicker'
+import { useStaff } from '@/lib/auth'
 import { dateLocale, t } from '@/lib/i18n'
-import { useDownloadReport, useInsights } from '@/lib/queries'
-import { RATING_ISSUE_LABEL, type Insights, type RatingIssue } from '@/lib/types'
+import { useBlocks, useDownloadReport, useInsights, useStaffBlock } from '@/lib/queries'
+import { RATING_ISSUE_LABEL, type Insights, type RatingIssue, type ReportDays } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-/** Supervisor's block numbers: how many requests, how fast, how students rated it, busy hours. */
+/**
+ * A block's numbers: how many requests, how fast, how students rated it, busy hours.
+ * The MH Director sees the block picked above, or every block together.
+ */
 export default function Stats() {
-  const [days, setDays] = useState<7 | 30>(7)
+  const [days, setDays] = useState<ReportDays>(7)
   const { data, isLoading, error } = useInsights(days)
-  const { user } = useSupervisor()
+  const { user, isDirector, base } = useStaff()
+  const blockId = useStaffBlock()
+  const blocks = useBlocks().data ?? []
+  const scope = isDirector ? (blocks.find((b) => b.id === blockId)?.name ?? t('All hostels')) : user.name.replace(' supervisor', '')
   const download = useDownloadReport()
   const getExcel = () =>
     data &&
     download.mutate(
-      { days, block: user.name.replace(' supervisor', ''), insights: data },
+      { days, scope, blockId, insights: data },
       { onSuccess: () => toast.success(t('Excel report downloaded')), onError: (e) => toast.error(e.message) },
     )
 
   return (
     <Page className="min-w-0 px-5 pb-10 pt-safe md:px-10">
       <header className="flex flex-wrap items-center gap-3 pt-6 md:pt-10">
-        <Link to="/supervisor" aria-label={t('Back')} className="grid size-11 place-items-center rounded-full bg-white ring-1 ring-line md:hidden">
-          <ArrowLeft className="size-5" />
-        </Link>
+        {!isDirector && (
+          <Link to={base} aria-label={t('Back')} className="grid size-11 place-items-center rounded-full bg-white ring-1 ring-line md:hidden">
+            <ArrowLeft className="size-5" />
+          </Link>
+        )}
         <h1 className="flex-1 text-[26px] font-extrabold tracking-tight md:text-[32px]">{t('Stats')}</h1>
         {/* One filter row above everything; changing it refreshes every chart below. */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex gap-2" role="group" aria-label={t('Time range')}>
+            <Chip selected={days === 1} onClick={() => setDays(1)}>{t('Today')}</Chip>
             <Chip selected={days === 7} onClick={() => setDays(7)}>{t('Last 7 days')}</Chip>
             <Chip selected={days === 30} onClick={() => setDays(30)}>{t('Last 30 days')}</Chip>
           </div>
@@ -41,6 +51,7 @@ export default function Stats() {
           </Button>
         </div>
       </header>
+      {isDirector && <BlockPicker className="mt-4" />}
 
       {isLoading ? (
         <Spinner />
@@ -120,6 +131,7 @@ function StatsBody({ data }: { data: Insights }) {
         </Card>
       </div>
 
+      {data.days > 1 && (
       <Card>
         <h2 className="font-bold">{t('Requests per day')}</h2>
         <Columns
@@ -134,6 +146,7 @@ function StatsBody({ data }: { data: Insights }) {
           caption={t('Requests per day')}
         />
       </Card>
+      )}
 
       <Card>
         <h2 className="font-bold">{t('Busy hours')}</h2>

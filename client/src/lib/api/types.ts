@@ -3,6 +3,13 @@ import type {
   AuditLogItem,
   Block,
   CleanerWorkload,
+  DirectorOverview,
+  ImportResult,
+  PendingProfile,
+  ReportDays,
+  RoomChange,
+  StudentImportRow,
+  SupervisorAccount,
   CleaningRequest,
   Feedback,
   FloorGroupConfig,
@@ -30,7 +37,11 @@ export interface Api {
    * the backend's /dev/login (when VITE_DEV_LOGIN=true).
    */
   loginStudent(credential: string, name?: string): Promise<Session>
-  loginSupervisor(username: string, password: string): Promise<Session>
+  /**
+   * Staff sign-in. `portal` is the sign-in page used: 'director' accepts only MH Director
+   * accounts, 'staff' only supervisors and housekeepers.
+   */
+  loginSupervisor(username: string, password: string, portal?: 'staff' | 'director'): Promise<Session>
   getSession(token: string): Promise<Session>
   logout(token: string): Promise<void>
 
@@ -56,16 +67,36 @@ export interface Api {
   cleanerStart(token: string, id: string): Promise<CleaningRequest>
   cleanerComplete(token: string, id: string): Promise<CleaningRequest>
 
-  /** Every request in the supervisor's block, pending first (oldest first), then newest. */
-  supervisorRequests(token: string): Promise<CleaningRequest[]>
-  supervisorCleaners(token: string): Promise<CleanerWorkload[]>
+  /**
+   * Every request in the supervisor's block, pending first (oldest first), then newest.
+   * The MH Director gets every block, or one when `blockId` is given.
+   */
+  supervisorRequests(token: string, blockId?: string): Promise<CleaningRequest[]>
+  supervisorCleaners(token: string, blockId?: string): Promise<CleanerWorkload[]>
   assignRequest(token: string, id: string, cleanerId?: string, note?: string): Promise<CleaningRequest>
   reassignRequest(token: string, id: string, cleanerId: string, note?: string): Promise<CleaningRequest>
   supervisorComplete(token: string, id: string): Promise<CleaningRequest>
   couldNotComplete(token: string, id: string, reason: string): Promise<CleaningRequest>
-  supervisorInsights(token: string, days: 7 | 30): Promise<Insights>
-  /** Every request in the block for the period, oldest first, for the Excel download. */
-  supervisorReport(token: string, days: 7 | 30): Promise<CleaningRequest[]>
+  supervisorInsights(token: string, days: ReportDays, blockId?: string): Promise<Insights>
+  /** Every request in the block (Director: every block, or one) for the period, oldest first, for the Excel download. */
+  supervisorReport(token: string, days: ReportDays, blockId?: string): Promise<CleaningRequest[]>
+
+  /** MH Director: every block side by side. */
+  directorOverview(token: string, days: ReportDays): Promise<DirectorOverview>
+
+  /** Warden controls. Supervisors see their own block only; the Director sees all. */
+  pendingProfiles(token: string): Promise<PendingProfile[]>
+  decideProfile(token: string, userId: string, approve: boolean): Promise<void>
+  roomChanges(token: string): Promise<RoomChange[]>
+  decideRoomChange(token: string, id: string, approve: boolean): Promise<void>
+
+  /** MH Director only: supervisor accounts and bulk imports. */
+  supervisors(token: string): Promise<SupervisorAccount[]>
+  createSupervisor(token: string, input: { username: string; name: string; blockId: string }): Promise<{ temporaryPassword: string }>
+  resetSupervisorPassword(token: string, id: string): Promise<{ temporaryPassword: string }>
+  setUserActive(token: string, id: string, isActive: boolean): Promise<void>
+  importStudents(token: string, rows: StudentImportRow[]): Promise<ImportResult>
+  importRooms(token: string, rows: { block: string; number: string }[]): Promise<ImportResult>
 
   /** Superadmin endpoints */
   superadminUsers(token: string, role?: Role): Promise<ManagedUser[]>

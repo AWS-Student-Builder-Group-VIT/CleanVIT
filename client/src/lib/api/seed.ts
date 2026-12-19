@@ -34,8 +34,8 @@ export const SEED_CLEANERS = [
 
 export const SEED_SUPERADMIN = {
   id: 'sa-1',
-  username: 'superadmin',
-  name: 'Campus Superadmin',
+  username: 'mhdirector',
+  name: 'MH Director',
   blockId: null as string | null,
   password: DEMO_SUPERVISOR_PASSWORD,
 }
@@ -72,6 +72,11 @@ export const SEED_STUDENTS: Student[] = [
   { id: 'stu-arjun', name: 'Arjun Mehta', email: 'arjun.mehta2023@vitstudent.ac.in', blockId: 'A', roomNo: '105', profileStatus: 'VERIFIED' },
   { id: 'stu-sahil', name: 'Sahil Rao', email: 'sahil.rao2022@vitstudent.ac.in', blockId: 'A', roomNo: '312', profileStatus: 'VERIFIED' },
   { id: 'stu-kabir', name: 'Kabir Singh', email: 'kabir.singh2024@vitstudent.ac.in', blockId: 'B', roomNo: '207', profileStatus: 'VERIFIED' },
+  { id: 'stu-dev', name: 'Dev Sharma', email: 'dev.sharma2023@vitstudent.ac.in', blockId: 'B', roomNo: '512', profileStatus: 'VERIFIED' },
+  { id: 'stu-nikhil', name: 'Nikhil Iyer', email: 'nikhil.iyer2022@vitstudent.ac.in', blockId: 'C', roomNo: '1104', profileStatus: 'VERIFIED' },
+  // New students waiting for the warden to approve their room (Approvals page).
+  { id: 'stu-aman', name: 'Aman Verma', email: 'aman.verma2025@vitstudent.ac.in', blockId: 'A', roomNo: '221', profileStatus: 'PENDING_APPROVAL' },
+  { id: 'stu-rohan', name: 'Rohan Das', email: 'rohan.das2025@vitstudent.ac.in', blockId: 'C', roomNo: '903', profileStatus: 'PENDING_APPROVAL' },
 ]
 
 // Each floor has two wings, each with its own shared washroom, so a washroom request says which.

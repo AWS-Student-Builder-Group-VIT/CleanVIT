@@ -99,3 +99,14 @@ export function useSupervisor() {
   if (!session || session.role !== 'supervisor') throw new Error('Supervisor session required')
   return session
 }
+
+/**
+ * A block supervisor or the MH Director. They share the request, stats and approvals screens;
+ * `base` is where those screens live for this person, and the Director sees every block.
+ */
+export function useStaff() {
+  const { session } = useAuth()
+  if (!session || (session.role !== 'supervisor' && session.role !== 'superadmin')) throw new Error('Staff session required')
+  const isDirector = session.role === 'superadmin'
+  return { ...session, isDirector, base: isDirector ? '/admin' : '/supervisor' } as const
+}

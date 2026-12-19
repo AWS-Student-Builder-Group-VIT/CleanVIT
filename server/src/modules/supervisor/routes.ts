@@ -3,7 +3,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { requireRole } from '../../guards/requireRole.js';
-import { getSupervisorBlockId, supervisorBlockWhere } from '../../guards/blockScope.js';
+import { actingBlockId, DIRECTOR_ROLES, getSupervisorBlockId, isDirector, staffBlockWhere, supervisorBlockWhere } from '../../guards/blockScope.js';
 import { Errors } from '../../lib/errors.js';
 import { toSkipTake } from '../../lib/pagination.js';
 import type { Notifier } from '../notifications/notifier.js';
@@ -22,6 +22,8 @@ const supervisorListQuerySchema = z.object({
   floor: z.coerce.number().int().min(0).max(30).optional(),
   slotDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   q: z.string().trim().max(50).optional(),
+  /** MH Director only: limit to one block. Supervisors always get their own. */
+  blockId: z.string().uuid().optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   page: z.coerce.number().int().min(1).default(1),
@@ -92,8 +94,16 @@ const reportItemSchema = z.object({
   roomId: z.string().nullable(),
   createdById: z.string(),
   roomNumber: z.string(),
+  blockName: z.string(),
   studentName: z.string(),
   status: z.string(),
+  serviceType: z.string(),
+  floor: z.number().int(),
+  slotDate: z.date().nullable(),
+  slotStart: z.string().nullable(),
+  slotEnd: z.string().nullable(),
+  cleanerName: z.string().nullable(),
+  completedByRole: z.string().nullable(),
   preferredTime: z.date().nullable(),
   note: z.string().nullable(),
   assignedNote: z.string().nullable(),
@@ -106,9 +116,15 @@ const reportItemSchema = z.object({
   feedbackCount: z.number().int(),
 });
 
+/** Today (1), 7 or 30 days; the Director may also pick one block. */
+const windowQuerySchema = z.object({
+  days: z.coerce.number().int().refine((d) => d === 1 || d === 7 || d === 30).default(7),
+  blockId: z.string().uuid().optional(),
+});
+
 const IST_MS = (5 * 60 + 30) * 60 * 1000;
 /** India midnight `days - 1` days ago, so "7 days" = today + the 6 before. */
-const windowStart = (days: number, now = new Date()) =>
+export const windowStart = (days: number, now = new Date()) =>
   new Date(Date.parse(istDate(now) + 'T00:00:00Z') - IST_MS - (days - 1) * 86_400_000);
 const istDate = (d: Date) => new Date(d.getTime() + IST_MS).toISOString().slice(0, 10);
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -144,9 +160,9 @@ export function registerSupervisorRoutes(
       },
     },
     async (request) => {
-      const session = requireRole(request, 'SUPERVISOR');
-      const blockScope = supervisorBlockWhere(session);
-      const { status, serviceType, floor, slotDate, q, from, to, page, pageSize } = request.query;
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      const { status, serviceType, floor, slotDate, q, blockId, from, to, page, pageSize } = request.query;
+      const blockScope = staffBlockWhere(session, blockId);
 
       const where: Prisma.RequestWhereInput = {
         ...blockScope,
@@ -211,8 +227,8 @@ export function registerSupervisorRoutes(
       },
     },
     async (request) => {
-      const session = requireRole(request, 'SUPERVISOR');
-      const blockScope = supervisorBlockWhere(session);
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      const blockScope = staffBlockWhere(session);
 
       const found = await prisma.request.findFirst({
         where: {
@@ -252,8 +268,8 @@ export function registerSupervisorRoutes(
       },
     },
     async (request) => {
-      const session = requireRole(request, 'SUPERVISOR');
-      const blockId = getSupervisorBlockId(session);
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      const blockId = await actingBlockId(prisma, session, request.params.id);
       const updated = await transition(
         prisma,
         request.params.id,
@@ -284,8 +300,8 @@ export function registerSupervisorRoutes(
       },
     },
     async (request) => {
-      const session = requireRole(request, 'SUPERVISOR');
-      const blockId = getSupervisorBlockId(session);
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      const blockId = await actingBlockId(prisma, session, request.params.id);
       const updated = await transition(
         prisma,
         request.params.id,
@@ -315,8 +331,8 @@ export function registerSupervisorRoutes(
       },
     },
     async (request) => {
-      const session = requireRole(request, 'SUPERVISOR');
-      const blockId = getSupervisorBlockId(session);
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      const blockId = await actingBlockId(prisma, session, request.params.id);
       const updated = await transition(prisma, request.params.id, 'supervisor-complete', {
         type: 'SUPERVISOR',
         userId: session.userId,
@@ -340,6 +356,7 @@ export function registerSupervisorRoutes(
       schema: {
         tags: ['Supervisor'],
         summary: 'List active cleaners and their current workload',
+        querystring: z.object({ blockId: z.string().uuid().optional() }),
         response: {
           200: z.object({
             items: z.array(
@@ -356,13 +373,14 @@ export function registerSupervisorRoutes(
       },
     },
     async (request) => {
-      const session = requireRole(request, 'SUPERVISOR');
-      const blockId = getSupervisorBlockId(session);
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      // The Director picks a block (the request's); without one they see every cleaner.
+      const blockId = isDirector(session) ? request.query.blockId : getSupervisorBlockId(session);
       const cleaners = await prisma.user.findMany({
         where: {
           role: 'CLEANER',
           isActive: true,
-          OR: [{ blockId }, { blockId: null }],
+          ...(blockId ? { OR: [{ blockId }, { blockId: null }] } : {}),
         },
         select: {
           id: true,
@@ -401,8 +419,8 @@ export function registerSupervisorRoutes(
       },
     },
     async (request) => {
-      const session = requireRole(request, 'SUPERVISOR');
-      const blockId = getSupervisorBlockId(session);
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      const blockId = await actingBlockId(prisma, session, request.params.id);
       const updated = await transition(
         prisma,
         request.params.id,
@@ -426,16 +444,16 @@ export function registerSupervisorRoutes(
     {
       schema: {
         tags: ['Supervisor'],
-        summary: "Every request in the block over the last 7 or 30 days, oldest first, for the Excel download",
-        querystring: z.object({ days: z.coerce.number().int().refine((d) => d === 7 || d === 30).default(7) }),
+        summary: "Every request in the block (or, for the Director, every block) for today or the last 7 or 30 days, oldest first, for the Excel download",
+        querystring: windowQuerySchema,
         response: { 200: z.object({ days: z.number().int(), items: z.array(reportItemSchema) }) },
       },
     },
     async (request) => {
-      const session = requireRole(request, 'SUPERVISOR');
-      const { days } = request.query;
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      const { days, blockId } = request.query;
       const rows = await prisma.request.findMany({
-        where: { ...supervisorBlockWhere(session), createdAt: { gte: windowStart(days) } },
+        where: { ...staffBlockWhere(session, blockId), createdAt: { gte: windowStart(days) } },
         orderBy: { createdAt: 'asc' },
         take: 5_000,
         select: {
@@ -452,15 +470,25 @@ export function registerSupervisorRoutes(
           closedAt: true,
           rating: true,
           ratingIssues: true,
-          room: { select: { number: true } },
+          serviceType: true,
+          floor: true,
+          slotDate: true,
+          slotStart: true,
+          slotEnd: true,
+          completedByRole: true,
+          block: { select: { name: true } },
+          room: { select: { number: true, block: { select: { name: true } } } },
+          assignedCleaner: { select: { name: true } },
           createdBy: { select: { name: true } },
           _count: { select: { feedback: true } },
         },
       });
       return {
         days,
-        items: rows.map(({ room, createdBy, _count, ...r }) => ({
+        items: rows.map(({ room, block, assignedCleaner, createdBy, _count, ...r }) => ({
           ...r,
+          blockName: block?.name ?? room?.block.name ?? '',
+          cleanerName: assignedCleaner?.name ?? null,
           roomNumber: room?.number ?? 'Corridor',
           studentName: createdBy.name,
           feedbackCount: _count.feedback,
@@ -475,14 +503,14 @@ export function registerSupervisorRoutes(
       schema: {
         tags: ['Supervisor'],
         summary: 'Numbers for the block over the last 7 or 30 days: volume, speed, ratings, busy hours',
-        querystring: z.object({ days: z.coerce.number().int().refine((d) => d === 7 || d === 30).default(7) }),
+        querystring: windowQuerySchema,
         response: { 200: insightsSchema },
       },
     },
     async (request) => {
-      const session = requireRole(request, 'SUPERVISOR');
-      const blockScope = supervisorBlockWhere(session);
-      const { days } = request.query;
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      const { days, blockId } = request.query;
+      const blockScope = staffBlockWhere(session, blockId);
       const since = windowStart(days);
 
       const rows = await prisma.request.findMany({

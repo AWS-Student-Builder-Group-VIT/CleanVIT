@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, Clock, Layers, LogOut, Plus, Shield, Users } from 'lucide-react'
+import { Activity, Clock, Layers, Plus, Shield, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
-import { Logo } from '@/components/ui'
+import { t } from '@/lib/i18n'
 
 type Tab = 'overview' | 'users' | 'floors' | 'slots' | 'audit'
 
 export default function SuperadminDashboard() {
-  const { session, signOut } = useAuth()
+  const { session } = useAuth()
   const qc = useQueryClient()
   const token = session?.token ?? ''
   const [tab, setTab] = useState<Tab>('overview')
@@ -95,27 +95,13 @@ export default function SuperadminDashboard() {
   })
 
   return (
-    <div className="min-h-dvh bg-stone-50 text-stone-900">
-      <header className="border-b border-stone-200 bg-white px-4 py-3">
-        <div className="mx-auto flex max-w-6xl items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Logo className="size-8" />
-            <div>
-              <div className="text-sm font-bold text-stone-900">CleanVIT 2.0 · Superadmin</div>
-              <div className="text-xs text-stone-500">Campus Operations Control Plane</div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={signOut}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
-          >
-            <LogOut className="size-3.5" /> Sign out
-          </button>
-        </div>
+    <div className="min-w-0 text-stone-900">
+      <header className="px-5 pt-6 md:px-10 md:pt-10">
+        <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{t('Campus setup')}</h1>
+        <p className="text-sm text-muted">{t('Housekeepers, floor groups, cleaning slots and the activity log.')}</p>
       </header>
 
-      <div className="mx-auto max-w-6xl p-4 md:p-6">
+      <div className="max-w-6xl px-5 py-4 md:px-10 md:py-6">
         <nav className="mb-6 flex flex-wrap gap-2 border-b border-stone-200 pb-3">
           {(
             [

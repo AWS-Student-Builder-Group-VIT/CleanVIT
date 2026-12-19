@@ -9,6 +9,7 @@ import {
   type Insights,
   type ManagedUser,
   type RequestStatus,
+  type ReportDays,
   type Session,
   type StaffUser,
   type Student,
@@ -32,11 +33,15 @@ import { ApiError, type Api } from './types'
 // A fake backend that lives in localStorage, so the app works before Sohum's API is ready.
 // It follows the same rules the real backend must enforce (block access, one open request per room).
 
-const KEY = 'cleanvit-mock-db-v8' // v8: CleanVIT 2.0 services, floor groups, cleaners, superadmin
+const KEY = 'cleanvit-mock-db-v9' // v9: MH Director, approvals, supervisor accounts, more blocks
 export const MOCK_DB_KEY = KEY
+
+type SupAccount = Supervisor & { password: string; isActive: boolean; mustChangePassword: boolean }
 
 interface Db {
   students: Student[]
+  supervisors: SupAccount[]
+  roomChanges: { id: string; userId: string; toBlockId: string; toRoom: string; createdAt: string }[]
   cleaners: (StaffUser & { password: string; isActive: boolean })[]
   floorGroups: FloorGroupConfig[]
   timeSlots: TimeSlotConfig[]
@@ -69,6 +74,8 @@ function seed(): Db {
   ) => ({ id, studentId: sid, studentName: s(sid).name, blockId: s(sid).blockId!, roomNo: s(sid).roomNo!, areas, note, freeTimes, status, createdAt, assignedAt, doneAt, closeReason: null as string | null, rating: null as number | null, ratingIssues: [] as string[] })
   return {
     students: SEED_STUDENTS.map((x) => ({ ...x })),
+    supervisors: SEED_SUPERVISORS.map((x) => ({ ...x, isActive: true, mustChangePassword: false })),
+    roomChanges: [{ id: 'rc-1', userId: 'stu-kabir', toBlockId: 'C', toRoom: '1108', createdAt: minsAgo(240) }],
     cleaners: SEED_CLEANERS.map((c) => ({ ...c, isActive: true })),
     floorGroups: [
       { id: 'fg-a-2-4', blockId: 'A', name: 'Floors 2-4', minFloor: 2, maxFloor: 4, maxCapacity: 5, isActive: true },
@@ -85,6 +92,10 @@ function seed(): Db {
       { ...req('1040', 'stu-rahul', 'PENDING', minsAgo(35), null, null, ['Full room'], 'Leaving the key with the warden', [{ date: localDate(), from: '14:00', to: '16:00' }, { date: localDate(1), from: '08:00', to: '10:00' }]), serviceType: 'ROOM_CLEANING', floor: 4, slotDate: localDate(), slotStart: '14:00', slotEnd: '14:30' },
       { ...req('1041', 'stu-arjun', 'PENDING', minsAgo(12), null, null, ['Washroom (right wing)'], '', [{ date: localDate(1), from: '08:00', to: '10:00' }]), serviceType: 'DUSTBIN_CLEANING', floor: 1, slotDate: localDate(), slotStart: '10:30', slotEnd: '11:00' },
       req('1038', 'stu-kabir', 'PENDING', minsAgo(20), null, null, ['Full room']),
+      { ...req('1032', 'stu-dev', 'DONE', minsAgo(300), minsAgo(270), minsAgo(200), ['Full room']), rating: 2, ratingIssues: ['STILL_DIRTY'] },
+      req('1033', 'stu-dev', 'ASSIGNED', minsAgo(150), minsAgo(95), null, ['Washroom (left wing)']),
+      { ...req('1034', 'stu-nikhil', 'DONE', minsAgo(400), minsAgo(380), minsAgo(320), ['Full room']), rating: 5 },
+      { ...req('1035', 'stu-nikhil', 'NOT_DONE', daysAgo(1, 10, 0), daysAgo(1, 10, 30), daysAgo(1, 13, 0), ['Full room']), closeReason: 'Room was locked' },
       ...history(),
     ],
     feedback: [
@@ -167,12 +178,8 @@ function whoami(db: Db, token: string): Who {
     }
   }
   if (role === 'supervisor') {
-    const sup = SEED_SUPERVISORS.find((s) => s.id === id)
-    if (sup) {
-      const { password: _pw, ...user } = sup
-      void _pw
-      return { role, user }
-    }
+    const sup = db.supervisors.find((s) => s.id === id && s.isActive)
+    if (sup) return { role, user: { id: sup.id, username: sup.username, name: sup.name, blockId: sup.blockId } }
   }
   if (role === 'superadmin' && id === SEED_SUPERADMIN.id) {
     const { password: _pw, ...user } = SEED_SUPERADMIN
@@ -221,14 +228,22 @@ export const mockApi: Api = {
     return { token: `mock.student.${user.id}`, role: 'student', user }
   },
 
-  async loginSupervisor(username, password) {
+  async loginSupervisor(username, password, portal) {
     await wait()
     const cleanUser = username.trim().toLowerCase()
     const db = load()
-    if (SEED_SUPERADMIN.username.toLowerCase() === cleanUser && SEED_SUPERADMIN.password === password) {
+    const isDirector = SEED_SUPERADMIN.username.toLowerCase() === cleanUser && SEED_SUPERADMIN.password === password
+    // Same rule as the server: each sign-in page takes only its own kind of account.
+    if (portal === 'staff' && isDirector) throw new ApiError('This is an MH Director account. Use the MH Director sign-in.', 403, 'USE_DIRECTOR_LOGIN')
+    if (isDirector) {
       const { password: _pw, ...user } = SEED_SUPERADMIN
       void _pw
       return { token: `mock.superadmin.${user.id}`, role: 'superadmin', user }
+    }
+    if (portal === 'director') {
+      const known = db.cleaners.some((c) => c.username.toLowerCase() === cleanUser && c.password === password) || db.supervisors.some((s) => s.username.toLowerCase() === cleanUser && s.password === password)
+      if (known) throw new ApiError('This is not an MH Director account. Use the block supervisor sign-in.', 403, 'USE_STAFF_LOGIN')
+      throw new ApiError('Wrong username or password.', 401)
     }
     const cln = db.cleaners.find((c) => c.username.toLowerCase() === cleanUser && c.isActive)
     if (cln && cln.password === password) {
@@ -237,11 +252,9 @@ export const mockApi: Api = {
       void _act
       return { token: `mock.cleaner.${user.id}`, role: 'cleaner', user }
     }
-    const sup = SEED_SUPERVISORS.find((s) => s.username.toLowerCase() === cleanUser)
+    const sup = db.supervisors.find((s) => s.username.toLowerCase() === cleanUser && s.isActive)
     if (!sup || sup.password !== password) throw new ApiError('Wrong username or password.', 401)
-    const { password: _pw, ...user } = sup
-    void _pw
-    return { token: `mock.supervisor.${user.id}`, role: 'supervisor', user }
+    return { token: `mock.supervisor.${sup.id}`, role: 'supervisor', user: { id: sup.id, username: sup.username, name: sup.name, blockId: sup.blockId } }
   },
 
   async getSession(token) {
@@ -457,34 +470,31 @@ export const mockApi: Api = {
     return withCount(db, r)
   },
 
-  async supervisorInsights(token, days) {
+  async supervisorInsights(token, days, blockId) {
     await wait(150)
     const db = load()
     const who = whoami(db, token)
-    if (who.role !== 'supervisor') throw new ApiError('Request not found.', 404)
-    return computeInsights(db.requests.filter((r) => r.blockId === who.user.blockId), days)
+    return computeInsights(db.requests.filter(inScope(who, blockId)), days)
   },
 
-  async supervisorReport(token, days) {
+  async supervisorReport(token, days, blockId) {
     await wait(150)
     const db = load()
     const who = whoami(db, token)
-    if (who.role !== 'supervisor') throw new ApiError('Request not found.', 404)
-    const since = Date.parse(istDate(Date.now()) + 'T00:00:00Z') - IST - (days - 1) * 86_400_000
+    const since = windowStart(days)
     return db.requests
-      .filter((r) => r.blockId === who.user.blockId && Date.parse(r.createdAt) >= since)
+      .filter((r) => inScope(who, blockId)(r) && Date.parse(r.createdAt) >= since)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-      .map((r) => withCount(db, r))
+      .map((r) => ({ ...withCount(db, r), blockName: blockName(r.blockId) }))
   },
 
-  async supervisorRequests(token) {
+  async supervisorRequests(token, blockId) {
     await wait(150)
     const db = load()
     const who = whoami(db, token)
-    if (who.role !== 'supervisor') throw new ApiError('Supervisors only.', 403)
     // Same order as the backend: pending first (oldest first), then everything else newest first.
     return db.requests
-      .filter((r) => r.blockId === who.user.blockId)
+      .filter(inScope(who, blockId))
       .sort((a, b) => {
         const ap = a.status === 'PENDING' ? 0 : 1
         const bp = b.status === 'PENDING' ? 0 : 1
@@ -512,7 +522,7 @@ export const mockApi: Api = {
     const db = load()
     const who = whoami(db, token)
     const r = db.requests.find((x) => x.id === id)
-    if (who.role !== 'supervisor' || !r || r.blockId !== who.user.blockId) throw new ApiError('Request not found.', 404)
+    if (!r || !wardenOf(who, r.blockId)) throw new ApiError('Request not found.', 404)
     if (r.status !== 'ASSIGNED') throw new ApiError('Only assigned requests can be marked as not cleaned.', 409)
     if (!reason.trim()) throw new ApiError('Say why it could not be cleaned.')
     r.status = 'NOT_DONE'
@@ -560,13 +570,14 @@ export const mockApi: Api = {
     return withCount(db, r)
   },
 
-  async supervisorCleaners(token) {
+  async supervisorCleaners(token, blockId) {
     await wait(100)
     const db = load()
     const who = whoami(db, token)
-    if (who.role !== 'supervisor') throw new ApiError('Supervisors only.', 403)
+    const block = who.role === 'superadmin' ? blockId : who.role === 'supervisor' ? who.user.blockId : null
+    if (who.role !== 'supervisor' && who.role !== 'superadmin') throw new ApiError('Supervisors only.', 403)
     return db.cleaners
-      .filter((c) => c.isActive && (!c.blockId || c.blockId === who.user.blockId))
+      .filter((c) => c.isActive && (!block || !c.blockId || c.blockId === block))
       .map((c) => ({
         id: c.id,
         name: c.name,
@@ -581,7 +592,7 @@ export const mockApi: Api = {
     const db = load()
     const who = whoami(db, token)
     const r = db.requests.find((x) => x.id === id)
-    if (who.role !== 'supervisor' || !r || r.blockId !== who.user.blockId) throw new ApiError('Request not found.', 404)
+    if (!r || !wardenOf(who, r.blockId)) throw new ApiError('Request not found.', 404)
     if (r.status !== 'PENDING') throw new ApiError('This request is already assigned.', 409)
     const cleaner = cleanerId ? db.cleaners.find((c) => c.id === cleanerId && c.isActive) : db.cleaners.find((c) => c.blockId === who.user.blockId && c.isActive)
     r.status = 'ASSIGNED'
@@ -599,7 +610,7 @@ export const mockApi: Api = {
     const db = load()
     const who = whoami(db, token)
     const r = db.requests.find((x) => x.id === id)
-    if (who.role !== 'supervisor' || !r || r.blockId !== who.user.blockId) throw new ApiError('Request not found.', 404)
+    if (!r || !wardenOf(who, r.blockId)) throw new ApiError('Request not found.', 404)
     const cleaner = db.cleaners.find((c) => c.id === cleanerId && c.isActive)
     if (!cleaner) throw new ApiError('Cleaner not found.', 404)
     r.assignedCleanerId = cleaner.id
@@ -613,7 +624,7 @@ export const mockApi: Api = {
     const db = load()
     const who = whoami(db, token)
     const r = db.requests.find((x) => x.id === id)
-    if (who.role !== 'supervisor' || !r || r.blockId !== who.user.blockId) throw new ApiError('Request not found.', 404)
+    if (!r || !wardenOf(who, r.blockId)) throw new ApiError('Request not found.', 404)
     r.status = 'DONE'
     r.doneAt = new Date().toISOString()
     r.completedByRole = 'supervisor'
@@ -650,15 +661,15 @@ export const mockApi: Api = {
         mustChangePassword: false,
         createdAt: new Date().toISOString(),
       })),
-      ...SEED_SUPERVISORS.map((s) => ({
+      ...db.supervisors.map((s) => ({
         id: s.id,
         role: 'supervisor' as const,
         name: s.name,
         username: s.username,
         blockId: s.blockId,
         blockName: SEED_BLOCKS.find((b) => b.id === s.blockId)?.name ?? null,
-        isActive: true,
-        mustChangePassword: false,
+        isActive: s.isActive,
+        mustChangePassword: s.mustChangePassword,
         createdAt: new Date().toISOString(),
       })),
     ]
@@ -750,7 +761,7 @@ export const mockApi: Api = {
       completedRequests: db.requests.filter((r) => r.status === 'DONE').length,
       reportedUncleaned: db.requests.filter((r) => r.status === 'REPORTED_UNCLEANED').length,
       activeCleaners: db.cleaners.filter((c) => c.isActive).length,
-      activeSupervisors: SEED_SUPERVISORS.length,
+      activeSupervisors: db.supervisors.filter((s) => s.isActive).length,
     }
   },
 
@@ -792,6 +803,158 @@ export const mockApi: Api = {
     return f
   },
 
+  async directorOverview(token, days) {
+    await wait(150)
+    const db = load()
+    if (whoami(db, token).role !== 'superadmin') throw new ApiError('Request not found.', 404)
+    const since = windowStart(days)
+    const rows = db.requests.filter((r) => Date.parse(r.createdAt) >= since)
+    const summary = (blockId?: string) => {
+      const mine = blockId ? rows.filter((r) => r.blockId === blockId) : rows
+      const done = mine.filter((r) => r.status === 'DONE' || r.status === 'UNCONFIRMED').length
+      const failed = mine.filter((r) => r.status === 'NOT_DONE' || r.status === 'REPORTED_UNCLEANED').length
+      const ratings = mine.flatMap((r) => (r.rating ? [r.rating] : []))
+      const assign = mine.flatMap((r) => (r.assignedAt ? [(Date.parse(r.assignedAt) - Date.parse(r.createdAt)) / 60000] : []))
+      const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null)
+      const inBlock = <T extends { blockId: string | null }>(x: T) => !blockId || x.blockId === blockId
+      return {
+        requests: mine.length,
+        done,
+        open: mine.filter((r) => isOpen(r.status)).length,
+        failed,
+        doneRate: done + failed ? Math.round((done / (done + failed)) * 100) : null,
+        avgRating: avg(ratings),
+        ratedCount: ratings.length,
+        lowRatings: ratings.filter((x) => x <= 2).length,
+        avgAssignMinutes: avg(assign),
+        supervisors: db.supervisors.filter((x) => x.isActive && inBlock(x)).length,
+        cleaners: db.cleaners.filter((x) => x.isActive && (blockId ? x.blockId === blockId : true)).length,
+        pendingApprovals: db.students.filter((x) => x.profileStatus === 'PENDING_APPROVAL' && inBlock(x)).length,
+      }
+    }
+    return { days, totals: summary(), blocks: SEED_BLOCKS.map((b) => ({ blockId: b.id, blockName: b.name, ...summary(b.id) })) }
+  },
+
+  async pendingProfiles(token) {
+    await wait(120)
+    const db = load()
+    const who = whoami(db, token)
+    return db.students
+      .filter((s) => s.profileStatus === 'PENDING_APPROVAL' && s.blockId && wardenOf(who, s.blockId))
+      .map((s) => ({ userId: s.id, studentName: s.name, blockName: blockName(s.blockId!), roomNumber: s.roomNo ?? '', updatedAt: new Date().toISOString() }))
+  },
+
+  async decideProfile(token, userId, approve) {
+    await wait()
+    const db = load()
+    const who = whoami(db, token)
+    const s = db.students.find((x) => x.id === userId)
+    if (!s || !s.blockId || !wardenOf(who, s.blockId)) throw new ApiError('Request not found.', 404)
+    s.profileStatus = approve ? 'VERIFIED' : 'REJECTED'
+    save(db)
+  },
+
+  async roomChanges(token) {
+    await wait(120)
+    const db = load()
+    const who = whoami(db, token)
+    return db.roomChanges
+      .filter((c) => wardenOf(who, c.toBlockId) || wardenOf(who, db.students.find((s) => s.id === c.userId)?.blockId ?? ''))
+      .map((c) => ({ id: c.id, userId: c.userId, studentName: db.students.find((s) => s.id === c.userId)?.name ?? '', toBlock: blockName(c.toBlockId), toRoom: c.toRoom, createdAt: c.createdAt }))
+  },
+
+  async decideRoomChange(token, id, approve) {
+    await wait()
+    const db = load()
+    const who = whoami(db, token)
+    const c = db.roomChanges.find((x) => x.id === id)
+    const student = db.students.find((s) => s.id === c?.userId)
+    if (!c || !student || !(wardenOf(who, c.toBlockId) || wardenOf(who, student.blockId ?? ''))) throw new ApiError('Request not found.', 404)
+    if (approve) {
+      student.blockId = c.toBlockId
+      student.roomNo = c.toRoom
+    }
+    db.roomChanges = db.roomChanges.filter((x) => x.id !== id)
+    save(db)
+  },
+
+  async supervisors(token) {
+    await wait(100)
+    const db = load()
+    directorOnly(db, token)
+    return db.supervisors.map(({ password: _pw, ...s }) => ({ ...s, blockName: blockName(s.blockId ?? '') }))
+  },
+
+  async createSupervisor(token, { username, name, blockId }) {
+    await wait()
+    const db = load()
+    directorOnly(db, token)
+    if ([...db.supervisors, ...db.cleaners, SEED_SUPERADMIN].some((x) => x.username.toLowerCase() === username.trim().toLowerCase())) {
+      throw new ApiError('That username is already taken.', 409, 'USERNAME_EXISTS')
+    }
+    const temporaryPassword = tempPassword()
+    db.supervisors.push({ id: `sup-${Date.now().toString(36)}`, username: username.trim(), name: name.trim(), blockId, password: temporaryPassword, isActive: true, mustChangePassword: true })
+    save(db)
+    return { temporaryPassword }
+  },
+
+  async resetSupervisorPassword(token, id) {
+    await wait()
+    const db = load()
+    directorOnly(db, token)
+    const sup = db.supervisors.find((s) => s.id === id)
+    if (!sup) throw new ApiError('Request not found.', 404)
+    sup.password = tempPassword()
+    sup.mustChangePassword = true
+    save(db)
+    return { temporaryPassword: sup.password }
+  },
+
+  async setUserActive(token, id, isActive) {
+    await wait()
+    const db = load()
+    directorOnly(db, token)
+    const user = db.supervisors.find((s) => s.id === id) ?? db.cleaners.find((c) => c.id === id)
+    if (!user) throw new ApiError('Request not found.', 404)
+    user.isActive = isActive
+    save(db)
+  },
+
+  async importStudents(token, rows) {
+    await wait()
+    const db = load()
+    directorOnly(db, token)
+    let created = 0
+    let updated = 0
+    let skipped = 0
+    for (const row of rows) {
+      const block = SEED_BLOCKS.find((b) => b.id.toLowerCase() === row.block.trim().toLowerCase() || b.name.toLowerCase() === row.block.trim().toLowerCase())
+      if (!block || !isVitEmail(row.email.trim().toLowerCase())) {
+        skipped++
+        continue
+      }
+      const email = row.email.trim().toLowerCase()
+      const existing = db.students.find((s) => s.email === email)
+      if (existing) {
+        Object.assign(existing, { name: row.name.trim(), blockId: block.id, roomNo: row.room.trim(), profileStatus: 'VERIFIED' })
+        updated++
+      } else {
+        db.students.push({ id: `stu-${Date.now().toString(36)}${created}`, name: row.name.trim(), email, blockId: block.id, roomNo: row.room.trim(), profileStatus: 'VERIFIED' })
+        created++
+      }
+    }
+    save(db)
+    return { created, updated, skipped }
+  },
+
+  async importRooms(token, rows) {
+    await wait()
+    directorOnly(load(), token)
+    // The demo has no room list to fill; count what a real import would do.
+    const known = rows.filter((r) => SEED_BLOCKS.some((b) => b.id.toLowerCase() === r.block.trim().toLowerCase() || b.name.toLowerCase() === r.block.trim().toLowerCase()))
+    return { created: known.length, updated: 0, skipped: rows.length - known.length }
+  },
+
   // The demo has no server to send notifications from.
   async pushPublicKey() {
     return null
@@ -802,10 +965,34 @@ export const mockApi: Api = {
 }
 
 const IST = (5 * 60 + 30) * 60_000
+/** India midnight `days - 1` days ago, like the server's windowStart. */
+const windowStart = (days: ReportDays) => Date.parse(istDate(Date.now()) + 'T00:00:00Z') - IST - (days - 1) * 86_400_000
+const blockName = (id: string) => SEED_BLOCKS.find((b) => b.id === id)?.name ?? id
+
+/** Requests a staff member may see: a supervisor their own block; the Director all, or one block. */
+function inScope(who: Who, blockId?: string) {
+  if (who.role === 'superadmin') return (r: Db['requests'][number]) => !blockId || r.blockId === blockId
+  if (who.role === 'supervisor') return (r: Db['requests'][number]) => r.blockId === who.user.blockId
+  throw new ApiError('Request not found.', 404)
+}
+
+/** Warden controls: the Director anywhere, a supervisor in their own block. */
+const wardenOf = (who: Who, blockId: string) => who.role === 'superadmin' || (who.role === 'supervisor' && who.user.blockId === blockId)
+
+function directorOnly(db: Db, token: string) {
+  if (whoami(db, token).role !== 'superadmin') throw new ApiError('Request not found.', 404)
+}
+
+/** Like the server's one-time passwords: easy to read out, hard to guess. */
+function tempPassword() {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
+  const bytes = crypto.getRandomValues(new Uint8Array(12))
+  return Array.from(bytes, (b) => abc[b % abc.length]).join('')
+}
 const istDate = (iso: string | number) => new Date(new Date(iso).getTime() + IST).toISOString().slice(0, 10)
 
 /** Same numbers as the server's /supervisor/insights, worked out from the demo data. */
-function computeInsights(rows: Db['requests'], days: 7 | 30): Insights {
+function computeInsights(rows: Db['requests'], days: ReportDays): Insights {
   const todayStart = Date.parse(istDate(Date.now()) + 'T00:00:00Z') - IST
   const since = todayStart - (days - 1) * 86_400_000
   const inWindow = rows.filter((r) => new Date(r.createdAt).getTime() >= since)

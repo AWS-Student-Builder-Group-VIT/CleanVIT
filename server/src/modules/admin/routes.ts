@@ -3,6 +3,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { requireRole } from '../../guards/requireRole.js';
+import { DIRECTOR_ROLES, isDirector } from '../../guards/blockScope.js';
 import { Errors } from '../../lib/errors.js';
 import { paginationQuerySchema, toSkipTake } from '../../lib/pagination.js';
 import { generateTemporaryPassword, hashPassword } from '../../lib/password.js';
@@ -45,7 +46,7 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
       },
     },
     async (request, reply) => {
-      requireRole(request, 'ADMIN');
+      requireRole(request, ...DIRECTOR_ROLES);
       try {
         const block = await prisma.block.create({
           data: { name: request.body.name },
@@ -71,7 +72,7 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
       },
     },
     async (request) => {
-      requireRole(request, 'ADMIN');
+      requireRole(request, ...DIRECTOR_ROLES);
       const items = await prisma.block.findMany({
         orderBy: { name: 'asc' },
         select: { id: true, name: true },
@@ -101,7 +102,7 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
       },
     },
     async (request) => {
-      const session = requireRole(request, 'ADMIN');
+      const session = requireRole(request, ...DIRECTOR_ROLES);
       return importRooms(prisma, request.body.rows, session.userId);
     },
   );
@@ -130,7 +131,7 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
       },
     },
     async (request) => {
-      const session = requireRole(request, 'ADMIN');
+      const session = requireRole(request, ...DIRECTOR_ROLES);
       return importStudents(prisma, request.body.rows, session.userId);
     },
   );
@@ -155,7 +156,7 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
       },
     },
     async (request, reply) => {
-      const session = requireRole(request, 'ADMIN');
+      const session = requireRole(request, ...DIRECTOR_ROLES);
       const { username, name, blockId } = request.body;
 
       const block = await prisma.block.findUnique({
@@ -226,7 +227,7 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
       },
     },
     async (request) => {
-      requireRole(request, 'ADMIN');
+      requireRole(request, ...DIRECTOR_ROLES);
       const supervisors = await prisma.user.findMany({
         where: { role: 'SUPERVISOR' },
         orderBy: { createdAt: 'desc' },
@@ -263,7 +264,7 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
       },
     },
     async (request) => {
-      const session = requireRole(request, 'ADMIN');
+      const session = requireRole(request, ...DIRECTOR_ROLES);
       const user = await prisma.user.findFirst({
         where: { id: request.params.id, role: 'SUPERVISOR' },
         select: { id: true },
@@ -315,7 +316,7 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
       },
     },
     async (request) => {
-      const session = requireRole(request, 'ADMIN');
+      const session = requireRole(request, ...DIRECTOR_ROLES);
       const user = await prisma.user.findUnique({
         where: { id: request.params.id },
         select: { id: true },
@@ -379,9 +380,10 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
       },
     },
     async (request) => {
-      requireRole(request, 'ADMIN');
+      // Warden controls: supervisors see their own block's students; the Director sees all.
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
       const { status, page, pageSize } = request.query;
-      const where = { status };
+      const where = { status, ...(isDirector(session) ? {} : { room: { blockId: session.user.blockId ?? '' } }) };
 
       const [rows, total] = await Promise.all([
         prisma.studentProfile.findMany({
@@ -427,11 +429,12 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
       },
     },
     async (request) => {
-      const session = requireRole(request, 'ADMIN');
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
       const profile = await prisma.studentProfile.findUnique({
         where: { userId: request.params.userId },
+        include: { room: { select: { blockId: true } } },
       });
-      if (!profile) {
+      if (!profile || (!isDirector(session) && profile.room.blockId !== session.user.blockId)) {
         throw Errors.notFound('Profile not found');
       }
 
@@ -465,11 +468,12 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
       },
     },
     async (request) => {
-      const session = requireRole(request, 'ADMIN');
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
       const profile = await prisma.studentProfile.findUnique({
         where: { userId: request.params.userId },
+        include: { room: { select: { blockId: true } } },
       });
-      if (!profile) {
+      if (!profile || (!isDirector(session) && profile.room.blockId !== session.user.blockId)) {
         throw Errors.notFound('Profile not found');
       }
 
@@ -519,9 +523,16 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
       },
     },
     async (request) => {
-      requireRole(request, 'ADMIN');
+      // Supervisors see moves into or out of their own block; the Director sees all.
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
       const { page, pageSize } = request.query;
-      const where = { status: 'PENDING_APPROVAL' as const };
+      const blockId = session.user.blockId ?? '';
+      const where = {
+        status: 'PENDING_APPROVAL' as const,
+        ...(isDirector(session)
+          ? {}
+          : { OR: [{ requestedRoom: { blockId } }, { user: { profile: { room: { blockId } } } }] }),
+      };
 
       const [rows, total] = await Promise.all([
         prisma.roomChangeRequest.findMany({
@@ -567,11 +578,20 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
       },
     },
     async (request) => {
-      const session = requireRole(request, 'ADMIN');
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
       const changeReq = await prisma.roomChangeRequest.findUnique({
         where: { id: request.params.id },
+        include: {
+          requestedRoom: { select: { blockId: true } },
+          user: { select: { profile: { select: { room: { select: { blockId: true } } } } } },
+        },
       });
-      if (!changeReq) {
+      const ownBlock = session.user.blockId;
+      const inBlock =
+        isDirector(session) ||
+        changeReq?.requestedRoom.blockId === ownBlock ||
+        changeReq?.user.profile?.room.blockId === ownBlock;
+      if (!changeReq || !inBlock) {
         throw Errors.notFound('Room change request not found');
       }
       if (changeReq.status !== 'PENDING_APPROVAL') {
@@ -628,11 +648,20 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
       },
     },
     async (request) => {
-      const session = requireRole(request, 'ADMIN');
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
       const changeReq = await prisma.roomChangeRequest.findUnique({
         where: { id: request.params.id },
+        include: {
+          requestedRoom: { select: { blockId: true } },
+          user: { select: { profile: { select: { room: { select: { blockId: true } } } } } },
+        },
       });
-      if (!changeReq) {
+      const ownBlock = session.user.blockId;
+      const inBlock =
+        isDirector(session) ||
+        changeReq?.requestedRoom.blockId === ownBlock ||
+        changeReq?.user.profile?.room.blockId === ownBlock;
+      if (!changeReq || !inBlock) {
         throw Errors.notFound('Room change request not found');
       }
       if (changeReq.status !== 'PENDING_APPROVAL') {
@@ -685,7 +714,7 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
       },
     },
     async (request) => {
-      requireRole(request, 'ADMIN');
+      requireRole(request, ...DIRECTOR_ROLES);
       const { page, pageSize } = request.query;
 
       const [items, total] = await Promise.all([

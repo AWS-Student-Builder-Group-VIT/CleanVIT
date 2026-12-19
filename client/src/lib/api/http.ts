@@ -2,6 +2,10 @@ import type {
   AuditLogItem,
   Block,
   CleanerWorkload,
+  DirectorOverview,
+  ImportResult,
+  PendingProfile,
+  SupervisorAccount,
   CleaningRequest,
   Feedback,
   FloorGroupConfig,
@@ -107,6 +111,10 @@ const MESSAGES: Record<string, string> = {
   UNAUTHORIZED: 'Your session has ended. Sign in again.',
   RATING_WINDOW_EXPIRED: 'This cleaning is too old to rate.',
   NOT_RATEABLE: 'You can rate a cleaning after you mark it done.',
+  USE_STAFF_LOGIN: 'This is not an MH Director account. Use the block supervisor sign-in.',
+  USE_DIRECTOR_LOGIN: 'This is an MH Director account. Use the MH Director sign-in.',
+  USERNAME_EXISTS: 'That username is already taken.',
+  ALREADY_DECIDED: 'Someone has already decided this one.',
 }
 
 async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
@@ -203,6 +211,9 @@ const blockLabel = (name: string) => (/^[A-Z0-9]{1,3}$/i.test(name) ? `${name.to
 
 // Who is signed in, so request rows can carry block, room and name the backend leaves out.
 let current: Session | null = null
+
+/** `?blockId=…` (or `&blockId=…`) for the Director's block filter; nothing for "all blocks". */
+const blockQs = (blockId: string | undefined, sep: '?' | '&') => (blockId ? `${sep}blockId=${encodeURIComponent(blockId)}` : '')
 
 function toRequest(r: ApiRequest): CleaningRequest {
   const { areas, note, until, more } = decodeNote(r.note)
@@ -316,10 +327,10 @@ export const httpApi: Api = {
     return loadSessionAfterLogin()
   },
 
-  async loginSupervisor(username, password) {
+  async loginSupervisor(username, password, portal) {
     let res: ApiStaffLogin
     try {
-      res = await call<ApiStaffLogin>('/auth/staff/login', { method: 'POST', body: { username: username.trim(), password } })
+      res = await call<ApiStaffLogin>('/auth/staff/login', { method: 'POST', body: { username: username.trim(), password, portal } })
     } catch (err) {
       // The server says "Invalid username or password" (also while an account is briefly locked).
       if ((err as ApiError).status === 401) throw new ApiError('Wrong username or password. Usernames are case-sensitive, e.g. supA.', 401, 'BAD_LOGIN')
@@ -398,7 +409,8 @@ export const httpApi: Api = {
   },
 
   async getRequest(_token, id) {
-    const path = current?.role === 'supervisor' ? `/supervisor/requests/${id}` : `/requests/${id}`
+    const staff = current?.role === 'supervisor' || current?.role === 'superadmin'
+    const path = staff ? `/supervisor/requests/${id}` : `/requests/${id}`
     return toRequest(await call<ApiRequest>(path))
   },
 
@@ -421,20 +433,53 @@ export const httpApi: Api = {
   cleanerStart: async (_token, id) => toRequest(await call<ApiRequest>(`/cleaner/requests/${id}/start`, { method: 'POST' })),
   cleanerComplete: async (_token, id) => toRequest(await call<ApiRequest>(`/cleaner/requests/${id}/complete`, { method: 'POST' })),
 
-  async supervisorRequests() {
-    const { items } = await call<Page<ApiRequest>>('/supervisor/requests?pageSize=100')
+  async supervisorRequests(_token, blockId) {
+    const { items } = await call<Page<ApiRequest>>(`/supervisor/requests?pageSize=100${blockQs(blockId, '&')}`)
     return items.map(toRequest)
   },
-  async supervisorCleaners() {
-    const { items } = await call<Page<CleanerWorkload>>('/supervisor/cleaners')
+  async supervisorCleaners(_token, blockId) {
+    const { items } = await call<Page<CleanerWorkload>>(`/supervisor/cleaners${blockQs(blockId, '?')}`)
     return items
   },
 
-  supervisorInsights: (_token, days) => call<Insights>(`/supervisor/insights?days=${days}`),
-  async supervisorReport(_token, days) {
-    const { items } = await call<{ items: (ApiRequest & { studentName: string })[] }>(`/supervisor/report?days=${days}`)
-    return items.map((r) => ({ ...toRequest(r), studentName: r.studentName }))
+  supervisorInsights: (_token, days, blockId) => call<Insights>(`/supervisor/insights?days=${days}${blockQs(blockId, '&')}`),
+  async supervisorReport(_token, days, blockId) {
+    const { items } = await call<{ items: (ApiRequest & { studentName: string; blockName: string; cleanerName: string | null })[] }>(
+      `/supervisor/report?days=${days}${blockQs(blockId, '&')}`,
+    )
+    return items.map((r) => ({ ...toRequest(r), studentName: r.studentName, blockName: r.blockName, assignedCleanerName: r.cleanerName }))
   },
+
+  directorOverview: (_token, days) => call<DirectorOverview>(`/director/overview?days=${days}`),
+
+  async pendingProfiles() {
+    const { items } = await call<Page<PendingProfile>>('/admin/profiles?status=PENDING_APPROVAL&pageSize=100')
+    return items
+  },
+  async decideProfile(_token, userId, approve) {
+    await call(`/admin/profiles/${userId}/${approve ? 'approve' : 'reject'}`, { method: 'POST' })
+  },
+  async roomChanges() {
+    const { items } = await call<Page<{ id: string; userId: string; studentName: string; requestedBlockName: string; requestedRoomNumber: string; createdAt: string }>>(
+      '/admin/room-changes?pageSize=100',
+    )
+    return items.map((r) => ({ id: r.id, userId: r.userId, studentName: r.studentName, toBlock: r.requestedBlockName, toRoom: r.requestedRoomNumber, createdAt: r.createdAt }))
+  },
+  async decideRoomChange(_token, id, approve) {
+    await call(`/admin/room-changes/${id}/${approve ? 'approve' : 'reject'}`, { method: 'POST' })
+  },
+
+  async supervisors() {
+    const { items } = await call<Page<SupervisorAccount>>('/admin/supervisors')
+    return items
+  },
+  createSupervisor: (_token, input) => call<{ temporaryPassword: string }>('/admin/supervisors', { method: 'POST', body: input }),
+  resetSupervisorPassword: (_token, id) => call<{ temporaryPassword: string }>(`/admin/supervisors/${id}/reset-password`, { method: 'POST' }),
+  async setUserActive(_token, id, isActive) {
+    await call(`/admin/users/${id}/active`, { method: 'PATCH', body: { isActive } })
+  },
+  importStudents: (_token, rows) => call<ImportResult>('/admin/students/import', { method: 'POST', body: { rows } }),
+  importRooms: (_token, rows) => call<ImportResult>('/admin/rooms/import', { method: 'POST', body: { rows } }),
 
   assignRequest: async (_token, id, cleanerId, note) =>
     toRequest(await call<ApiRequest>(`/supervisor/requests/${id}/assign`, { method: 'POST', body: { cleanerId, note } })),
