@@ -84,3 +84,7 @@ export const WINGS = ['Left', 'Right'] as const
 export type Wing = (typeof WINGS)[number]
 export const FULL_ROOM = 'Full room'
 export const washroomArea = (wing: Wing) => `Washroom (${wing.toLowerCase()} wing)`
+// Each floor has two dustbins, one per wing (Wing A and Wing B), so a dustbin request says which.
+export const DUSTBIN_WINGS = ['A', 'B'] as const
+export type DustbinWing = (typeof DUSTBIN_WINGS)[number]
+export const dustbinArea = (wing: DustbinWing) => `Dustbin (Wing ${wing})`
