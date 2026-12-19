@@ -6,7 +6,7 @@ import { areasLabel, t } from '@/lib/i18n'
 import { useNow } from '@/lib/queries'
 import { StatusPill } from './ui'
 
-const STEPS = ['Booked', 'Assigned', 'Cleaning', 'Done'] as const
+const STEPS = ['Created', 'Assigned', 'Cleaning', 'Completed'] as const
 
 const copy: Record<RequestStatus, string> = {
   PENDING: 'Waiting for your supervisor to assign a housekeeper',
