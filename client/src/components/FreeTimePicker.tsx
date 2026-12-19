@@ -104,7 +104,7 @@ function DayPicker({ day, value, onChange, now }: { day: Day; value: DayChoice; 
   const tile = (selected: boolean) =>
     cn(
       'flex h-14 flex-col items-center justify-center rounded-2xl text-sm font-bold transition active:scale-95',
-      selected ? 'bg-brand-500 text-ink' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
+      selected ? 'bg-brand-500 text-white' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
     )
 
   return (
