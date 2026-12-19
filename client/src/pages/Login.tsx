@@ -32,7 +32,7 @@ function DemoButton({ icon, title, sub, disabled, onClick }: { icon: ReactNode; 
       onClick={onClick}
       className="flex items-center gap-2 rounded-2xl bg-brand-50 px-2.5 py-3 text-left transition hover:bg-brand-100 active:scale-[0.98] disabled:opacity-60"
     >
-      <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand-500 text-ink">{icon}</span>
+      <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand-500 text-white">{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-bold">{title}</span>
         <span className="block truncate text-xs text-muted">{sub}</span>
@@ -234,7 +234,7 @@ export default function Login() {
         <h1 className="text-[44px] font-extrabold leading-[1.02] tracking-tight">
           {t('Your room,')}
           <br />
-          <span className="text-brand-500">{t('sorted.')}</span>
+          <span className="text-gold-600">{t('sorted.')}</span>
         </h1>
         <p className="mt-4 max-w-xs text-[17px] text-muted">{t("Request hostel room cleaning, track it live, and confirm when it's done. No more WhatsApp threads.")}</p>
 
@@ -338,7 +338,7 @@ export default function Login() {
                       }}
                       className={cn(
                         'h-12 rounded-2xl text-[17px] font-bold transition active:scale-[0.97]',
-                        block === b.id ? 'bg-brand-500 text-ink shadow-md shadow-brand-500/25' : 'bg-white text-ink ring-1 ring-line hover:bg-brand-50',
+                        block === b.id ? 'bg-brand-500 text-white shadow-md shadow-brand-500/25' : 'bg-white text-ink ring-1 ring-line hover:bg-brand-50',
                       )}
                     >
                       {b.id}
