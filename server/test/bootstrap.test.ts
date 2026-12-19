@@ -41,7 +41,7 @@ describe('First MH Director account from env', () => {
     const app = await start();
     const users = await prisma.user.findMany({ where: { role: 'SUPERADMIN' } });
     expect(users).toHaveLength(1);
-    expect(users[0]).toMatchObject({ username: 'mhdirector', name: 'MH Director', mustChangePassword: true, isActive: true });
+    expect(users[0]).toMatchObject({ username: 'mhdirector', name: 'Superadmin', mustChangePassword: true, isActive: true });
 
     const login = await app.inject({ method: 'POST', url: '/auth/staff/login', payload: { username: 'mhdirector', password: 'FirstStartPass123!', portal: 'director' } });
     expect(login.statusCode).toBe(200);

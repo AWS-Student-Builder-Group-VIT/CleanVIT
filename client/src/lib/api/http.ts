@@ -125,8 +125,8 @@ const MESSAGES: Record<string, string> = {
   UNAUTHORIZED: 'Your session has ended. Sign in again.',
   RATING_WINDOW_EXPIRED: 'This cleaning is too old to rate.',
   NOT_RATEABLE: 'You can rate a cleaning after you mark it done.',
-  USE_STAFF_LOGIN: 'This is not an MH Director account. Use the block supervisor sign-in.',
-  USE_DIRECTOR_LOGIN: 'This is an MH Director account. Use the MH Director sign-in.',
+  USE_STAFF_LOGIN: 'This is not a Superadmin account. Use the block supervisor sign-in.',
+  USE_DIRECTOR_LOGIN: 'This is a Superadmin account. Use the Superadmin sign-in.',
   USERNAME_EXISTS: 'That username is already taken.',
   ALREADY_DECIDED: 'Someone has already decided this one.',
 }

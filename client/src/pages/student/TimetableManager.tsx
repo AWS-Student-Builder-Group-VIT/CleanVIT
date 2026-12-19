@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import type { StudentTimetable, TimetableEntry, TimetableEntryInput } from '@/lib/types'
 import { Button, Card, ErrorNote, Spinner } from '@/components/ui'
+import { VtopTutorial } from '@/components/VtopTutorial'
 import { t } from '@/lib/i18n'
 
 const MAX_IMPORT_BYTES = 80 * 1024
@@ -248,6 +249,8 @@ export default function TimetableManager({ token, studentId }: { token: string; 
           </p>
         </div>
       </div>
+
+      <VtopTutorial />
 
       {timetable.isLoading ? (
         <div className="mt-4"><Spinner /></div>

@@ -186,7 +186,7 @@ export default function Dashboard() {
         <div className="flex min-w-0 items-center gap-2.5">
           <Logo className="size-9 shrink-0" />
           <div className="min-w-0">
-            <div className="text-xs font-medium truncate text-white/60">{t(isDirector ? 'MH Director' : 'Supervisor')}</div>
+            <div className="text-xs font-medium truncate text-white/60">{t(isDirector ? 'Superadmin' : 'Supervisor')}</div>
             <div className="truncate font-bold leading-tight">{isDirector ? t('All hostels') : user.name.replace(' supervisor', '')}</div>
           </div>
         </div>

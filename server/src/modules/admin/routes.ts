@@ -605,7 +605,7 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
       }
       // Moving someone INTO another hostel is that hostel's (or the Director's) call.
       if (!isDirector(session) && changeReq.requestedRoom.blockId !== ownBlock) {
-        throw Errors.forbidden('OTHER_HOSTEL', 'The new room is in another hostel: its supervisor or the MH Director must approve this move');
+        throw Errors.forbidden('OTHER_HOSTEL', 'The new room is in another hostel: its supervisor or the Superadmin must approve this move');
       }
 
       await prisma.$transaction(async (tx) => {

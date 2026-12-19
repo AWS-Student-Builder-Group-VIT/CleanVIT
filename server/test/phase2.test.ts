@@ -125,6 +125,14 @@ describe('Phase 2: Feedback, Full Lifecycle, Admin, Imports, and Auto-Close', ()
     });
     expect(fb1.statusCode).toBe(201);
 
+    const fbLink = await app.inject({
+      method: 'POST',
+      url: `/requests/${req2Id}/feedback`,
+      headers: { authorization: s1Auth.authorization },
+      payload: { body: 'Please see https://example.com/details' },
+    });
+    expect(fbLink.statusCode).toBe(400);
+
     const fb2 = await app.inject({
       method: 'POST',
       url: `/requests/${req2Id}/feedback`,

@@ -169,7 +169,7 @@ export function DirectorLayout() {
   const approvals = useApprovalCount()
   const name = session?.user.name ?? ''
   // Real accounts carry the person's name; skip it when it just repeats the title.
-  const subtitle = name && name !== 'MH Director' ? `${t('MH Director')} · ${name}` : t('MH Director')
+  const subtitle = name && name !== 'Superadmin' && name !== 'MH Director' ? `${t('Superadmin')} · ${name}` : t('Superadmin')
   const badge = (to: string) => (to === '/admin/requests' ? counts.PENDING : to === '/admin/approvals' ? approvals : 0)
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     cn('flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold transition', isActive ? 'bg-brand-50 text-brand-800' : 'text-muted hover:bg-sand hover:text-ink')
