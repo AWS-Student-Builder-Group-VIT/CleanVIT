@@ -97,22 +97,23 @@ model Room {
 }
 
 model User {
-  id                 String              @id @default(uuid())
-  role               Role
-  name               String
-  emailEnc           String?
-  emailHash          String?             @unique
-  username           String?             @unique
-  passwordHash       String?
-  mustChangePassword Boolean             @default(false)
-  failedLogins       Int                 @default(0)
-  lockedUntil        DateTime?
-  blockId            String?
-  block              Block?              @relation(fields: [blockId], references: [id])
-  isActive           Boolean             @default(true)
-  createdAt          DateTime            @default(now())
-  lastLoginAt        DateTime?
+  id                      String              @id @default(uuid())
+  role                    Role
+  name                    String
+  emailEnc                String?
+  emailHash               String?             @unique
+  username                String?             @unique
+  passwordHash            String?
+  mustChangePassword      Boolean             @default(false)
+  failedLogins            Int                 @default(0)
+  lockedUntil             DateTime?
+  blockId                 String?
+  block                   Block?              @relation(fields: [blockId], references: [id])
+  isActive                Boolean             @default(true)
+  createdAt               DateTime            @default(now())
+  lastLoginAt             DateTime?
   profile                 StudentProfile?
+  timetable               StudentTimetable?
   sessions                Session[]
   requests                Request[]           @relation("CreatedBy")
   assignedCleanerRequests Request[]           @relation("AssignedCleaner")
@@ -272,4 +273,32 @@ model NotificationLog {
   sentAt        DateTime?
 
   @@index([requestId, event])
+}
+
+model StudentTimetable {
+  id         String           @id @default(uuid())
+  userId     String           @unique
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  semester   String?
+  source     String           @default("VTOP")
+  importedAt DateTime         @default(now())
+  entries    TimetableEntry[]
+}
+
+model TimetableEntry {
+  id          String           @id @default(uuid())
+  timetableId String
+  timetable   StudentTimetable @relation(fields: [timetableId], references: [id], onDelete: Cascade)
+  courseCode  String
+  courseTitle String
+  classType   String?
+  slotCode    String
+  dayOfWeek   Int
+  startMinute Int
+  endMinute   Int
+  venue       String?
+
+  @@unique([timetableId, courseCode, slotCode, dayOfWeek, startMinute])
+  @@index([timetableId, dayOfWeek, startMinute])
+  @@index([timetableId, courseCode])
 }

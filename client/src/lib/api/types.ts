@@ -21,6 +21,8 @@ import type {
   Session,
   SlotAvailabilityResponse,
   Student,
+  StudentTimetable,
+  TimetableEntryInput,
   SuperadminAnalytics,
   TimeSlotConfig,
   Worker,
@@ -53,6 +55,10 @@ export interface Api {
 
   getBlocks(): Promise<Block[]>
   updateProfile(token: string, input: { blockId: string; roomNo: string }): Promise<Student>
+  getTimetable(token: string): Promise<StudentTimetable | null>
+  importTimetable(token: string, input: { sourceText: string; semester?: string }): Promise<StudentTimetable>
+  saveTimetableEntries(token: string, entries: TimetableEntryInput[]): Promise<StudentTimetable>
+  deleteTimetable(token: string): Promise<void>
 
   slotAvailability(token: string, blockId: string, floor: number, date: string): Promise<SlotAvailabilityResponse>
   createRequest(token: string, input: NewRequestInput): Promise<CleaningRequest>

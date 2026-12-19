@@ -11,12 +11,14 @@ import { LanguagePicker } from '@/components/LanguagePicker'
 import { Partners } from '@/components/Partners'
 import { Button, Card, Chip, ErrorNote, Input, Page } from '@/components/ui'
 import { blockName } from './Home'
+import TimetableManager from './TimetableManager'
 
 export default function Profile() {
   const { token, user } = useStudent()
   const { setStudent, signOut } = useAuth()
   const blocks = useBlocks()
   const { canInstall, standalone, install } = useInstallPrompt()
+  const [activeTab, setActiveTab] = useState<'profile' | 'timetable'>('profile')
   const [editing, setEditing] = useState(false)
   const [blockId, setBlockId] = useState(user.blockId ?? '')
   const [roomNo, setRoomNo] = useState(user.roomNo ?? '')
@@ -59,7 +61,44 @@ export default function Profile() {
         </div>
       </header>
 
-      <Card>
+      <div className="mb-4 grid grid-cols-2 gap-2 rounded-2xl bg-stone-100 p-1.5" role="tablist" aria-label="Profile sections">
+        <button
+          type="button"
+          role="tab"
+          id="profile-tab"
+          aria-selected={activeTab === 'profile'}
+          aria-controls="profile-panel"
+          onClick={() => setActiveTab('profile')}
+          className={
+            'min-h-11 rounded-xl px-3 text-sm font-bold transition ' +
+            (activeTab === 'profile'
+              ? 'bg-white text-ink shadow-sm'
+              : 'text-muted hover:text-ink')
+          }
+        >
+          Profile
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="my-timetable-tab"
+          aria-selected={activeTab === 'timetable'}
+          aria-controls="my-timetable-panel"
+          onClick={() => setActiveTab('timetable')}
+          className={
+            'min-h-11 rounded-xl px-3 text-sm font-bold transition ' +
+            (activeTab === 'timetable'
+              ? 'bg-white text-ink shadow-sm'
+              : 'text-muted hover:text-ink')
+          }
+        >
+          MY Timetable
+        </button>
+      </div>
+
+      {activeTab === 'profile' ? (
+        <div id="profile-panel" role="tabpanel" aria-labelledby="profile-tab">
+          <Card>
         {editing ? (
           <form onSubmit={save} className="space-y-4">
             <div className="flex flex-wrap gap-2">
@@ -97,9 +136,9 @@ export default function Profile() {
             </Button>
           </div>
         )}
-      </Card>
+          </Card>
 
-      <Card className="mt-4">
+          <Card className="mt-4">
         <div className="mb-3 text-xs font-semibold text-muted">{t('Language')}</div>
         <LanguagePicker />
       </Card>
@@ -134,7 +173,14 @@ export default function Profile() {
             {t('Reset demo data')}
           </Button>
         )}
-      </div>
+          </div>
+        </div>
+      ) : (
+        <div id="my-timetable-panel" role="tabpanel" aria-labelledby="my-timetable-tab">
+          <TimetableManager token={token} studentId={user.id} />
+        </div>
+      )}
+
       <Partners className="mt-10 pb-4" />
     </Page>
   )

@@ -44,6 +44,34 @@ export default function NewRequest() {
     enabled: !!user.blockId && !!session?.token && activeFloor !== null,
   })
 
+  const timetableQuery = useQuery({
+    queryKey: ['student-timetable', user.id],
+    queryFn: () => api.getTimetable(session?.token ?? ''),
+    enabled: !!session?.token && session.role === 'student',
+  })
+
+  const weekday = (() => {
+    const jsDay = new Date(slotDate + 'T12:00:00').getDay()
+    return jsDay === 0 ? 7 : jsDay
+  })()
+
+  const conflictsWithClass = (slot: { startTime: string; endTime: string }) => {
+    const timetable = timetableQuery.data
+    if (!timetable || weekday > 5) return false
+    const start = Number(slot.startTime.slice(0, 2)) * 60 + Number(slot.startTime.slice(3, 5))
+    const end = Number(slot.endTime.slice(0, 2)) * 60 + Number(slot.endTime.slice(3, 5))
+    const bufferMinutes = 10
+    return timetable.entries.some((entry) =>
+      entry.dayOfWeek === weekday &&
+      start < entry.endMinute + bufferMinutes &&
+      end > entry.startMinute - bufferMinutes,
+    )
+  }
+
+  const recommendedCount = serviceType === 'ROOM_CLEANING'
+    ? availability?.slots.filter((slot) => !slot.isFull && !conflictsWithClass(slot)).length ?? 0
+    : 0
+
   const areas =
     serviceType === 'CORRIDOR_CLEANING'
       ? [`Corridor Floor ${corridorFloor}`]
@@ -265,8 +293,26 @@ export default function NewRequest() {
               </div>
             </div>
 
+            {timetableQuery.isLoading ? (
+              <p className="rounded-xl bg-white px-3 py-2 text-xs text-muted ring-1 ring-line">Checking your saved timetable…</p>
+            ) : timetableQuery.error ? (
+              <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
+                Your timetable could not be loaded. All available slots remain selectable without timetable recommendations.
+              </p>
+            ) : timetableQuery.data && serviceType === 'ROOM_CLEANING' ? (
+              <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-900 ring-1 ring-emerald-200">
+                <span className="font-bold">{recommendedCount} recommended slot(s).</span> Green-highlighted times have no class overlap (including a 10-minute buffer). You can still choose any available slot.
+              </p>
+            ) : (
+              <p className="rounded-xl bg-white px-3 py-2 text-xs text-muted ring-1 ring-line">
+                <Link to="/student/profile" className="font-semibold text-coral-700 underline">Upload your VTOP timetable</Link> to get class-free slot recommendations.
+              </p>
+            )}
+
             <div className="grid grid-cols-2 gap-2">
               {availability?.slots.map((s) => {
+                const classConflict = conflictsWithClass(s)
+                const recommended = serviceType === 'ROOM_CLEANING' && !!timetableQuery.data && !s.isFull && !classConflict
                 const isSelected = selectedSlot?.startTime === s.startTime
                 return (
                   <button
@@ -283,10 +329,14 @@ export default function NewRequest() {
                         ? 'cursor-not-allowed border-stone-200 bg-stone-100 text-stone-400'
                         : isSelected
                           ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500'
-                          : 'border-line bg-white hover:border-brand-300',
+                          : recommended
+                            ? 'border-emerald-300 bg-emerald-50 ring-1 ring-emerald-200 hover:border-emerald-400 hover:bg-emerald-100'
+                            : 'border-line bg-white hover:border-brand-300',
                     )}
                   >
                     <span className="text-xs font-bold">{s.label}</span>
+                    {recommended && <span className="mt-1 w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Recommended</span>}
+                    {classConflict && <span className="mt-1 w-fit rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">Class overlap</span>}
                     <span className={cn('mt-1 text-[11px] font-semibold', s.isFull ? 'text-red-600' : 'text-emerald-700')}>
                       {s.isFull ? 'FULL (5/5)' : `${s.occupied}/${s.maxCapacity} occupied`}
                     </span>

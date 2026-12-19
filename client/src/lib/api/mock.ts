@@ -13,6 +13,8 @@ import {
   type Session,
   type StaffUser,
   type Student,
+  type StudentTimetable,
+  type TimetableEntryInput,
   type Supervisor,
   type TimeSlotConfig,
 } from '@/lib/types'
@@ -29,6 +31,7 @@ import {
 } from './seed'
 import { t } from '@/lib/i18n'
 import { ApiError, type Api } from './types'
+import { parseVtopTimetable, WEEKDAYS } from '../timetable/vtopTimetable'
 
 // A fake backend that lives in localStorage, so the app works before Sohum's API is ready.
 // It follows the same rules the real backend must enforce (block access, one open request per room).
@@ -48,6 +51,7 @@ interface Db {
   auditLogs: AuditLogItem[]
   requests: Omit<CleaningRequest, 'feedbackCount'>[]
   feedback: Feedback[]
+  timetables: Record<string, StudentTimetable>
   nextId: number
 }
 
@@ -98,6 +102,7 @@ function seed(): Db {
       { ...req('1035', 'stu-nikhil', 'NOT_DONE', daysAgo(1, 10, 0), daysAgo(1, 10, 30), daysAgo(1, 13, 0), ['Full room']), closeReason: 'Room was locked' },
       ...history(),
     ],
+    timetables: {},
     feedback: [
       { id: 'f1', requestId: '1036', authorRole: 'student', authorName: 'Sahil Rao', message: 'Thanks, quick work today.', createdAt: daysAgo(1, 17, 50) },
       { id: 'f2', requestId: '1039', authorRole: 'supervisor', authorName: 'A-block supervisor', message: 'Ravi will come by around 11.', createdAt: minsAgo(58) },
@@ -133,7 +138,11 @@ function seed(): Db {
 function load(): Db {
   try {
     const raw = localStorage.getItem(KEY)
-    if (raw) return JSON.parse(raw) as Db
+    if (raw) {
+      const db = JSON.parse(raw) as Db
+      db.timetables ??= {}
+      return db
+    }
   } catch {
     /* fall through to a fresh seed */
   }
@@ -296,6 +305,102 @@ export const mockApi: Api = {
     s.profileStatus = 'VERIFIED'
     save(db)
     return s
+  },
+
+  async getTimetable(token) {
+    const db = load()
+    const who = whoami(db, token)
+    if (who.role !== 'student') throw new ApiError('Only students can access a personal timetable.', 403)
+    return db.timetables[who.user.id] ?? null
+  },
+
+  async importTimetable(token, input) {
+    await wait()
+    const db = load()
+    const who = whoami(db, token)
+    if (who.role !== 'student') throw new ApiError('Only students can import a personal timetable.', 403)
+
+    let parsed
+    try {
+      parsed = parseVtopTimetable(input.sourceText)
+    } catch (error) {
+      throw new ApiError(error instanceof Error ? error.message : 'Could not read this VTOP timetable.', 400, 'INVALID_TIMETABLE')
+    }
+    if (parsed.unknownSlotCodes.length > 0) {
+      throw new ApiError(parsed.warnings[0] ?? 'The timetable contains unsupported VIT slot codes.', 400, 'UNKNOWN_SLOT_CODES')
+    }
+
+    const now = new Date()
+    const entries = parsed.entries.map((entry, index) => ({
+      id: 'mock-timetable-' + now.getTime() + '-' + index,
+      ...entry,
+    }))
+    const timetable: StudentTimetable = {
+      id: 'mock-timetable-' + who.user.id,
+      semester: input.semester?.trim() || null,
+      source: 'VTOP',
+      importedAt: now.toISOString(),
+      courseCount: parsed.courseCount,
+      sessionCount: entries.length,
+      entries,
+    }
+    db.timetables[who.user.id] = timetable
+    save(db)
+    return timetable
+  },
+
+  async saveTimetableEntries(token, input: TimetableEntryInput[]) {
+    await wait()
+    const db = load()
+    const who = whoami(db, token)
+    if (who.role !== 'student') throw new ApiError('Only students can edit a personal timetable.', 403)
+
+    const existing = db.timetables[who.user.id]
+    if (!existing) throw new ApiError('Import a timetable before editing its class slots.', 404)
+
+    const seen = new Set<string>()
+    for (const entry of input) {
+      if (
+        !entry.courseCode.trim() ||
+        !entry.courseTitle.trim() ||
+        entry.dayOfWeek < 1 ||
+        entry.dayOfWeek > 5 ||
+        entry.startMinute < 0 ||
+        entry.endMinute > 1440 ||
+        entry.endMinute <= entry.startMinute
+      ) {
+        throw new ApiError('Each class needs a course, weekday, and valid start/end time.', 400, 'INVALID_TIMETABLE_ENTRY')
+      }
+      const key = [entry.courseCode, entry.slotCode, entry.dayOfWeek, entry.startMinute].join(':')
+      if (seen.has(key)) throw new ApiError('The same class slot appears more than once.', 400, 'DUPLICATE_TIMETABLE_ENTRY')
+      seen.add(key)
+    }
+
+    const now = new Date()
+    const entries = input.map((entry, index) => ({
+      id: 'mock-timetable-edit-' + now.getTime() + '-' + index,
+      ...entry,
+      dayLabel: WEEKDAYS[entry.dayOfWeek - 1]!.label,
+    }))
+    const timetable: StudentTimetable = {
+      ...existing,
+      source: existing.source.includes('VTOP') ? 'VTOP + manual edits' : 'MANUAL',
+      importedAt: now.toISOString(),
+      courseCount: new Set(entries.map((entry) => entry.courseCode + ':' + entry.courseTitle)).size,
+      sessionCount: entries.length,
+      entries,
+    }
+    db.timetables[who.user.id] = timetable
+    save(db)
+    return timetable
+  },
+
+  async deleteTimetable(token) {
+    const db = load()
+    const who = whoami(db, token)
+    if (who.role !== 'student') throw new ApiError('Only students can access a personal timetable.', 403)
+    delete db.timetables[who.user.id]
+    save(db)
   },
 
   async slotAvailability(_token, blockId, floor, date) {

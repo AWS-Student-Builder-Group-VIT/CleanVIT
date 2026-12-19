@@ -320,3 +320,41 @@ export interface StudentImportRow {
   block: string
   room: string
 }
+
+
+/** A weekly class occurrence parsed from a VIT Vellore VTOP slot code. */
+export interface TimetableEntry {
+  id: string
+  courseCode: string
+  courseTitle: string
+  classType: string | null
+  slotCode: string
+  dayOfWeek: number
+  dayLabel: string
+  startMinute: number
+  endMinute: number
+  venue: string | null
+}
+
+/** Writable fields for a student-managed weekly class slot. */
+export interface TimetableEntryInput {
+  courseCode: string
+  courseTitle: string
+  classType: string | null
+  slotCode: string
+  dayOfWeek: number
+  startMinute: number
+  endMinute: number
+  venue: string | null
+}
+
+/** The authenticated student's currently imported VTOP timetable. */
+export interface StudentTimetable {
+  id: string
+  semester: string | null
+  source: string
+  importedAt: string
+  courseCount: number
+  sessionCount: number
+  entries: TimetableEntry[]
+}

@@ -19,6 +19,8 @@ import type {
   Session,
   SlotAvailabilityResponse,
   Student,
+  StudentTimetable,
+  TimetableEntryInput,
   SuperadminAnalytics,
   TimeSlotConfig,
 } from '@/lib/types'
@@ -390,6 +392,22 @@ export const httpApi: Api = {
     const s = await loadSession()
     if (s.role !== 'student') throw new ApiError('Only students have a room.', 403)
     return s.user
+  },
+
+  async getTimetable() {
+    return call<StudentTimetable | null>('/me/timetable')
+  },
+
+  async importTimetable(_token, input) {
+    return call<StudentTimetable>('/me/timetable', { method: 'PUT', body: input })
+  },
+
+  async saveTimetableEntries(_token, entries: TimetableEntryInput[]) {
+    return call<StudentTimetable>('/me/timetable/entries', { method: 'PUT', body: { entries } })
+  },
+
+  async deleteTimetable() {
+    await call<void>('/me/timetable', { method: 'DELETE' })
   },
 
   slotAvailability: (_token, blockId, floor, date) =>
