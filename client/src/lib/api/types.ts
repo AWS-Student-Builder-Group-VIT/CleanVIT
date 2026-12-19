@@ -104,7 +104,8 @@ export interface Api {
   supervisorInsights(token: string, days: ReportDays, blockId?: string): Promise<Insights>
   supervisorAnalytics(token: string, params: { days?: number; from?: string; to?: string; blockId?: string }): Promise<OperationsAnalytics>
   /** Every request in the block (Director: every block, or one) for the period, oldest first, for the Excel download. */
-  supervisorReport(token: string, days: ReportDays, blockId?: string): Promise<CleaningRequest[]>
+  /** `range` (from/to dates or a day count) wins over `days`, so the Excel matches the dashboard. */
+  supervisorReport(token: string, days: ReportDays, blockId?: string, range?: { days?: number; from?: string; to?: string }): Promise<CleaningRequest[]>
 
   /** Superadmin: every block side by side. */
   directorOverview(token: string, days: ReportDays): Promise<DirectorOverview>

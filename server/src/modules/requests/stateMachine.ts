@@ -469,12 +469,12 @@ export async function transition(
       });
 
       if (action === 'assign' || action === 'reassign') {
-        if (action === 'reassign') {
-          await tx.assignmentHistory.updateMany({
-            where: { requestId, status: 'ACTIVE' },
-            data: { status: 'REASSIGNED', endedAt: now },
-          });
-        }
+        // Only one assignment is ever active. Reassigning ends the old one; a fresh assign
+        // ends any left over (the database refuses two active ones anyway).
+        await tx.assignmentHistory.updateMany({
+          where: { requestId, status: 'ACTIVE' },
+          data: { status: action === 'reassign' ? 'REASSIGNED' : 'CANCELLED', endedAt: now },
+        });
         const cleanerRecord = payload.cleanerId
           ? await tx.user.findUnique({
               where: { id: payload.cleanerId },
@@ -589,6 +589,8 @@ export async function moveToBackup(
           assignedNote: null,
           assignedById: null,
           assignedCleanerId: null,
+          workerName: null,
+          workerEmpId: null,
           closedAt: null,
           completedAt: null,
           completedById: null,
@@ -598,6 +600,26 @@ export async function moveToBackup(
         },
       });
       if (updated.count === 0) throw Errors.conflict('INVALID_TRANSITION', 'Request status changed concurrently');
+
+      // The housekeeper sent for today is no longer on it. If the student said it was not
+      // cleaned (after being asked), that assignment failed, even if it was marked done;
+      // if they just can't make today, it was called off.
+      const notCleaned = !!existing.doneCheckAt;
+      if (notCleaned) {
+        const last = await tx.assignmentHistory.findFirst({
+          where: { requestId, status: { in: ['ACTIVE', 'COMPLETED'] } },
+          orderBy: { assignedAt: 'desc' },
+          select: { id: true, endedAt: true },
+        });
+        if (last) {
+          await tx.assignmentHistory.update({ where: { id: last.id }, data: { status: 'FAILED', endedAt: last.endedAt ?? new Date() } });
+        }
+      }
+      await tx.assignmentHistory.updateMany({
+        where: { requestId, status: 'ACTIVE' },
+        data: { status: notCleaned ? 'FAILED' : 'CANCELLED', endedAt: new Date() },
+      });
+
       const meta: Record<string, string> = {
         movedToBackup: `${existing.backupSlotDate.toISOString().slice(0, 10)} ${existing.backupSlotStart}`,
         by: actor.type,

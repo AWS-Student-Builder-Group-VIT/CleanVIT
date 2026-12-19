@@ -279,16 +279,21 @@ export function computeOperationsAnalytics(
     else if (isCancelled) cancelled++;
     else if (isFailed) failed++;
 
-    const hasWorker = Boolean(
-      r.assignedAt || r.workerName || r.workerEmpId || r.assignedCleanerId || r.assignments.length > 0,
-    );
+    // Someone is on it now: an active assignment, or (rows from before AssignmentHistory) the
+    // request's own worker fields. Past assignments that ended don't count: a request moved
+    // back to Pending (reopened, or moved to its backup slot) is unassigned again.
+    const hasWorker = r.assignments.length > 0
+      ? r.assignments.some((a) => a.status === 'ACTIVE') || Boolean(r.assignedAt)
+      : Boolean(r.assignedAt || r.workerName || r.workerEmpId || r.assignedCleanerId);
+    // For the assignment rate: was anyone ever sent to it.
+    const everAssigned = hasWorker || r.assignments.length > 0;
     if (isPending && !hasWorker) {
       unassigned++;
       if (nowMs - r.createdAt.getTime() > 3 * 3_600_000) {
         longUnassignedIds.push(r.id);
       }
     }
-    if (!isCancelled && hasWorker) assignedEligible++;
+    if (!isCancelled && everAssigned) assignedEligible++;
 
     if (r.assignedAt) {
       const mins = Math.max(0, (r.assignedAt.getTime() - r.createdAt.getTime()) / 60_000);
@@ -354,7 +359,7 @@ export function computeOperationsAnalytics(
       const sorted = [...r.assignments].sort(
         (a, b) => a.assignedAt.getTime() - b.assignedAt.getTime(),
       );
-      if (sorted.length > 1) reassignedRequestCount++;
+      if (sorted.some((a) => a.status === 'REASSIGNED')) reassignedRequestCount++;
 
       sorted.forEach((a, idx) => {
         assignmentHistoryOut.push({
@@ -386,7 +391,8 @@ export function computeOperationsAnalytics(
           workerMap.set(a.workerKey, w);
         }
         w.assigned++;
-        if (idx > 0) w.reassignedIn++;
+        // Only a real handover counts: the previous assignment ended as REASSIGNED.
+        if (idx > 0 && sorted[idx - 1]?.status === 'REASSIGNED') w.reassignedIn++;
         if (a.status === 'REASSIGNED') {
           w.reassignedOut++;
         } else if (a.status === 'COMPLETED' || (a.status === 'ACTIVE' && isDone)) {

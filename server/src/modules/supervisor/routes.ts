@@ -523,16 +523,19 @@ export function registerSupervisorRoutes(
     {
       schema: {
         tags: ['Supervisor'],
-        summary: "Every request in the block (or, for the Director, every block) for today or the last 7 or 30 days, oldest first, for the Excel download",
-        querystring: windowQuerySchema,
+        summary: "Every request in the block (or, for the Director, every block) for the same range as /supervisor/analytics (days, or from/to India dates), oldest first, for the Excel download",
+        querystring: analyticsQuerySchema,
         response: { 200: z.object({ days: z.number().int(), items: z.array(reportItemSchema) }) },
       },
     },
     async (request) => {
       const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
-      const { days, blockId } = request.query;
+      const { blockId } = request.query;
+      // Same range as the analytics, so the Request Records sheet matches the dashboard.
+      const range = resolveAnalyticsRange(request.query);
+      const days = Math.max(1, Math.round((range.to.getTime() - range.from.getTime()) / 86_400_000));
       const rows = await prisma.request.findMany({
-        where: { ...staffBlockWhere(session, blockId), createdAt: { gte: windowStart(days) } },
+        where: { ...staffBlockWhere(session, blockId), createdAt: { gte: range.from, lte: range.to } },
         orderBy: { createdAt: 'asc' },
         take: 5_000,
         select: {

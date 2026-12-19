@@ -41,7 +41,7 @@ export default function Stats() {
   const getExcel = () =>
     data &&
     download.mutate(
-      { days, scope, blockId, insights: data, analytics: ops.data },
+      { days, scope, blockId, insights: data, analytics: ops.data, range: analyticsParams },
       { onSuccess: () => toast.success(t('Excel report downloaded')), onError: (e) => toast.error(e.message) },
     )
 
