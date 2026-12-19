@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, Sparkles, UserCheck } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -67,15 +67,6 @@ export default function RequestDetail() {
       ) : (
         <div className="space-y-4">
           <StatusTracker request={r} compact />
-          {r.assignedCleanerName && (
-            <Card className="flex items-center gap-3 border-emerald-200 bg-emerald-50/60">
-              <UserCheck className="size-5 text-emerald-700" aria-hidden />
-              <div className="text-sm">
-                <div className="text-xs font-semibold text-emerald-800">Assigned Cleaner</div>
-                <div className="font-bold text-stone-900">{r.assignedCleanerName}</div>
-              </div>
-            </Card>
-          )}
           {r.status === 'DONE' && r.completedByRole && (
             <Card className="text-sm">
               <span className="text-muted">Completed by: </span>

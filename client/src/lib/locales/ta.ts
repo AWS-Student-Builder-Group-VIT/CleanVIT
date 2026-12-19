@@ -382,6 +382,7 @@ export const ta: Record<string, string> = {
   "Housekeeper": "சுத்தம் செய்பவர்",
   "Housekeepers": "சுத்தம் செய்பவர்கள்",
   "Housekeepers, floor groups, cleaning slots and the activity log.": "சுத்தம் செய்பவர்கள், தளக் குழுக்கள், சுத்தம் செய்யும் நேரங்கள், செயல்பாட்டுப் பதிவு.",
+  "Staff accounts, floor groups, cleaning slots and the activity log.": "ஊழியர் கணக்குகள், தளக் குழுக்கள், சுத்தம் செய்யும் நேரங்கள், செயல்பாட்டுப் பதிவு.",
   "How every block is doing. Tap a block to see its requests.": "ஒவ்வொரு பிளாக்கின் நிலை. கோரிக்கைகளைப் பார்க்க பிளாக்கைத் தட்டவும்.",
   "I'm the MH Director": "நான் MH இயக்குநர்",
   "Import": "இறக்குமதி",
@@ -451,4 +452,5 @@ export const ta: Record<string, string> = {
   "{n} low (1-2 stars)": "{n} குறைவு (1-2 நட்சத்திரம்)",
   "{n} rows missing a column will be left out": "நெடுவரிசை இல்லாத {n} வரிசைகள் விடப்படும்",
   "{s} sup · {c} hk": "{s} மேற். · {c} சுத்.",
+  "{s} sup": "{s} மேற்பார்வையாளர்",
 }

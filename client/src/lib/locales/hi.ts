@@ -382,6 +382,7 @@ export const hi: Record<string, string> = {
   "Housekeeper": "सफ़ाई कर्मचारी",
   "Housekeepers": "सफ़ाई कर्मचारी",
   "Housekeepers, floor groups, cleaning slots and the activity log.": "सफ़ाई कर्मचारी, मंज़िल समूह, सफ़ाई के स्लॉट और गतिविधि लॉग।",
+  "Staff accounts, floor groups, cleaning slots and the activity log.": "स्टाफ़ अकाउंट, मंज़िल समूह, सफ़ाई के स्लॉट और गतिविधि लॉग।",
   "How every block is doing. Tap a block to see its requests.": "हर ब्लॉक का हाल। अनुरोध देखने के लिए ब्लॉक पर टैप करें।",
   "I'm the MH Director": "मैं MH डायरेक्टर हूँ",
   "Import": "इम्पोर्ट",
@@ -451,4 +452,5 @@ export const hi: Record<string, string> = {
   "{n} low (1-2 stars)": "{n} कम (1-2 स्टार)",
   "{n} rows missing a column will be left out": "{n} पंक्तियों में कॉलम कम हैं, वे छोड़ दी जाएँगी",
   "{s} sup · {c} hk": "{s} सुपरवाइज़र · {c} कर्मचारी",
+  "{s} sup": "{s} सुपरवाइज़र",
 }

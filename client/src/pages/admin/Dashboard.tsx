@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, Clock, Layers, Plus, Shield, Users } from 'lucide-react'
+import { Activity, Clock, Layers, Shield, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
@@ -13,10 +13,6 @@ export default function SuperadminDashboard() {
   const qc = useQueryClient()
   const token = session?.token ?? ''
   const [tab, setTab] = useState<Tab>('overview')
-
-  const [cleanerName, setCleanerName] = useState('')
-  const [cleanerUsername, setCleanerUsername] = useState('')
-  const [cleanerBlockId, setCleanerBlockId] = useState('')
 
   const [fgBlockId, setFgBlockId] = useState('A')
   const [fgName, setFgName] = useState('Floors 2-4')
@@ -51,23 +47,6 @@ export default function SuperadminDashboard() {
     enabled: !!token && tab === 'audit',
   })
 
-  const createCleaner = useMutation({
-    mutationFn: () =>
-      api.superadminCreateCleaner(token, {
-        name: cleanerName.trim(),
-        username: cleanerUsername.trim(),
-        blockId: cleanerBlockId || null,
-      }),
-    onSuccess: (res) => {
-      toast.success(`Cleaner created. Temp password: ${res.temporaryPassword}`)
-      setCleanerName('')
-      setCleanerUsername('')
-      void qc.invalidateQueries({ queryKey: ['sa-users'] })
-      void qc.invalidateQueries({ queryKey: ['sa-analytics'] })
-    },
-    onError: (e: Error) => toast.error(e.message),
-  })
-
   const toggleUser = useMutation({
     mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) => api.superadminToggleUser(token, id, isActive),
     onSuccess: () => {
@@ -98,7 +77,7 @@ export default function SuperadminDashboard() {
     <div className="min-w-0 text-stone-900">
       <header className="px-5 pt-6 md:px-10 md:pt-10">
         <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{t('Campus setup')}</h1>
-        <p className="text-sm text-muted">{t('Housekeepers, floor groups, cleaning slots and the activity log.')}</p>
+        <p className="text-sm text-muted">{t('Staff accounts, floor groups, cleaning slots and the activity log.')}</p>
       </header>
 
       <div className="max-w-6xl px-5 py-4 md:px-10 md:py-6">
@@ -106,7 +85,7 @@ export default function SuperadminDashboard() {
           {(
             [
               ['overview', 'Overview', Activity],
-              ['users', 'Users & Cleaners', Users],
+              ['users', 'Staff accounts', Users],
               ['floors', 'Floor Groups', Layers],
               ['slots', 'Time Slots', Clock],
               ['audit', 'Audit Logs', Shield],
@@ -132,7 +111,6 @@ export default function SuperadminDashboard() {
               ['Open / Active', analytics.pendingRequests],
               ['Completed', analytics.completedRequests],
               ['Uncleaned Reports', analytics.reportedUncleaned],
-              ['Active Cleaners', analytics.activeCleaners],
               ['Supervisors', analytics.activeSupervisors],
             ].map(([label, val]) => (
               <div key={String(label)} className="rounded-xl border border-stone-200 bg-white p-4">
@@ -145,42 +123,6 @@ export default function SuperadminDashboard() {
 
         {tab === 'users' && (
           <div className="space-y-6">
-            <div className="rounded-xl border border-stone-200 bg-white p-4">
-              <h3 className="mb-3 text-sm font-semibold">Provision New Cleaner</h3>
-              <div className="grid gap-3 sm:grid-cols-4">
-                <input
-                  value={cleanerName}
-                  onChange={(e) => setCleanerName(e.target.value)}
-                  placeholder="Full name (e.g. Ramesh Kumar)"
-                  className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
-                />
-                <input
-                  value={cleanerUsername}
-                  onChange={(e) => setCleanerUsername(e.target.value)}
-                  placeholder="Username (e.g. cleanRamesh)"
-                  className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
-                />
-                <select
-                  value={cleanerBlockId}
-                  onChange={(e) => setCleanerBlockId(e.target.value)}
-                  className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
-                >
-                  <option value="">All blocks</option>
-                  {blocks.map((b) => (
-                    <option key={b.id} value={b.id}>{b.name}</option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  disabled={!cleanerName.trim() || !cleanerUsername.trim() || createCleaner.isPending}
-                  onClick={() => createCleaner.mutate()}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#D85A30] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-                >
-                  <Plus className="size-4" /> Create Cleaner
-                </button>
-              </div>
-            </div>
-
             <div className="overflow-hidden rounded-xl border border-stone-200 bg-white">
               <table className="w-full text-left text-sm">
                 <thead className="bg-stone-50 text-xs uppercase text-stone-500">

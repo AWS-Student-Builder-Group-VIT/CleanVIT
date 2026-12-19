@@ -139,7 +139,8 @@ export function registerAuthRoutes(
       const hashToCheck = user?.passwordHash ?? (await getDummyHash());
       const passwordValid = await verifyPassword(hashToCheck, password);
 
-      if (!user || !user.passwordHash || user.role === 'STUDENT' || !user.isActive) {
+      // Housekeeper (CLEANER) accounts are switched off: supervisors assign housekeepers themselves.
+      if (!user || !user.passwordHash || user.role === 'STUDENT' || user.role === 'CLEANER' || !user.isActive) {
         throw Errors.unauthorized('Invalid username or password');
       }
 
