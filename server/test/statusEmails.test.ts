@@ -129,3 +129,54 @@ describe('EmailNotifier sends to the student', () => {
     expect([...logs.values()][0]).toEqual({ status: 'SKIPPED' });
   });
 });
+
+describe('EmailNotifier sends to every roommate', () => {
+  const logs = new Map<string, { status: string }>();
+  const mkUser = (email: string) => ({ emailEnc: encrypt(email), isActive: true });
+  const profiles = [
+    { roomId: 'room-1', status: 'VERIFIED', user: mkUser('rahul@vitstudent.ac.in') },
+    { roomId: 'room-1', status: 'VERIFIED', user: mkUser('amit@vitstudent.ac.in') },
+    { roomId: 'room-1', status: 'PENDING_APPROVAL', user: mkUser('pending@vitstudent.ac.in') },
+    { roomId: 'room-1', status: 'REJECTED', user: mkUser('rejected@vitstudent.ac.in') },
+    { roomId: 'room-1', status: 'VERIFIED', user: { emailEnc: encrypt('gone@vitstudent.ac.in'), isActive: false } },
+    { roomId: 'room-2', status: 'VERIFIED', user: mkUser('other@vitstudent.ac.in') },
+  ];
+  const prisma = {
+    request: {
+      findUnique: vi.fn().mockResolvedValue({
+        id: 'req-2', roomId: 'room-1', blockId: 'blk-1', createdById: 'stu-1', floor: 2,
+        serviceType: 'ROOM_CLEANING', slotStart: '10:00', slotEnd: '10:30', closeReason: null,
+        completedByRole: 'CLEANER', completedAt: new Date('2026-12-19T05:35:00Z'),
+        room: { id: 'room-1', number: '232', block: { name: 'M' } }, block: { name: 'M' },
+        assignedCleaner: { name: 'Ramesh Kumar' },
+      }),
+    },
+    studentProfile: {
+      findMany: vi.fn(async ({ where }: { where: { roomId: string; status: string } }) =>
+        profiles.filter((p) => p.roomId === where.roomId && p.status === where.status)),
+    },
+    user: { findUnique: vi.fn().mockResolvedValue(mkUser('rahul@vitstudent.ac.in')), findMany: vi.fn().mockResolvedValue([]) },
+    notificationLog: {
+      findUnique: vi.fn(async ({ where }: { where: { dedupeKey: string } }) => logs.get(where.dedupeKey) ?? null),
+      upsert: vi.fn(async ({ where, create }: { where: { dedupeKey: string }; create: { status: string } }) => {
+        logs.set(where.dedupeKey, { status: create.status });
+      }),
+    },
+  };
+
+  beforeEach(() => {
+    logs.clear();
+    sendMail.mockClear();
+    setEnv();
+  });
+
+  it('emails every approved student in the same block and room, once each, and nobody else', async () => {
+    const notifier = new EmailNotifier(prisma as never);
+    await notifier.notify('completed', { requestId: 'req-2', roomId: 'room-1' });
+    const to = sendMail.mock.calls.map((c) => c[0].to).sort();
+    expect(to).toEqual(['amit@vitstudent.ac.in', 'rahul@vitstudent.ac.in']);
+
+    await notifier.notify('completed', { requestId: 'req-2', roomId: 'room-1' });
+    expect(sendMail).toHaveBeenCalledTimes(2);
+  });
+});
