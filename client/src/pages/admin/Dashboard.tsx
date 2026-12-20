@@ -136,7 +136,9 @@ export default function SuperadminDashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
-                  {users.map((u) => (
+                  {users
+                    .filter((u) => u.role !== 'student')
+                    .map((u) => (
                     <tr key={u.id}>
                       <td className="px-4 py-3 font-medium">{u.name}</td>
                       <td className="px-4 py-3 uppercase text-xs font-semibold">{u.role}</td>
