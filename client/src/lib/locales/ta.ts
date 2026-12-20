@@ -629,5 +629,14 @@ export const ta: Record<string, string> = {
   "{left} left · about 3 a week": "{left} மீதம் · வாரத்துக்கு சுமார் 3",
   "Created": "உருவாக்கப்பட்டது",
   "Completed": "முடிந்தது",
+  "The student's slot has passed": "மாணவரின் நேரம் கடந்துவிட்டது",
+  "Pick a new time. The student will see it.": "புதிய நேரத்தைத் தேர்ந்தெடுக்கவும். மாணவர் அதைப் பார்ப்பார்.",
+  "Pick a new time for the student.": "மாணவருக்கு புதிய நேரத்தைத் தேர்ந்தெடுக்கவும்.",
+  "No slots left today. Pick tomorrow.": "இன்று நேரம் இல்லை. நாளையைத் தேர்ந்தெடுக்கவும்.",
+  "Your booked time has passed. Please request again and pick a new free slot.": "நீங்கள் பதிவு செய்த நேரம் கடந்துவிட்டது. மீண்டும் கோரிக்கை செய்து புதிய நேரத்தைத் தேர்ந்தெடுக்கவும்.",
+  "Asked the student to request again": "மாணவரை மீண்டும் கோரிக்கை செய்யச் சொல்லப்பட்டது",
+  "Ask student to request again": "மாணவரை மீண்டும் கோரிக்கை செய்யச் சொல்லவும்",
+  "{slot} is over, so nobody can be assigned to it. Ask the student to request again and pick a new free slot.": "{slot} முடிந்துவிட்டது, எனவே யாரையும் நியமிக்க முடியாது. மாணவரை மீண்டும் கோரிக்கை செய்து புதிய நேரத்தைத் தேர்ந்தெடுக்கச் சொல்லவும்.",
+  "Oldest first. Each block supervisor assigns their own requests.": "பழையவை முதலில். ஒவ்வொரு பிளாக் மேற்பார்வையாளரும் தங்கள் கோரிக்கைகளை நியமிப்பார்.",
 }
 
