@@ -164,7 +164,10 @@ export default function Dashboard() {
   const pickedBlock = useStaffBlock()
   const blocks = useBlocks().data ?? []
   // On "All blocks" each row says which block it is from.
-  const blockOf = (r: CleaningRequest) => (isDirector && !pickedBlock ? (blocks.find((b) => b.id === r.blockId)?.id ?? '') : undefined)
+  const blockOf = (r: CleaningRequest) =>
+    isDirector && !pickedBlock
+      ? (blocks.find((b) => b.id === r.blockId)?.name.replace(/-block$/i, '') ?? r.blockName?.replace(/-block$/i, '') ?? '')
+      : undefined
   const { signOut } = useAuth()
   const { canSwitch, currentName, switchBlock } = useSwitchBlock()
   const tab = useSupervisorTab()
