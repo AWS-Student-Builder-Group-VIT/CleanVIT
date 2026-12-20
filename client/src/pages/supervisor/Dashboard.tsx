@@ -11,7 +11,7 @@ import { cn, formatDay, formatRange, formatTime, localDate, minutesSince, waitin
 import { supervisorTabs, useSupervisorTab, useSwitchBlock } from '@/components/layouts'
 import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
 import { NotifyCard } from '@/components/NotifyCard'
-import { AssignSheet } from '@/components/AssignSheet'
+import { AssignSheet, slotEnded } from '@/components/AssignSheet'
 import { Stars } from '@/components/RatingPicker'
 import { Button, Logo, Page, Spinner, StatusPill } from '@/components/ui'
 
@@ -98,7 +98,7 @@ function Row({ r, now, base, blockLabel }: { r: CleaningRequest; now: number; ba
       {r.status === 'PENDING' && !isDirector && (
         <>
           <Button size="sm" className="mt-3 h-11 w-full md:w-auto md:px-8" onClick={() => setAssigning(true)}>
-            {t('Assign housekeeper')}
+            {slotEnded(r, now) ? t('Ask student to request again') : t('Assign housekeeper')}
           </Button>
           <AssignSheet request={assigning ? r : null} onClose={() => setAssigning(false)} />
         </>
@@ -243,7 +243,7 @@ export default function Dashboard() {
         <div>
           <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{t(tab === 'PENDING' ? 'Created requests' : tab === 'ASSIGNED' ? 'Assigned requests' : 'Completed requests')}</h1>
           <p className="text-sm text-muted">
-            {t(tab === 'PENDING' ? 'Oldest first. Call a housekeeper, then assign them here.' : tab === 'ASSIGNED' ? 'Waiting for the student to confirm.' : 'Cleaned, cancelled or closed. Newest first.')}
+            {t(tab === 'PENDING' ? (isDirector ? 'Oldest first. Each block supervisor assigns their own requests.' : 'Oldest first. Call a housekeeper, then assign them here.') : tab === 'ASSIGNED' ? 'Waiting for the student to confirm.' : 'Cleaned, cancelled or closed. Newest first.')}
           </p>
         </div>
         <button
