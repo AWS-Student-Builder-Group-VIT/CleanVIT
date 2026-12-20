@@ -13,7 +13,7 @@ import { Stars } from '@/components/RatingPicker'
 import { FeedbackThread } from '@/components/FeedbackThread'
 import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
 import { Timeline } from '@/components/StatusTracker'
-import { AssignSheet, WorkerCard } from '@/components/AssignSheet'
+import { AssignSheet, WorkerCard, slotEnded } from '@/components/AssignSheet'
 import { RoomUsageBar } from '@/components/RoomUsage'
 import { Button, Card, ErrorNote, Page, Sheet, Spinner, StatusPill, Textarea } from '@/components/ui'
 
@@ -109,7 +109,7 @@ export default function RequestView() {
             </Card>
             {!session.isDirector && r.status === 'PENDING' && (
               <Button size="lg" className="h-14 w-full" onClick={() => setAssigning(true)}>
-                {t('Mark as assigned')}
+                {slotEnded(r, now) ? t('Ask student to request again') : t('Mark as assigned')}
               </Button>
             )}
             {!session.isDirector && (r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING') && (
