@@ -714,7 +714,7 @@ export function registerSupervisorRoutes(
   );
 
   typedApp.get(
-    '/superadmin/analytics',
+    '/superadmin/operations-analytics',
     {
       schema: {
         tags: ['Superadmin'],

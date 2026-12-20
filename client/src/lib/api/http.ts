@@ -510,7 +510,7 @@ export const httpApi: Api = {
     if (params.from) qs.set('from', params.from)
     if (params.to) qs.set('to', params.to)
     if (params.blockId) qs.set('blockId', params.blockId)
-    return call<OperationsAnalytics>(`/superadmin/analytics?${qs.toString()}`)
+    return call<OperationsAnalytics>(`/superadmin/operations-analytics?${qs.toString()}`)
   },
   async supervisorReport(_token, days, blockId, range) {
     const qs = new URLSearchParams()
