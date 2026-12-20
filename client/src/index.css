@@ -83,9 +83,9 @@ button:not(:disabled):active,
 html[data-astryx-theme], [data-astryx-theme] {
     --font-family-body: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
     --font-family-heading: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
-    --color-accent: #17398f;
-    --color-accent-muted: #eef3fc;
-    --color-text-accent: #0f2a6b;
-    --color-icon-accent: #17398f;
+    --color-accent: #2e3191;
+    --color-accent-muted: #f2f3f8;
+    --color-text-accent: #22256d;
+    --color-icon-accent: #2e3191;
     --color-on-accent: #ffffff;
 }
