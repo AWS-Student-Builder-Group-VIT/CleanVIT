@@ -3,7 +3,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { requireRole } from '../../guards/requireRole.js';
-import { actingBlockId, DIRECTOR_ROLES, getSupervisorBlockId, isDirector, staffBlockWhere } from '../../guards/blockScope.js';
+import { actingBlockId, DIRECTOR_ROLES, getSupervisorBlockId, isDirector, staffBlockWhere, supervisorBlockWhere } from '../../guards/blockScope.js';
 import { Errors } from '../../lib/errors.js';
 import { toSkipTake } from '../../lib/pagination.js';
 import type { Notifier } from '../notifications/notifier.js';
@@ -315,7 +315,7 @@ export function registerSupervisorRoutes(
       },
     },
     async (request) => {
-      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      const session = requireRole(request, 'SUPERVISOR');
       const blockId = await actingBlockId(prisma, session, request.params.id);
       const updated = await transition(
         prisma,
@@ -347,7 +347,7 @@ export function registerSupervisorRoutes(
       },
     },
     async (request) => {
-      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      const session = requireRole(request, 'SUPERVISOR');
       const blockId = await actingBlockId(prisma, session, request.params.id);
       const updated = await transition(
         prisma,
@@ -519,17 +519,17 @@ export function registerSupervisorRoutes(
   );
 
   typedApp.get(
-    '/superadmin/report',
+    '/supervisor/report',
     {
       schema: {
-        tags: ['Superadmin'],
-        summary: 'Every request across blocks for the analytics range, oldest first, for Excel download',
+        tags: ['Supervisor'],
+        summary: "Every request in the block (or, for the Director, every block) for the same range as /supervisor/analytics (days, or from/to India dates), oldest first, for the Excel download",
         querystring: analyticsQuerySchema,
         response: { 200: z.object({ days: z.number().int(), items: z.array(reportItemSchema) }) },
       },
     },
     async (request) => {
-      const session = requireRole(request, ...DIRECTOR_ROLES);
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
       const { blockId } = request.query;
       // Same range as the analytics, so the Request Records sheet matches the dashboard.
       const range = resolveAnalyticsRange(request.query);
@@ -582,17 +582,17 @@ export function registerSupervisorRoutes(
   );
 
   typedApp.get(
-    '/superadmin/insights',
+    '/supervisor/insights',
     {
       schema: {
-        tags: ['Superadmin'],
-        summary: 'Numbers over the last 7 or 30 days: volume, speed, ratings, busy hours',
+        tags: ['Supervisor'],
+        summary: 'Numbers for the block over the last 7 or 30 days: volume, speed, ratings, busy hours',
         querystring: windowQuerySchema,
         response: { 200: insightsSchema },
       },
     },
     async (request) => {
-      const session = requireRole(request, ...DIRECTOR_ROLES);
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
       const { days, blockId } = request.query;
       const blockScope = staffBlockWhere(session, blockId);
       const since = windowStart(days);
@@ -659,17 +659,17 @@ export function registerSupervisorRoutes(
   );
 
   typedApp.get(
-    '/superadmin/stats',
+    '/supervisor/stats',
     {
       schema: {
-        tags: ['Superadmin'],
-        summary: 'Get cleaning statistics (Superadmin)',
+        tags: ['Supervisor'],
+        summary: 'Get cleaning statistics for the supervisor block',
         response: { 200: supervisorStatsSchema },
       },
     },
     async (request) => {
-      const session = requireRole(request, ...DIRECTOR_ROLES);
-      const blockScope = staffBlockWhere(session);
+      const session = requireRole(request, 'SUPERVISOR');
+      const blockScope = supervisorBlockWhere(session);
 
       const now = new Date();
       const startOfToday = new Date(
@@ -714,20 +714,20 @@ export function registerSupervisorRoutes(
   );
 
   typedApp.get(
-    '/superadmin/analytics',
+    '/supervisor/analytics',
     {
       schema: {
-        tags: ['Superadmin'],
+        tags: ['Supervisor'],
         summary: 'Detailed room, worker, category, time, and bottleneck analytics',
         querystring: analyticsQuerySchema,
       },
     },
     async (request) => {
-      const session = requireRole(request, ...DIRECTOR_ROLES);
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
       const { blockId } = request.query;
       const range = resolveAnalyticsRange(request.query);
       const blockScope = staffBlockWhere(session, blockId);
-      const scopedBlockId = blockId;
+      const scopedBlockId = isDirector(session) ? blockId : getSupervisorBlockId(session);
 
       const [rows, cleaners, rooms] = await Promise.all([
         prisma.request.findMany({
