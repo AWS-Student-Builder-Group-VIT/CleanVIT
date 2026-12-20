@@ -71,7 +71,7 @@ export function registerSuperadminRoutes(app: FastifyInstance, prisma: PrismaCli
     async (request) => {
       requireRole(request, 'SUPERADMIN', 'ADMIN');
       const users = await prisma.user.findMany({
-        where: request.query.role ? { role: request.query.role } : undefined,
+        where: request.query.role ? { role: request.query.role } : { role: { not: 'STUDENT' } },
         include: { block: { select: { name: true } } },
         orderBy: [{ role: 'asc' }, { createdAt: 'desc' }],
         take: 200,

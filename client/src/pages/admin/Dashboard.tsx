@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, Clock, Layers, Shield, Users } from 'lucide-react'
+import { Activity, Clock, GraduationCap, Layers, Shield, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { t } from '@/lib/i18n'
 
-type Tab = 'overview' | 'users' | 'floors' | 'slots' | 'audit'
+type Tab = 'overview' | 'users' | 'students' | 'floors' | 'slots' | 'audit'
 
 export default function SuperadminDashboard() {
   const { session } = useAuth()
@@ -30,6 +30,11 @@ export default function SuperadminDashboard() {
     queryKey: ['sa-users', token],
     queryFn: () => api.superadminUsers(token),
     enabled: !!token && tab === 'users',
+  })
+  const { data: studentsPage } = useQuery({
+    queryKey: ['sa-students', token],
+    queryFn: () => api.superadminStudents(token, { pageSize: 200 }),
+    enabled: !!token && tab === 'students',
   })
   const { data: floorGroups = [] } = useQuery({
     queryKey: ['sa-floor-groups', token],
@@ -86,6 +91,7 @@ export default function SuperadminDashboard() {
             [
               ['overview', 'Overview', Activity],
               ['users', 'Staff accounts', Users],
+              ['students', 'Students', GraduationCap],
               ['floors', 'Floor Groups', Layers],
               ['slots', 'Time Slots', Clock],
               ['audit', 'Audit Logs', Shield],
@@ -163,6 +169,47 @@ export default function SuperadminDashboard() {
                 </tbody>
               </table>
             </div>
+          </div>
+        )}
+
+        {tab === 'students' && (
+          <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-stone-50 text-xs uppercase text-stone-500">
+                <tr>
+                  <th className="px-4 py-3">Name</th>
+                  <th className="px-4 py-3">Reg No / Email</th>
+                  <th className="px-4 py-3">Block</th>
+                  <th className="px-4 py-3">Room</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {(studentsPage?.items ?? []).map((s) => (
+                  <tr key={s.id}>
+                    <td className="px-4 py-3 font-medium">{s.name}</td>
+                    <td className="px-4 py-3 text-stone-600">{s.regNo ? `${s.regNo}${s.email ? ` · ${s.email}` : ''}` : (s.email ?? '—')}</td>
+                    <td className="px-4 py-3 text-stone-600">{s.blockName ?? '—'}</td>
+                    <td className="px-4 py-3 text-stone-600">{s.roomNumber ?? '—'}</td>
+                    <td className="px-4 py-3">
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${s.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-500'}`}>
+                        {s.isActive ? 'Active' : 'Disabled'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() => toggleUser.mutate({ id: s.id, isActive: !s.isActive }, { onSuccess: () => void qc.invalidateQueries({ queryKey: ['sa-students'] }) })}
+                        className="text-xs font-semibold text-brand-700 hover:underline"
+                      >
+                        {s.isActive ? 'Deactivate' : 'Activate'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
 

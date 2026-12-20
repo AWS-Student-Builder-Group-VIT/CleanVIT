@@ -145,6 +145,7 @@ export default function App() {
         <Route path="requests" element={<Dashboard />} />
         <Route path="requests/:id" element={<RequestView />} />
         <Route path="stats" element={lazyPage(<Stats />)} />
+        <Route path="approvals" element={<Navigate to="/admin/requests" replace />} />
         <Route path="students" element={lazyPage(<Students />)} />
         <Route path="supervisors" element={lazyPage(<Supervisors />)} />
         <Route path="import" element={lazyPage(<Import />)} />
