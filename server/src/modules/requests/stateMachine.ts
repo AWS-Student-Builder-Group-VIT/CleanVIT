@@ -374,6 +374,15 @@ export async function transition(
         }
       }
 
+      // Nobody can be sent for a slot that has already ended; the student has to request again.
+      if (action === 'assign' && existing.slotDate && existing.slotEnd) {
+        const istNow = new Date(now.getTime() + IST_OFFSET_MS).toISOString();
+        const slotDay = existing.slotDate.toISOString().slice(0, 10);
+        if (slotDay < istNow.slice(0, 10) || (slotDay === istNow.slice(0, 10) && existing.slotEnd <= istNow.slice(11, 16))) {
+          throw Errors.conflict('SLOT_PASSED', 'This slot has already ended. Ask the student to request again');
+        }
+      }
+
       const updateData: Prisma.RequestUncheckedUpdateManyInput = {
         status: spec.to,
       };
