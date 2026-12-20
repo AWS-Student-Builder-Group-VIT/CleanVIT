@@ -38,7 +38,7 @@ function Row({ r, now, base, blockLabel }: { r: CleaningRequest; now: number; ba
     >
       <Link to={`${base}/requests/${r.id}`} className="block min-w-0">
         <div className="flex items-start gap-3">
-          <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-ink text-brand-500">
+          <div className="grid h-12 min-w-12 shrink-0 place-items-center rounded-2xl bg-ink px-1.5 text-brand-500">
             <span className="text-center leading-tight">
               {blockLabel && <span className="block text-[10px] font-bold uppercase opacity-70">{blockLabel}</span>}
               <span className="text-base font-extrabold">{r.roomNo}</span>
