@@ -11,6 +11,7 @@ export interface EmailTemplateContext {
   timeLabel: string;
   cleanerName?: string | null;
   completedByLabel?: string | null;
+  completedAtLabel?: string | null;
   reason?: string | null;
 }
 
@@ -29,7 +30,41 @@ function escapeHtml(text: string): string {
     .replaceAll("'", '&#39;');
 }
 
-function wrapHtml(title: string, badge: string, bodyRows: string, footerNote: string): string {
+const STAGES = ['Created', 'Assigned', 'Completed'] as const;
+
+/** Three-step strip (Created, Assigned, Completed). `step` is the stage this email is about. */
+function progressStrip(step: 0 | 1 | 2): string {
+  const cells = STAGES.map((label, i) => {
+    const reached = i <= step;
+    const bg = reached ? '#D85A30' : '#e7e5e4';
+    const fg = reached ? '#1c1917' : '#a8a29e';
+    return `<td style="width:33%;padding:0 3px;text-align:center;">
+        <div style="height:6px;border-radius:999px;background:${bg};"></div>
+        <div style="margin-top:6px;font-size:12px;font-weight:${i === step ? 700 : 500};color:${fg};">${i === step ? '&#9679; ' : ''}${label}</div>
+      </td>`;
+  }).join('');
+  return `<table style="width:100%;border-collapse:collapse;margin:0 0 18px;"><tr>${cells}</tr></table>`;
+}
+
+/** Formats a time the way students read it, in India time. */
+export function formatIst(date: Date): string {
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).format(date);
+}
+
+function wrapHtml(
+  title: string,
+  badge: string,
+  bodyRows: string,
+  footerNote: string,
+  step?: 0 | 1 | 2,
+): string {
   return `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8" /></head>
@@ -40,6 +75,7 @@ function wrapHtml(title: string, badge: string, bodyRows: string, footerNote: st
       <div style="font-size:18px;font-weight:700;margin-top:4px;">${escapeHtml(title)}</div>
     </div>
     <div style="padding:24px;">
+      ${step === undefined ? '' : progressStrip(step)}
       <div style="display:inline-block;padding:4px 10px;border-radius:999px;background:#fff7ed;color:#c2410c;font-size:12px;font-weight:600;margin-bottom:16px;">${escapeHtml(badge)}</div>
       <table style="width:100%;border-collapse:collapse;font-size:14px;">
         ${bodyRows}
@@ -68,11 +104,12 @@ export function renderEmailTemplate(
         subject: `CleanVIT: Cleaning request created (${ctx.locationLabel})`,
         html: wrapHtml(
           'Your cleaning request has been created',
-          'Status: Request Created',
+          'Status: Created',
           row('Location', ctx.locationLabel) +
             row('Service', ctx.serviceLabel) +
             row('Time', ctx.timeLabel),
-          "We'll notify you and your registered roommates as soon as a cleaner is assigned.",
+          "We'll email you again as soon as a cleaner is assigned.",
+          0,
         ),
       };
     case 'follow-up-request':
@@ -92,12 +129,13 @@ export function renderEmailTemplate(
         subject: `CleanVIT: Cleaner assigned (${ctx.locationLabel})`,
         html: wrapHtml(
           'A cleaner has been assigned to your request',
-          'Status: Cleaner Assigned',
+          'Status: Assigned',
           row('Cleaner', ctx.cleanerName || 'Assigned Housekeeper') +
             row('Location', ctx.locationLabel) +
             row('Service', ctx.serviceLabel) +
             row('Time', ctx.timeLabel),
-          'You can track your request live in CleanVIT.',
+          "We'll email you again once the cleaning is completed. You can also track it live in CleanVIT.",
+          1,
         ),
       };
     case 'completed':
@@ -108,8 +146,10 @@ export function renderEmailTemplate(
           'Status: Completed',
           row('Location', ctx.locationLabel) +
             row('Service', ctx.serviceLabel) +
+            (ctx.completedAtLabel ? row('Completed at', ctx.completedAtLabel) : '') +
             row('Completed by', ctx.completedByLabel || 'Student'),
           'Thank you for using CleanVIT. If anything was missed, you can report it directly from the app.',
+          2,
         ),
       };
     case 'report-uncleaned':
@@ -152,6 +192,8 @@ export class EmailNotifier implements Notifier {
   }
 
   async notify(event: NotificationEvent, payload: NotificationPayload): Promise<void> {
+    // Created and assigned only show in the app; the student is emailed when cleaning is completed.
+    if (event === 'new-request' || event === 'assign') return;
     const req = await this.prisma.request.findUnique({
       where: { id: payload.requestId },
       include: {
@@ -184,14 +226,16 @@ export class EmailNotifier implements Notifier {
       timeLabel,
       cleanerName: req.assignedCleaner?.name ?? null,
       completedByLabel,
+      completedAtLabel: formatIst(req.completedAt ?? new Date()),
       reason: req.closeReason,
     });
     if (!rendered) return;
 
-    const recipients = await this.resolveRecipients(event, req);
-    if (recipients.length === 0) return;
+    const found = await this.resolveRecipients(event, req);
+    if (found.length === 0) return;
 
     const env = getEnv();
+    const recipients = found;
     const transporter = this.getTransporter();
 
     for (const email of recipients) {
