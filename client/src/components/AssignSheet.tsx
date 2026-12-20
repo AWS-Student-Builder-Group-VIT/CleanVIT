@@ -2,11 +2,12 @@ import { BadgeCheck, Clock, DoorOpen, UserRound } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { t } from '@/lib/i18n'
-import { useAssignRequest } from '@/lib/queries'
+import { useAssignRequest, useNow, useSupervisorCancel } from '@/lib/queries'
 import { formatFreeTimes } from '@/lib/utils'
 import type { CleaningRequest, Worker } from '@/lib/types'
 import { Button, ErrorNote, Input, Sheet } from '@/components/ui'
 
+const REAPPLY_REASON = 'Your booked time has passed. Please request again and pick a new free slot.'
 const RECENT_MAX = 6
 const recentKey = (blockId: string) => `cleanvit-recent-workers-${blockId}`
 
@@ -29,6 +30,11 @@ function saveRecent(blockId: string, worker: Worker) {
   }
 }
 
+/** True once the request's booked slot has ended: nobody can be assigned to it any more. */
+export function slotEnded(r: CleaningRequest, now = Date.now()) {
+  return !!(r.slotDate && r.slotEnd && new Date(`${r.slotDate.slice(0, 10)}T${r.slotEnd}`).getTime() <= now)
+}
+
 /** The request's booked slot, or the student's free times for older requests. */
 function slotLabel(r: CleaningRequest) {
   return r.slotDate && r.slotStart && r.slotEnd
@@ -48,10 +54,26 @@ export function AssignSheet({ request, onClose }: { request: CleaningRequest | n
 
 function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: () => void }) {
   const assign = useAssignRequest()
+  const cancel = useSupervisorCancel()
   const [name, setName] = useState('')
   const [empId, setEmpId] = useState('')
   const [error, setError] = useState('')
   const [recent] = useState<Worker[]>(() => loadRecent(request.blockId))
+  const now = useNow(60_000)
+  const passed = slotEnded(request, now)
+
+  // Instead of picking a new time, send the request back so the student applies again.
+  const askReapply = () =>
+    cancel.mutate(
+      { id: request.id, reason: REAPPLY_REASON },
+      {
+        onSuccess: () => {
+          toast.success(t('Asked the student to request again'))
+          onClose()
+        },
+        onError: (err) => setError(err.message),
+      },
+    )
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -76,6 +98,30 @@ function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: (
         },
         onError: (err) => setError(err.message),
       },
+    )
+  }
+
+  if (passed) {
+    return (
+      <div>
+        <h2 className="text-2xl font-extrabold">{t("The student's slot has passed")}</h2>
+        <p className="mt-2 text-muted">
+          {t('{slot} is over, so nobody can be assigned to it. Ask the student to request again and pick a new free slot.', { slot: slotLabel(request) || t('Anytime') })}
+        </p>
+        {error && (
+          <div className="mt-4">
+            <ErrorNote message={error} />
+          </div>
+        )}
+        <div className="mt-6 space-y-3">
+          <Button size="lg" className="h-14" loading={cancel.isPending} onClick={askReapply}>
+            {t('Ask student to request again')}
+          </Button>
+          <Button size="lg" variant="secondary" type="button" onClick={onClose}>
+            {t('Cancel')}
+          </Button>
+        </div>
+      </div>
     )
   }
 
