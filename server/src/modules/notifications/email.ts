@@ -319,34 +319,31 @@ export class EmailNotifier implements Notifier {
   ): Promise<string[]> {
     const emails = new Set<string>();
 
-    // Room-level fan-out: all verified roommates in the same room.
+    const add = (enc: string | null | undefined, isActive: boolean | undefined) => {
+      if (!isActive || !enc) return;
+      try {
+        emails.add(decrypt(enc));
+      } catch {
+        // Skip malformed ciphertext
+      }
+    };
+
+    // Roommates are whoever picked the same block and room when they set up their profile (same
+    // roomId). Only approved (verified) roommates are told.
     if (req.roomId) {
       const profiles = await this.prisma.studentProfile.findMany({
         where: { roomId: req.roomId, status: 'VERIFIED' },
         include: { user: { select: { emailEnc: true, isActive: true } } },
       });
-      for (const p of profiles) {
-        if (p.user.isActive && p.user.emailEnc) {
-          try {
-            emails.add(decrypt(p.user.emailEnc));
-          } catch {
-            // Skip malformed ciphertext
-          }
-        }
-      }
-    } else {
-      const creator = await this.prisma.user.findUnique({
-        where: { id: req.createdById },
-        select: { emailEnc: true, isActive: true },
-      });
-      if (creator?.isActive && creator.emailEnc) {
-        try {
-          emails.add(decrypt(creator.emailEnc));
-        } catch {
-          // Skip malformed ciphertext
-        }
-      }
+      for (const p of profiles) add(p.user.emailEnc, p.user.isActive);
     }
+
+    // The student who made the request is always included, even if they have since left the room.
+    const creator = await this.prisma.user.findUnique({
+      where: { id: req.createdById },
+      select: { emailEnc: true, isActive: true },
+    });
+    add(creator?.emailEnc, creator?.isActive);
 
     if (event === 'report-uncleaned' && req.blockId) {
       const supervisors = await this.prisma.user.findMany({
