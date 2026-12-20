@@ -54,6 +54,7 @@ export interface StaffUser {
   username: string
   name: string
   blockId: string | null
+  blocks?: Block[]
 }
 
 export type Supervisor = StaffUser
@@ -311,11 +312,31 @@ export interface RoomChange {
 export interface SupervisorAccount {
   id: string
   username: string | null
+  email?: string | null
   name: string
   blockId: string | null
   blockName: string | null
+  blocks?: Block[]
   isActive: boolean
   mustChangePassword: boolean
+}
+
+export interface StudentAccount {
+  id: string
+  name: string
+  email: string | null
+  regNo: string | null
+  blockId: string | null
+  blockName: string | null
+  roomId: string | null
+  roomNumber: string | null
+  isActive: boolean
+  createdAt: string
+}
+
+export interface StudentImportSummary {
+  succeeded: number
+  failed: { row: number; email?: string; reason: string }[]
 }
 
 export interface ImportResult {

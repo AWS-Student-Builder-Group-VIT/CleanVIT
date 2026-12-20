@@ -53,12 +53,13 @@ enum ProfileSource {
 }
 
 model Block {
-  id          String       @id @default(uuid())
-  name        String       @unique
-  rooms       Room[]
-  users       User[]
-  floorGroups FloorGroup[]
-  requests    Request[]
+  id               String            @id @default(uuid())
+  name             String            @unique
+  rooms            Room[]
+  users            User[]
+  supervisorBlocks SupervisorBlock[]
+  floorGroups      FloorGroup[]
+  requests         Request[]
 }
 
 model FloorGroup {
@@ -117,6 +118,7 @@ model User {
   lockedUntil             DateTime?
   blockId                 String?
   block                   Block?              @relation(fields: [blockId], references: [id])
+  supervisorBlocks        SupervisorBlock[]
   isActive                Boolean             @default(true)
   createdAt               DateTime            @default(now())
   lastLoginAt             DateTime?
@@ -130,6 +132,16 @@ model User {
   pushSubscriptions       PushSubscription[]
   /// App language the user picked ("en", "hi", "ta"); used for notifications.
   language                String?
+}
+
+model SupervisorBlock {
+  userId  String
+  blockId String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  block   Block  @relation(fields: [blockId], references: [id], onDelete: Cascade)
+
+  @@id([userId, blockId])
+  @@index([blockId])
 }
 
 model StudentProfile {

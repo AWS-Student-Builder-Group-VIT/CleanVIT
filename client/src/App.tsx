@@ -16,11 +16,11 @@ import RequestDetail from '@/pages/student/RequestDetail'
 import Setup from '@/pages/student/Setup'
 import Dashboard from '@/pages/supervisor/Dashboard'
 import RequestView from '@/pages/supervisor/RequestView'
-import Approvals from '@/pages/staff/Approvals'
 
 // Only staff open these, so their code loads on first visit instead of with the app.
 const Stats = lazy(() => import('@/pages/supervisor/Stats'))
 const DirectorOverview = lazy(() => import('@/pages/director/Overview'))
+const Students = lazy(() => import('@/pages/director/Students'))
 const Supervisors = lazy(() => import('@/pages/director/Supervisors'))
 const Import = lazy(() => import('@/pages/director/Import'))
 const CampusSetup = lazy(() => import('@/pages/admin/Dashboard'))
@@ -128,8 +128,8 @@ export default function App() {
       >
         <Route index element={<Dashboard />} />
         <Route path="requests/:id" element={<RequestView />} />
-        <Route path="stats" element={lazyPage(<Stats />)} />
-        <Route path="approvals" element={<Approvals />} />
+        <Route path="stats" element={<Navigate to="/supervisor" replace />} />
+        <Route path="approvals" element={<Navigate to="/supervisor" replace />} />
       </Route>
       {/* The Superadmin's own sign-in link. */}
       <Route path="/director" element={session ? <Home0 /> : <Navigate to="/login?as=director" replace />} />
@@ -145,7 +145,7 @@ export default function App() {
         <Route path="requests" element={<Dashboard />} />
         <Route path="requests/:id" element={<RequestView />} />
         <Route path="stats" element={lazyPage(<Stats />)} />
-        <Route path="approvals" element={<Approvals />} />
+        <Route path="students" element={lazyPage(<Students />)} />
         <Route path="supervisors" element={lazyPage(<Supervisors />)} />
         <Route path="import" element={lazyPage(<Import />)} />
         <Route path="setup" element={lazyPage(<CampusSetup />)} />

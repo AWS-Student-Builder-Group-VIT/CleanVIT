@@ -4,7 +4,8 @@ import type {
   CleanerWorkload,
   DirectorOverview,
   ImportResult,
-  PendingProfile,
+  StudentAccount,
+  StudentImportSummary,
   SupervisorAccount,
   CleaningRequest,
   Feedback,
@@ -26,7 +27,6 @@ import type {
   TimeSlotConfig,
   RoomUsage,
 } from '@/lib/types'
-import { t } from '@/lib/i18n'
 import { ApiError, type Api } from './types'
 
 // Talks to Sohum's Fastify backend (/server in the repo). Shapes follow server/openapi.json.
@@ -66,6 +66,7 @@ interface ApiMe {
   name: string
   mustChangePassword: boolean
   block: { id: string; name: string } | null
+  blocks?: { id: string; name: string }[]
   profile: { roomId: string; blockId: string; blockName: string; roomNumber: string; status: Student['profileStatus'] } | null
 }
 
@@ -305,8 +306,13 @@ function toSession(me: ApiMe): Session {
   if (me.role === 'CLEANER') {
     return { token: COOKIE_TOKEN, role: 'cleaner', user: { id: me.id, username: '', name: me.name, blockId: me.block?.id ?? null } }
   }
-  if (me.role === 'SUPERVISOR' && me.block) {
-    return { token: COOKIE_TOKEN, role: 'supervisor', user: { id: me.id, username: '', name: me.name, blockId: me.block.id } }
+  if (me.role === 'SUPERVISOR') {
+    const blocks = (me.blocks && me.blocks.length > 0 ? me.blocks : me.block ? [me.block] : []).map((b) => ({ id: b.id, name: blockLabel(b.name) }))
+    return {
+      token: COOKIE_TOKEN,
+      role: 'supervisor',
+      user: { id: me.id, username: '', name: me.name, blockId: blocks[0]?.id ?? null, blocks },
+    }
   }
   if (me.role === 'SUPERADMIN' || me.role === 'ADMIN') {
     return { token: COOKIE_TOKEN, role: 'superadmin', user: { id: me.id, username: '', name: me.name, blockId: null } }
@@ -405,24 +411,6 @@ export const httpApi: Api = {
     return items.map((b) => ({ id: b.id, name: blockLabel(b.name) }))
   },
 
-  async updateProfile(_token, { blockId, roomNo }) {
-    const number = roomNo.trim().toUpperCase()
-    const { items } = await call<Page<{ id: string; number: string }>>(`/blocks/${blockId}/rooms`)
-    const room = items.find((r) => r.number.toUpperCase() === number)
-    if (!room) throw new ApiError(t("Room {room} isn't on this block's list. Check the number or pick another block.", { room: number }), 404)
-    try {
-      await call('/me/profile', { method: 'PUT', body: { roomId: room.id } })
-    } catch (err) {
-      if ((err as ApiError).code !== 'PROFILE_LOCKED') throw err
-      // An approved room can only change through the hostel office.
-      await call('/me/room-change', { method: 'POST', body: { requestedRoomId: room.id } })
-      throw new ApiError(t('Sent to the hostel office. Your room changes to {room} once they approve it.', { room: number }), 202, 'ROOM_CHANGE_SENT')
-    }
-    const s = await loadSession()
-    if (s.role !== 'student') throw new ApiError('Only students have a room.', 403)
-    return s.user
-  },
-
   async getTimetable() {
     return call<StudentTimetable | null>('/me/timetable')
   },
@@ -515,14 +503,14 @@ export const httpApi: Api = {
     return items
   },
 
-  supervisorInsights: (_token, days, blockId) => call<Insights>(`/supervisor/insights?days=${days}${blockQs(blockId, '&')}`),
+  supervisorInsights: (_token, days, blockId) => call<Insights>(`/superadmin/insights?days=${days}${blockQs(blockId, '&')}`),
   supervisorAnalytics: (_token, params) => {
     const qs = new URLSearchParams()
     if (params.days) qs.set('days', String(params.days))
     if (params.from) qs.set('from', params.from)
     if (params.to) qs.set('to', params.to)
     if (params.blockId) qs.set('blockId', params.blockId)
-    return call<OperationsAnalytics>(`/supervisor/analytics?${qs.toString()}`)
+    return call<OperationsAnalytics>(`/superadmin/analytics?${qs.toString()}`)
   },
   async supervisorReport(_token, days, blockId, range) {
     const qs = new URLSearchParams()
@@ -532,29 +520,12 @@ export const httpApi: Api = {
     } else qs.set('days', String(range?.days ?? days))
     if (blockId) qs.set('blockId', blockId)
     const { items } = await call<{ items: (ApiRequest & { studentName: string; blockName: string; cleanerName: string | null })[] }>(
-      `/supervisor/report?${qs.toString()}`,
+      `/superadmin/report?${qs.toString()}`,
     )
     return items.map((r) => ({ ...toRequest(r), studentName: r.studentName, blockName: r.blockName, assignedCleanerName: r.cleanerName }))
   },
 
   directorOverview: (_token, days) => call<DirectorOverview>(`/director/overview?days=${days}`),
-
-  async pendingProfiles() {
-    const { items } = await call<Page<PendingProfile>>('/admin/profiles?status=PENDING_APPROVAL&pageSize=100')
-    return items
-  },
-  async decideProfile(_token, userId, approve) {
-    await call(`/admin/profiles/${userId}/${approve ? 'approve' : 'reject'}`, { method: 'POST' })
-  },
-  async roomChanges() {
-    const { items } = await call<Page<{ id: string; userId: string; studentName: string; requestedBlockName: string; requestedRoomNumber: string; createdAt: string }>>(
-      '/admin/room-changes?pageSize=100',
-    )
-    return items.map((r) => ({ id: r.id, userId: r.userId, studentName: r.studentName, toBlock: r.requestedBlockName, toRoom: r.requestedRoomNumber, createdAt: r.createdAt }))
-  },
-  async decideRoomChange(_token, id, approve) {
-    await call(`/admin/room-changes/${id}/${approve ? 'approve' : 'reject'}`, { method: 'POST' })
-  },
 
   async supervisors() {
     const { items } = await call<Page<SupervisorAccount>>('/admin/supervisors')
@@ -567,6 +538,32 @@ export const httpApi: Api = {
   },
   importStudents: (_token, rows) => call<ImportResult>('/admin/students/import', { method: 'POST', body: { rows } }),
   importRooms: (_token, rows) => call<ImportResult>('/admin/rooms/import', { method: 'POST', body: { rows } }),
+
+  async superadminStudents(_token, params = {}) {
+    const qs = new URLSearchParams()
+    if (params.q) qs.set('q', params.q)
+    if (params.blockId) qs.set('blockId', params.blockId)
+    if (params.page) qs.set('page', String(params.page))
+    if (params.pageSize) qs.set('pageSize', String(params.pageSize))
+    return call<{ items: StudentAccount[]; page: number; pageSize: number; total: number }>(`/superadmin/students?${qs.toString()}`)
+  },
+  superadminCreateStudent: (_token, input) => call<StudentAccount>('/superadmin/students', { method: 'POST', body: input }),
+  superadminUpdateStudent: (_token, id, input) => call<StudentAccount>(`/superadmin/students/${id}`, { method: 'PATCH', body: input }),
+  async superadminDeleteStudent(_token, id) {
+    await call(`/superadmin/students/${id}`, { method: 'DELETE' })
+  },
+  superadminImportStudents: (_token, rows) => call<StudentImportSummary>('/superadmin/students/import', { method: 'POST', body: { rows } }),
+
+  async superadminSupervisors() {
+    const { items } = await call<Page<SupervisorAccount>>('/superadmin/supervisors')
+    return items
+  },
+  superadminCreateSupervisor: (_token, input) =>
+    call<SupervisorAccount & { temporaryPassword: string }>('/superadmin/supervisors', { method: 'POST', body: input }),
+  superadminUpdateSupervisor: (_token, id, input) => call<SupervisorAccount>(`/superadmin/supervisors/${id}`, { method: 'PATCH', body: input }),
+  async superadminDeleteSupervisor(_token, id) {
+    await call(`/superadmin/supervisors/${id}`, { method: 'DELETE' })
+  },
 
   assignRequest: async (_token, id, worker) =>
     toRequest(

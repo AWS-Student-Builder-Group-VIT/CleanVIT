@@ -38,11 +38,17 @@ export function useRequest(id: string) {
   return useQuery({ queryKey: keys.request(id), queryFn: () => api.getRequest(token, id), refetchInterval: LIVE })
 }
 
-/** The block the shared staff screens show: the supervisor's own, or the Director's pick ('' = all). */
+/** The block the shared staff screens show: the supervisor's picked block (or all assigned), or the Director's pick ('' = all). */
 export function useStaffBlock(): string | undefined {
   const { session } = useAuth()
   const [picked] = useDirectorBlock()
-  return session?.role === 'superadmin' ? picked || undefined : undefined
+  if (session?.role === 'superadmin') return picked || undefined
+  if (session?.role === 'supervisor') {
+    const blocks = session.user.blocks ?? []
+    if (picked && blocks.some((b) => b.id === picked)) return picked
+    return undefined
+  }
+  return undefined
 }
 
 /** All requests in the supervisor's block (the Director: the picked block, or all); pages filter by tab. */
@@ -141,40 +147,9 @@ export function useDirectorOverview(days: ReportDays) {
   return useQuery({ queryKey: ['requests', 'overview', days], queryFn: () => api.directorOverview(token, days), refetchInterval: 60_000 })
 }
 
-// ---------- warden controls (supervisor: own block; Director: all) ----------
-
-export function usePendingProfiles() {
-  const token = useToken()
-  return useQuery({ queryKey: ['approvals', 'profiles'], queryFn: () => api.pendingProfiles(token), refetchInterval: 60_000 })
-}
-
-export function useRoomChanges() {
-  const token = useToken()
-  return useQuery({ queryKey: ['approvals', 'rooms'], queryFn: () => api.roomChanges(token), refetchInterval: 60_000 })
-}
-
-/** How many approvals wait, for the badge in the menu. */
-export function useApprovalCount() {
-  const profiles = usePendingProfiles()
-  const rooms = useRoomChanges()
-  return (profiles.data?.length ?? 0) + (rooms.data?.length ?? 0)
-}
-
 function useInvalidate(...prefixes: string[]) {
   const qc = useQueryClient()
   return () => prefixes.forEach((p) => qc.invalidateQueries({ queryKey: [p] }))
-}
-
-export function useDecideProfile() {
-  const token = useToken()
-  const done = useInvalidate('approvals', 'requests')
-  return useMutation({ mutationFn: ({ userId, approve }: { userId: string; approve: boolean }) => api.decideProfile(token, userId, approve), onSuccess: done })
-}
-
-export function useDecideRoomChange() {
-  const token = useToken()
-  const done = useInvalidate('approvals')
-  return useMutation({ mutationFn: ({ id, approve }: { id: string; approve: boolean }) => api.decideRoomChange(token, id, approve), onSuccess: done })
 }
 
 // ---------- Superadmin only ----------
@@ -204,8 +179,77 @@ export function useSetUserActive() {
 
 export function useImportStudents() {
   const token = useToken()
-  const done = useInvalidate('approvals', 'requests')
+  const done = useInvalidate('students', 'requests')
   return useMutation({ mutationFn: (rows: StudentImportRow[]) => api.importStudents(token, rows), onSuccess: done })
+}
+
+export function useSuperadminStudents(params: { q?: string; blockId?: string; page?: number; pageSize?: number } = {}) {
+  const token = useToken()
+  return useQuery({
+    queryKey: ['students', params.q ?? '', params.blockId ?? '', params.page ?? 1, params.pageSize ?? 50],
+    queryFn: () => api.superadminStudents(token, params),
+  })
+}
+
+export function useCreateSuperadminStudent() {
+  const token = useToken()
+  const done = useInvalidate('students', 'requests')
+  return useMutation({
+    mutationFn: (input: { name: string; email: string; regNo?: string; block: string; room: string }) => api.superadminCreateStudent(token, input),
+    onSuccess: done,
+  })
+}
+
+export function useUpdateSuperadminStudent() {
+  const token = useToken()
+  const done = useInvalidate('students', 'requests')
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: { name?: string; email?: string; regNo?: string; block?: string; room?: string; isActive?: boolean } }) =>
+      api.superadminUpdateStudent(token, id, input),
+    onSuccess: done,
+  })
+}
+
+export function useDeleteSuperadminStudent() {
+  const token = useToken()
+  const done = useInvalidate('students', 'requests')
+  return useMutation({ mutationFn: (id: string) => api.superadminDeleteStudent(token, id), onSuccess: done })
+}
+
+export function useSuperadminImportStudents() {
+  const token = useToken()
+  const done = useInvalidate('students', 'requests')
+  return useMutation({ mutationFn: (rows: StudentImportRow[]) => api.superadminImportStudents(token, rows), onSuccess: done })
+}
+
+export function useSuperadminSupervisors() {
+  const token = useToken()
+  return useQuery({ queryKey: ['staff', 'superadmin-supervisors'], queryFn: () => api.superadminSupervisors(token) })
+}
+
+export function useCreateSuperadminSupervisor() {
+  const token = useToken()
+  const done = useInvalidate('staff', 'requests')
+  return useMutation({
+    mutationFn: (input: { name: string; username: string; email?: string; blockIds: string[] }) => api.superadminCreateSupervisor(token, input),
+    onSuccess: done,
+  })
+}
+
+export function useUpdateSuperadminSupervisor() {
+  const token = useToken()
+  const done = useInvalidate('staff', 'requests')
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: { name?: string; email?: string; blockIds?: string[]; isActive?: boolean } }) =>
+      api.superadminUpdateSupervisor(token, id, input),
+    onSuccess: done,
+  })
+}
+
+export function useDeleteSuperadminSupervisor() {
+  const token = useToken()
+  const done = useInvalidate('staff', 'requests')
+  return useMutation({ mutationFn: (id: string) => api.superadminDeleteSupervisor(token, id), onSuccess: done })
 }
 
 export function useImportRooms() {

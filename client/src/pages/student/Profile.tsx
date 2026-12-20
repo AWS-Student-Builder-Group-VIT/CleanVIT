@@ -1,48 +1,23 @@
 import { Download, LogOut, MapPin, RotateCcw } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
-import { api, type ApiError } from '@/lib/api'
+import { api } from '@/lib/api'
 import { resetMockDb } from '@/lib/api/mock'
 import { useAuth, useStudent } from '@/lib/auth'
 import { useInstallPrompt } from '@/lib/install'
 import { t } from '@/lib/i18n'
 import { useBlocks } from '@/lib/queries'
-import { LanguagePicker } from '@/components/LanguagePicker'
 import { Partners } from '@/components/Partners'
-import { Button, Card, Chip, ErrorNote, Input, Page } from '@/components/ui'
+import { Button, Card, Page } from '@/components/ui'
 import { blockName } from './Home'
 import TimetableManager from './TimetableManager'
 
 export default function Profile() {
   const { token, user } = useStudent()
-  const { setStudent, signOut } = useAuth()
+  const { signOut } = useAuth()
   const blocks = useBlocks()
   const { canInstall, standalone, install } = useInstallPrompt()
   const [activeTab, setActiveTab] = useState<'profile' | 'timetable'>('profile')
-  const [editing, setEditing] = useState(false)
-  const [blockId, setBlockId] = useState(user.blockId ?? '')
-  const [roomNo, setRoomNo] = useState(user.roomNo ?? '')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  const save = async (e: FormEvent) => {
-    e.preventDefault()
-    setBusy(true)
-    setError('')
-    try {
-      setStudent(await api.updateProfile(token, { blockId, roomNo }))
-      setEditing(false)
-      toast.success(t('Room updated'))
-    } catch (err) {
-      // Changing an approved room goes to the hostel office instead of happening now.
-      if ((err as ApiError).code === 'ROOM_CHANGE_SENT') {
-        setEditing(false)
-        toast.success((err as Error).message)
-      } else setError((err as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
 
   const initials = user.name
     .split(/\s+/)
@@ -99,49 +74,19 @@ export default function Profile() {
       {activeTab === 'profile' ? (
         <div id="profile-panel" role="tabpanel" aria-labelledby="profile-tab">
           <Card>
-        {editing ? (
-          <form onSubmit={save} className="space-y-4">
-            <div className="flex flex-wrap gap-2">
-              {blocks.data?.map((b) => (
-                <Chip key={b.id} selected={blockId === b.id} onClick={() => setBlockId(b.id)}>
-                  {b.name}
-                </Chip>
-              ))}
-            </div>
-            <label htmlFor="room" className="block text-sm font-semibold">
-              {t('Room number')}
-            </label>
-            <Input id="room" inputMode="numeric" value={roomNo} maxLength={5} onChange={(e) => setRoomNo(e.target.value)} />
-            {error && <ErrorNote message={error} />}
-            <div className="flex gap-2">
-              <Button type="submit" loading={busy}>
-                {t('Save')}
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
-                {t('Cancel')}
-              </Button>
-            </div>
-          </form>
-        ) : (
-          <div className="flex items-center gap-3">
-            <MapPin className="size-5 text-brand-500" aria-hidden />
-            <div className="flex-1">
-              <div className="text-xs font-semibold text-muted">{t('Your room')}</div>
-              <div className="font-bold">
-                {blockName(blocks.data, user.blockId)} · {user.roomNo}
+            <div className="flex items-center gap-3">
+              <MapPin className="size-5 text-brand-500" aria-hidden />
+              <div className="flex-1">
+                <div className="text-xs font-semibold text-muted">{t('Your room')}</div>
+                <div className="font-bold">
+                  {user.blockId && user.roomNo
+                    ? `${blockName(blocks.data, user.blockId)} · ${user.roomNo}`
+                    : t('Not assigned — contact the hostel office')}
+                </div>
+                <div className="mt-0.5 text-xs text-muted">{t('Room and block allocations are managed by the hostel office.')}</div>
               </div>
             </div>
-            <Button size="sm" variant="soft" onClick={() => setEditing(true)}>
-              {t('Change')}
-            </Button>
-          </div>
-        )}
           </Card>
-
-          <Card className="mt-4">
-        <div className="mb-3 text-xs font-semibold text-muted">{t('Language')}</div>
-        <LanguagePicker />
-      </Card>
 
       <div className="mt-6 space-y-3">
         {canInstall && (

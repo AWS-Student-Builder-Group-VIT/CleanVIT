@@ -9,6 +9,7 @@ export interface AuthUser {
   username: string | null;
   blockId: string | null;
   blockName: string | null;
+  blocks: Array<{ id: string; name: string }>;
   mustChangePassword: boolean;
   isActive: boolean;
   profile: {
@@ -68,7 +69,10 @@ export async function validateSession(
     include: {
       user: {
         include: {
-          block: { select: { name: true } },
+          block: { select: { id: true, name: true } },
+          supervisorBlocks: {
+            include: { block: { select: { id: true, name: true } } },
+          },
           profile: {
             include: {
               room: {
@@ -86,6 +90,17 @@ export async function validateSession(
   if (session.expiresAt <= now) return null;
   if (!session.user.isActive) return null;
 
+  const assignedMap = new Map<string, string>();
+  if (session.user.blockId && session.user.block?.name) {
+    assignedMap.set(session.user.blockId, session.user.block.name);
+  }
+  for (const sb of session.user.supervisorBlocks) {
+    assignedMap.set(sb.block.id, sb.block.name);
+  }
+  const blocks = Array.from(assignedMap.entries())
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
   return {
     id: session.id,
     userId: session.userId,
@@ -96,8 +111,9 @@ export async function validateSession(
       role: session.user.role,
       name: session.user.name,
       username: session.user.username,
-      blockId: session.user.blockId,
-      blockName: session.user.block?.name ?? null,
+      blockId: session.user.blockId ?? blocks[0]?.id ?? null,
+      blockName: session.user.block?.name ?? blocks[0]?.name ?? null,
+      blocks,
       mustChangePassword: session.user.mustChangePassword,
       isActive: session.user.isActive,
       profile: session.user.profile

@@ -2,17 +2,40 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { Errors } from '../lib/errors.js';
 import type { ValidatedSession } from '../lib/session.js';
 
-export function getSupervisorBlockId(session: ValidatedSession): string {
-  if (session.user.role !== 'SUPERVISOR' || !session.user.blockId) {
+export function getSupervisorBlockIds(session: ValidatedSession): string[] {
+  if (session.user.role !== 'SUPERVISOR') {
     throw Errors.notFound();
   }
-  return session.user.blockId;
+  const ids = session.user.blocks.map((b) => b.id);
+  if (ids.length === 0 && session.user.blockId) {
+    ids.push(session.user.blockId);
+  }
+  if (ids.length === 0) {
+    throw Errors.notFound();
+  }
+  return ids;
 }
 
-export function supervisorBlockWhere(session: ValidatedSession): Prisma.RequestWhereInput {
-  const blockId = getSupervisorBlockId(session);
+export function getSupervisorBlockId(session: ValidatedSession): string {
+  const ids = getSupervisorBlockIds(session);
+  return session.user.blockId ?? ids[0]!;
+}
+
+export function supervisorBlockWhere(
+  session: ValidatedSession,
+  requestedBlockId?: string,
+): Prisma.RequestWhereInput {
+  const allowedIds = getSupervisorBlockIds(session);
+  if (requestedBlockId) {
+    if (!allowedIds.includes(requestedBlockId)) {
+      throw Errors.notFound();
+    }
+    return {
+      OR: [{ blockId: requestedBlockId }, { room: { blockId: requestedBlockId } }],
+    };
+  }
   return {
-    OR: [{ blockId }, { room: { blockId } }],
+    OR: [{ blockId: { in: allowedIds } }, { room: { blockId: { in: allowedIds } } }],
   };
 }
 
@@ -24,22 +47,24 @@ export function isDirector(session: ValidatedSession): boolean {
 }
 
 /**
- * Requests a staff member may see. A supervisor: only their own block (any blockId they
- * pass is ignored). The Superadmin: every block, or just `blockId` when one is chosen.
+ * Requests a staff member may see. A supervisor: only their assigned block(s).
+ * The Superadmin: every block, or just `blockId` when one is chosen.
  */
 export function staffBlockWhere(session: ValidatedSession, blockId?: string): Prisma.RequestWhereInput {
   if (isDirector(session)) return blockId ? { OR: [{ blockId }, { room: { blockId } }] } : {};
-  return supervisorBlockWhere(session);
+  return supervisorBlockWhere(session, blockId);
 }
 
-/** The block an action on a request happens in: the supervisor's own, or (for the Director) the request's. */
+/** The block an action on a request happens in: the supervisor's own (or request's block if assigned), or (for the Director) the request's. */
 export async function actingBlockId(prisma: PrismaClient, session: ValidatedSession, requestId: string): Promise<string> {
-  if (!isDirector(session)) return getSupervisorBlockId(session);
   const found = await prisma.request.findUnique({
     where: { id: requestId },
     select: { blockId: true, room: { select: { blockId: true } } },
   });
   const blockId = found?.blockId ?? found?.room?.blockId;
   if (!blockId) throw Errors.notFound('Request not found');
+  if (isDirector(session)) return blockId;
+  const allowed = getSupervisorBlockIds(session);
+  if (!allowed.includes(blockId)) throw Errors.notFound('Request not found');
   return blockId;
 }

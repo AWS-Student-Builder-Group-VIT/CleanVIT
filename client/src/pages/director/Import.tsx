@@ -1,9 +1,9 @@
 import { CheckCircle2, FileUp, Upload } from 'lucide-react'
 import { useState, type ChangeEvent } from 'react'
 import { t } from '@/lib/i18n'
-import { useImportRooms, useImportStudents } from '@/lib/queries'
+import { useImportRooms, useSuperadminImportStudents } from '@/lib/queries'
 import { parseCsv } from '@/lib/csv'
-import type { ImportResult, StudentImportRow } from '@/lib/types'
+import type { ImportResult, StudentImportRow, StudentImportSummary } from '@/lib/types'
 import { Button, Card, ErrorNote, Page } from '@/components/ui'
 
 /** The server takes up to 5000 rows per call; bigger files go in parts. */
@@ -52,12 +52,13 @@ export default function Import() {
 }
 
 function Importer({ title, help, example, kind }: { title: string; help: string; example: string; kind: 'rooms' | 'students' }) {
-  const students = useImportStudents()
+  const students = useSuperadminImportStudents()
   const rooms = useImportRooms()
   const [file, setFile] = useState('')
   const [rows, setRows] = useState<Record<string, string>[]>([])
   const [error, setError] = useState('')
   const [result, setResult] = useState<ImportResult | null>(null)
+  const [studentSummary, setStudentSummary] = useState<StudentImportSummary | null>(null)
   const [busy, setBusy] = useState(false)
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -65,6 +66,7 @@ function Importer({ title, help, example, kind }: { title: string; help: string;
     e.target.value = ''
     if (!f) return
     setResult(null)
+    setStudentSummary(null)
     setError('')
     if (/\.xlsx?$/i.test(f.name)) return setError(t('That is an Excel file. Save it as CSV first (File > Save As > CSV).'))
     const parsed = parseCsv(await f.text())
@@ -78,15 +80,21 @@ function Importer({ title, help, example, kind }: { title: string; help: string;
     setBusy(true)
     setError('')
     const total: ImportResult = { created: 0, updated: 0, skipped: 0 }
+    const stuTotal: StudentImportSummary = { succeeded: 0, failed: [] }
     try {
       if (kind === 'rooms') {
         const all = toRooms(rows).filter((r) => r.block && r.number)
         for (let i = 0; i < all.length; i += CHUNK) add(total, await rooms.mutateAsync(all.slice(i, i + CHUNK)))
+        setResult(total)
       } else {
         const all = toStudents(rows).filter((r) => r.email && r.name && r.block && r.room).map((r) => ({ ...r, regNo: r.regNo || r.email.split('@')[0]! }))
-        for (let i = 0; i < all.length; i += CHUNK) add(total, await students.mutateAsync(all.slice(i, i + CHUNK)))
+        for (let i = 0; i < all.length; i += CHUNK) {
+          const part = await students.mutateAsync(all.slice(i, i + CHUNK))
+          stuTotal.succeeded += part.succeeded
+          stuTotal.failed.push(...part.failed.map((f) => ({ ...f, row: f.row + i })))
+        }
+        setStudentSummary(stuTotal)
       }
-      setResult(total)
       setRows([])
       setFile('')
     } catch (err) {
@@ -128,6 +136,23 @@ function Importer({ title, help, example, kind }: { title: string; help: string;
           <CheckCircle2 className="size-4 shrink-0" aria-hidden />
           {t('Done: {created} added, {updated} updated, {skipped} skipped', { created: result.created, updated: result.updated, skipped: result.skipped })}
         </p>
+      )}
+      {studentSummary && (
+        <div className="mt-3 space-y-2 rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-900">
+          <p className="flex items-center gap-2 font-semibold">
+            <CheckCircle2 className="size-4 shrink-0" aria-hidden />
+            {t('{succeeded} imported, {failed} failed', { succeeded: studentSummary.succeeded, failed: studentSummary.failed.length })}
+          </p>
+          {studentSummary.failed.length > 0 && (
+            <ul className="max-h-40 space-y-1 overflow-y-auto rounded-xl bg-white/80 p-2 text-xs text-red-700">
+              {studentSummary.failed.map((f, idx) => (
+                <li key={idx}>
+                  Row {f.row}{f.email ? ` (${f.email})` : ''}: {f.reason}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </Card>
   )

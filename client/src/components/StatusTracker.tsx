@@ -6,12 +6,12 @@ import { areasLabel, t } from '@/lib/i18n'
 import { useNow } from '@/lib/queries'
 import { StatusPill } from './ui'
 
-const STEPS = ['Created', 'Assigned', 'Cleaning', 'Completed'] as const
+const STEPS = ['Created', 'Assigned', 'Completed'] as const
 
 const copy: Record<RequestStatus, string> = {
   PENDING: 'Waiting for your supervisor to assign a housekeeper',
   ASSIGNED: 'Housekeeper assigned',
-  CLEANING_PENDING: 'Cleaning is currently in progress',
+  CLEANING_PENDING: 'Housekeeper assigned',
   DONE: 'Your room is clean',
   REPORTED_UNCLEANED: 'Reported as not cleaned satisfactorily',
   CANCELLED: 'You cancelled this request',
@@ -20,15 +20,14 @@ const copy: Record<RequestStatus, string> = {
 }
 
 function stepOf(r: CleaningRequest) {
-  if (r.status === 'DONE') return 3
-  if (r.status === 'CLEANING_PENDING') return 2
-  if (r.status === 'ASSIGNED' || (!isOpen(r.status) && r.assignedAt)) return 1
+  if (r.status === 'DONE') return 2
+  if (r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING' || (!isOpen(r.status) && r.assignedAt)) return 1
   return 0
 }
 
 /**
  * The request card: what and when first (that's what a student needs), then a labelled
- * 4-step tracker, then the housekeeper once one is assigned.
+ * 3-step tracker (Created -> Assigned -> Completed), then the housekeeper once one is assigned.
  */
 export function StatusTracker({ request, compact }: { request: CleaningRequest; compact?: boolean }) {
   const now = useNow(60_000)
@@ -56,7 +55,7 @@ export function StatusTracker({ request, compact }: { request: CleaningRequest; 
       {open && <p className="mt-0.5 text-sm text-brand-700">{t(copy[request.status])}</p>}
       {request.closeReason && <p className="mt-1 text-sm font-semibold text-brand-900">{t('Reason: {reason}', { reason: t(request.closeReason) })}</p>}
 
-      <ol className="mt-4 grid grid-cols-4" aria-label={t('Step {n} of 4', { n: step + 1 })}>
+      <ol className="mt-4 grid grid-cols-3" aria-label={t('Step {n} of 3', { n: step + 1 })}>
         {STEPS.map((label, i) => {
           const done = i < step || (i === step && request.status === 'DONE')
           const current = i === step && request.status !== 'DONE'
