@@ -1,12 +1,11 @@
-import { AlertTriangle, ArrowLeftRight, BarChart3, LogOut, MessageCircle, RefreshCw, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, LogOut, MessageCircle, RefreshCw } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useAuth, useStaff } from '@/lib/auth'
 import { BlockPicker } from '@/components/BlockPicker'
 import { areasLabel, t } from '@/lib/i18n'
-import { LanguagePicker } from '@/components/LanguagePicker'
-import { useApprovalCount, useBlockRequests, useBlocks, useNow, useStaffBlock } from '@/lib/queries'
+import { useBlockRequests, useBlocks, useNow, useStaffBlock } from '@/lib/queries'
 import { isOpen, tabOf, type CleaningRequest, type TabStatus } from '@/lib/types'
 import { cn, formatDay, formatRange, formatTime, localDate, minutesSince, waitingLabel } from '@/lib/utils'
 import { supervisorTabs, useSupervisorTab, useSwitchBlock } from '@/components/layouts'
@@ -162,13 +161,12 @@ function SlotUsage({ requests }: { requests: CleaningRequest[] }) {
 
 export default function Dashboard() {
   const { user, isDirector, base } = useStaff()
-  const approvals = useApprovalCount()
   const pickedBlock = useStaffBlock()
   const blocks = useBlocks().data ?? []
   // On "All blocks" each row says which block it is from.
   const blockOf = (r: CleaningRequest) => (isDirector && !pickedBlock ? (blocks.find((b) => b.id === r.blockId)?.id ?? '') : undefined)
   const { signOut } = useAuth()
-  const switchBlock = useSwitchBlock()
+  const { canSwitch, currentName, switchBlock } = useSwitchBlock()
   const tab = useSupervisorTab()
   const counts = useOutletContext<Record<TabStatus, number>>()
   const all = useBlockRequests()
@@ -186,36 +184,22 @@ export default function Dashboard() {
         <div className="flex min-w-0 items-center gap-2.5">
           <Logo className="size-9 shrink-0" />
           <div className="min-w-0">
-            <div className="text-xs font-medium truncate text-white/60">{t(isDirector ? 'Superadmin' : 'Supervisor')}</div>
-            <div className="truncate font-bold leading-tight">{isDirector ? t('All hostels') : user.name.replace(' supervisor', '')}</div>
+            <div className="text-xs font-medium truncate text-white/60">{t('Supervisor')}</div>
+            <div className="truncate font-bold leading-tight">{user.name.replace(' supervisor', '')}</div>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {!isDirector && <button onClick={switchBlock} className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-4 text-sm font-semibold text-white ring-1 ring-white/15">
-            <ArrowLeftRight className="size-4" aria-hidden />
-            {t('Switch block')}
-          </button>}
+          {canSwitch && (
+            <button onClick={switchBlock} className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-4 text-sm font-semibold text-white ring-1 ring-white/15">
+              <ArrowLeftRight className="size-4" aria-hidden />
+              {currentName}
+            </button>
+          )}
           <button onClick={signOut} aria-label={t('Sign out')} className="grid size-11 place-items-center rounded-full bg-white/10 text-white/80 ring-1 ring-white/15">
             <LogOut className="size-5" />
           </button>
         </div>
       </header>
-      )}
-      {!isDirector && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 md:hidden">
-          <LanguagePicker />
-          <div className="flex shrink-0 gap-2">
-            <Link to="/supervisor/approvals" className="relative flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 text-sm font-semibold text-ink ring-1 ring-line">
-              <ShieldCheck className="size-4" aria-hidden />
-              {t('Approvals')}
-              {approvals > 0 && <span className="min-w-5 rounded-full bg-red-500 px-1.5 text-center text-xs text-white tabular-nums">{approvals}</span>}
-            </Link>
-            <Link to="/supervisor/stats" className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 text-sm font-semibold text-ink ring-1 ring-line">
-              <BarChart3 className="size-4" aria-hidden />
-              {t('Stats')}
-            </Link>
-          </div>
-        </div>
       )}
       {isDirector && <BlockPicker className="mt-4 md:mt-10" />}
 
@@ -252,7 +236,7 @@ export default function Dashboard() {
 
       <div className="mt-8 flex items-end justify-between gap-4">
         <div>
-          <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{t(tab === 'PENDING' ? 'Pending requests' : tab === 'ASSIGNED' ? 'Assigned requests' : 'Closed requests')}</h1>
+          <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{t(tab === 'PENDING' ? 'Created requests' : tab === 'ASSIGNED' ? 'Assigned requests' : 'Completed requests')}</h1>
           <p className="text-sm text-muted">
             {t(tab === 'PENDING' ? 'Oldest first. Call a housekeeper, then assign them here.' : tab === 'ASSIGNED' ? 'Waiting for the student to confirm.' : 'Cleaned, cancelled or closed. Newest first.')}
           </p>

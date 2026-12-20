@@ -333,21 +333,6 @@ export const mockApi: Api = {
     return SEED_BLOCKS
   },
 
-  async updateProfile(token, { blockId, roomNo }) {
-    await wait()
-    const db = load()
-    const who = whoami(db, token)
-    if (who.role !== 'student') throw new ApiError('Only students have a room.', 403)
-    if (!SEED_BLOCKS.some((b) => b.id === blockId)) throw new ApiError('Pick a block from the list.')
-    if (!/^\d{1,4}[A-Za-z]?$/.test(roomNo.trim())) throw new ApiError('Enter a room number like 223.')
-    const s = db.students.find((x) => x.id === who.user.id)!
-    s.blockId = blockId
-    s.roomNo = roomNo.trim().toUpperCase()
-    s.profileStatus = 'VERIFIED'
-    save(db)
-    return s
-  },
-
   async getTimetable(token) {
     const db = load()
     const who = whoami(db, token)
@@ -1077,49 +1062,6 @@ export const mockApi: Api = {
     return { days, totals: summary(), blocks: SEED_BLOCKS.map((b) => ({ blockId: b.id, blockName: b.name, ...summary(b.id) })) }
   },
 
-  async pendingProfiles(token) {
-    await wait(120)
-    const db = load()
-    const who = whoami(db, token)
-    return db.students
-      .filter((s) => s.profileStatus === 'PENDING_APPROVAL' && s.blockId && wardenOf(who, s.blockId))
-      .map((s) => ({ userId: s.id, studentName: s.name, blockName: blockName(s.blockId!), roomNumber: s.roomNo ?? '', updatedAt: new Date().toISOString() }))
-  },
-
-  async decideProfile(token, userId, approve) {
-    await wait()
-    const db = load()
-    const who = whoami(db, token)
-    const s = db.students.find((x) => x.id === userId)
-    if (!s || !s.blockId || !wardenOf(who, s.blockId)) throw new ApiError('Request not found.', 404)
-    s.profileStatus = approve ? 'VERIFIED' : 'REJECTED'
-    save(db)
-  },
-
-  async roomChanges(token) {
-    await wait(120)
-    const db = load()
-    const who = whoami(db, token)
-    return db.roomChanges
-      .filter((c) => wardenOf(who, c.toBlockId) || wardenOf(who, db.students.find((s) => s.id === c.userId)?.blockId ?? ''))
-      .map((c) => ({ id: c.id, userId: c.userId, studentName: db.students.find((s) => s.id === c.userId)?.name ?? '', toBlock: blockName(c.toBlockId), toRoom: c.toRoom, createdAt: c.createdAt }))
-  },
-
-  async decideRoomChange(token, id, approve) {
-    await wait()
-    const db = load()
-    const who = whoami(db, token)
-    const c = db.roomChanges.find((x) => x.id === id)
-    const student = db.students.find((s) => s.id === c?.userId)
-    if (!c || !student || !(wardenOf(who, c.toBlockId) || wardenOf(who, student.blockId ?? ''))) throw new ApiError('Request not found.', 404)
-    if (approve) {
-      student.blockId = c.toBlockId
-      student.roomNo = c.toRoom
-    }
-    db.roomChanges = db.roomChanges.filter((x) => x.id !== id)
-    save(db)
-  },
-
   async supervisors(token) {
     await wait(100)
     const db = load()
@@ -1195,6 +1137,152 @@ export const mockApi: Api = {
     // The demo has no room list to fill; count what a real import would do.
     const known = rows.filter((r) => SEED_BLOCKS.some((b) => b.id.toLowerCase() === r.block.trim().toLowerCase() || b.name.toLowerCase() === r.block.trim().toLowerCase()))
     return { created: known.length, updated: 0, skipped: rows.length - known.length }
+  },
+
+  async superadminStudents(token, params = {}) {
+    await wait(80)
+    const db = load()
+    directorOnly(db, token)
+    const q = (params.q ?? '').trim().toLowerCase()
+    const items = db.students
+      .filter((s) => (!params.blockId || s.blockId === params.blockId) && (!q || s.name.toLowerCase().includes(q) || (s.email ?? '').toLowerCase().includes(q)))
+      .map((s) => ({
+        id: s.id,
+        name: s.name,
+        email: s.email,
+        regNo: null,
+        blockId: s.blockId,
+        blockName: s.blockId ? blockName(s.blockId) : null,
+        roomId: s.roomNo ? `${s.blockId}-${s.roomNo}` : null,
+        roomNumber: s.roomNo,
+        isActive: true,
+        createdAt: new Date().toISOString(),
+      }))
+    return { items, page: params.page ?? 1, pageSize: params.pageSize ?? 50, total: items.length }
+  },
+  async superadminCreateStudent(token, input) {
+    await wait(80)
+    const db = load()
+    directorOnly(db, token)
+    const b = SEED_BLOCKS.find((x) => x.id.toLowerCase() === input.block.trim().toLowerCase() || x.name.toLowerCase() === input.block.trim().toLowerCase())
+    if (!b) throw new ApiError('Block not found.', 404)
+    const student: Student = {
+      id: `stu-${db.nextId++}`,
+      name: input.name.trim(),
+      email: input.email.trim().toLowerCase(),
+      blockId: b.id,
+      roomNo: input.room.trim().toUpperCase(),
+      profileStatus: 'VERIFIED',
+    }
+    db.students.push(student)
+    save(db)
+    return {
+      id: student.id,
+      name: student.name,
+      email: student.email,
+      regNo: input.regNo ?? null,
+      blockId: student.blockId,
+      blockName: b.name,
+      roomId: `${b.id}-${student.roomNo}`,
+      roomNumber: student.roomNo,
+      isActive: true,
+      createdAt: new Date().toISOString(),
+    }
+  },
+  async superadminUpdateStudent(token, id, input) {
+    await wait(80)
+    const db = load()
+    directorOnly(db, token)
+    const s = db.students.find((x) => x.id === id)
+    if (!s) throw new ApiError('Student not found.', 404)
+    if (input.name) s.name = input.name.trim()
+    if (input.email) s.email = input.email.trim().toLowerCase()
+    if (input.block) {
+      const b = SEED_BLOCKS.find((x) => x.id.toLowerCase() === input.block!.trim().toLowerCase() || x.name.toLowerCase() === input.block!.trim().toLowerCase())
+      if (!b) throw new ApiError('Block not found.', 404)
+      s.blockId = b.id
+    }
+    if (input.room) s.roomNo = input.room.trim().toUpperCase()
+    save(db)
+    return {
+      id: s.id,
+      name: s.name,
+      email: s.email,
+      regNo: input.regNo ?? null,
+      blockId: s.blockId,
+      blockName: s.blockId ? blockName(s.blockId) : null,
+      roomId: s.roomNo ? `${s.blockId}-${s.roomNo}` : null,
+      roomNumber: s.roomNo,
+      isActive: input.isActive ?? true,
+      createdAt: new Date().toISOString(),
+    }
+  },
+  async superadminDeleteStudent(token, id) {
+    await wait(80)
+    const db = load()
+    directorOnly(db, token)
+    db.students = db.students.filter((x) => x.id !== id)
+    save(db)
+  },
+  async superadminImportStudents(token, rows) {
+    const res = await this.importStudents(token, rows)
+    return { succeeded: res.created + res.updated, failed: [] }
+  },
+  async superadminSupervisors(token) {
+    const list = await this.supervisors(token)
+    return list.map((s) => ({ ...s, email: s.username ? `${s.username}@vit.ac.in` : null, blocks: s.blockId ? [{ id: s.blockId, name: s.blockName ?? s.blockId }] : [] }))
+  },
+  async superadminCreateSupervisor(token, input) {
+    await wait(80)
+    const db = load()
+    directorOnly(db, token)
+    const id = `sup-${db.nextId++}`
+    const primary = input.blockIds[0] ?? null
+    const temporaryPassword = `Sup@${Math.floor(100000 + Math.random() * 900000)}`
+    const sup: SupAccount = { id, username: input.username.trim(), name: input.name.trim(), blockId: primary, password: temporaryPassword, isActive: true, mustChangePassword: true }
+    db.supervisors.push(sup)
+    save(db)
+    return {
+      id: sup.id,
+      username: sup.username,
+      email: input.email ? input.email.trim().toLowerCase() : null,
+      name: sup.name,
+      blockId: primary,
+      blockName: primary ? blockName(primary) : null,
+      blocks: input.blockIds.map((bid) => ({ id: bid, name: blockName(bid) })),
+      isActive: true,
+      mustChangePassword: true,
+      temporaryPassword,
+    }
+  },
+  async superadminUpdateSupervisor(token, id, input) {
+    await wait(80)
+    const db = load()
+    directorOnly(db, token)
+    const sup = db.supervisors.find((x) => x.id === id)
+    if (!sup) throw new ApiError('Supervisor not found.', 404)
+    if (input.name) sup.name = input.name.trim()
+    if (input.blockIds?.length) sup.blockId = input.blockIds[0]!
+    if (input.isActive !== undefined) sup.isActive = input.isActive
+    save(db)
+    return {
+      id: sup.id,
+      username: sup.username,
+      email: input.email ?? null,
+      name: sup.name,
+      blockId: sup.blockId,
+      blockName: sup.blockId ? blockName(sup.blockId) : null,
+      blocks: (input.blockIds ?? (sup.blockId ? [sup.blockId] : [])).map((bid) => ({ id: bid, name: blockName(bid) })),
+      isActive: sup.isActive,
+      mustChangePassword: false,
+    }
+  },
+  async superadminDeleteSupervisor(token, id) {
+    await wait(80)
+    const db = load()
+    directorOnly(db, token)
+    db.supervisors = db.supervisors.filter((x) => x.id !== id)
+    save(db)
   },
 
   // The demo has no server to send notifications from.

@@ -5,10 +5,10 @@ import type {
   CleanerWorkload,
   DirectorOverview,
   ImportResult,
-  PendingProfile,
   ReportDays,
-  RoomChange,
+  StudentAccount,
   StudentImportRow,
+  StudentImportSummary,
   SupervisorAccount,
   CleaningRequest,
   Feedback,
@@ -21,7 +21,6 @@ import type {
   Role,
   Session,
   SlotAvailabilityResponse,
-  Student,
   StudentTimetable,
   TimetableEntryInput,
   SuperadminAnalytics,
@@ -56,7 +55,6 @@ export interface Api {
   logout(token: string): Promise<void>
 
   getBlocks(): Promise<Block[]>
-  updateProfile(token: string, input: { blockId: string; roomNo: string }): Promise<Student>
   getTimetable(token: string): Promise<StudentTimetable | null>
   importTimetable(token: string, input: { sourceText: string; semester?: string }): Promise<StudentTimetable>
   saveTimetableEntries(token: string, entries: TimetableEntryInput[]): Promise<StudentTimetable>
@@ -110,19 +108,24 @@ export interface Api {
   /** Superadmin: every block side by side. */
   directorOverview(token: string, days: ReportDays): Promise<DirectorOverview>
 
-  /** Warden controls. Supervisors see their own block only; the Director sees all. */
-  pendingProfiles(token: string): Promise<PendingProfile[]>
-  decideProfile(token: string, userId: string, approve: boolean): Promise<void>
-  roomChanges(token: string): Promise<RoomChange[]>
-  decideRoomChange(token: string, id: string, approve: boolean): Promise<void>
-
-  /** Superadmin only: supervisor accounts and bulk imports. */
+  /** Superadmin only: supervisor accounts, students, and bulk imports. */
   supervisors(token: string): Promise<SupervisorAccount[]>
   createSupervisor(token: string, input: { username: string; name: string; blockId: string }): Promise<{ temporaryPassword: string }>
   resetSupervisorPassword(token: string, id: string): Promise<{ temporaryPassword: string }>
   setUserActive(token: string, id: string, isActive: boolean): Promise<void>
   importStudents(token: string, rows: StudentImportRow[]): Promise<ImportResult>
   importRooms(token: string, rows: { block: string; number: string }[]): Promise<ImportResult>
+
+  superadminStudents(token: string, params?: { q?: string; blockId?: string; page?: number; pageSize?: number }): Promise<{ items: StudentAccount[]; page: number; pageSize: number; total: number }>
+  superadminCreateStudent(token: string, input: { name: string; email: string; regNo?: string; block: string; room: string }): Promise<StudentAccount>
+  superadminUpdateStudent(token: string, id: string, input: { name?: string; email?: string; regNo?: string; block?: string; room?: string; isActive?: boolean }): Promise<StudentAccount>
+  superadminDeleteStudent(token: string, id: string): Promise<void>
+  superadminImportStudents(token: string, rows: StudentImportRow[]): Promise<StudentImportSummary>
+
+  superadminSupervisors(token: string): Promise<SupervisorAccount[]>
+  superadminCreateSupervisor(token: string, input: { name: string; username: string; email?: string; blockIds: string[] }): Promise<SupervisorAccount & { temporaryPassword: string }>
+  superadminUpdateSupervisor(token: string, id: string, input: { name?: string; email?: string; blockIds?: string[]; isActive?: boolean }): Promise<SupervisorAccount>
+  superadminDeleteSupervisor(token: string, id: string): Promise<void>
 
   /** Superadmin endpoints */
   superadminUsers(token: string, role?: Role): Promise<ManagedUser[]>

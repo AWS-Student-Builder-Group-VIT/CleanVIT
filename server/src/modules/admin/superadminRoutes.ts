@@ -9,6 +9,7 @@ import { generateTemporaryPassword, hashPassword } from '../../lib/password.js';
 import { revokeAllUserSessions } from '../../lib/session.js';
 import { DEFAULT_TIME_SLOTS } from '../requests/allocation.js';
 import { roleEnum } from '../requests/schemas.js';
+import { registerSuperadminDirectoryRoutes } from './studentRoutes.js';
 
 /** Creates the first Superadmin (SUPERADMIN) from env, if none exists. Returns true when it made one. */
 export async function bootstrapSuperadmin(prisma: PrismaClient): Promise<boolean> {
@@ -37,6 +38,7 @@ export async function bootstrapSuperadmin(prisma: PrismaClient): Promise<boolean
 
 export function registerSuperadminRoutes(app: FastifyInstance, prisma: PrismaClient): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
+  registerSuperadminDirectoryRoutes(app, prisma);
 
   typedApp.get(
     '/superadmin/users',

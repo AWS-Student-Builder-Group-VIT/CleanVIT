@@ -98,11 +98,11 @@ export default function Overview() {
               value={fmtMin(tot.avgAssignMinutes)}
               sub={tot.avgStudentResponseMinutes === null ? t('average') : t('Students reply in {time}', { time: fmtMin(tot.avgStudentResponseMinutes) })}
             />
-            <Link to="/admin/approvals" className="rounded-3xl bg-white p-4 ring-1 ring-line transition hover:ring-brand-300">
-              <div className="text-2xl font-extrabold tabular-nums">{tot.pendingApprovals}</div>
-              <div className="text-sm font-semibold text-muted">{t('Waiting for approval')}</div>
+            <Link to="/admin/students" className="rounded-3xl bg-white p-4 ring-1 ring-line transition hover:ring-brand-300">
+              <div className="text-2xl font-extrabold tabular-nums">{tot.supervisors}</div>
+              <div className="text-sm font-semibold text-muted">{t('Active supervisors')}</div>
               <div className="mt-1 flex items-center gap-1 text-xs font-semibold text-brand-700">
-                {t('Open approvals')}
+                {t('Manage students')}
                 <ChevronRight className="size-3.5" aria-hidden />
               </div>
             </Link>
@@ -122,8 +122,7 @@ export default function Overview() {
                     {th('avgRating', t('Rating'))}
                     {th('avgAssignMinutes', t('Wait to assign'))}
                     {th('avgStudentResponseMinutes', t('Student reply'))}
-                    <th scope="col" className="px-3 py-3 font-semibold">{t('Staff')}</th>
-                    <th scope="col" className="px-3 py-3 pr-5 font-semibold">{t('Approvals')}</th>
+                    <th scope="col" className="px-3 py-3 pr-5 font-semibold">{t('Staff')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -168,10 +167,9 @@ export default function Overview() {
                       </td>
                       <td className="px-3 py-3 tabular-nums">{fmtMin(b.avgAssignMinutes)}</td>
                       <td className="px-3 py-3 tabular-nums">{fmtMin(b.avgStudentResponseMinutes)}</td>
-                      <td className="px-3 py-3 text-muted">
+                      <td className="px-3 py-3 pr-5 text-muted">
                         {t('{s} sup', { s: b.supervisors })}
                       </td>
-                      <td className="px-3 py-3 pr-5 tabular-nums">{b.pendingApprovals || <span className="text-muted">0</span>}</td>
                     </tr>
                   ))}
                 </tbody>
