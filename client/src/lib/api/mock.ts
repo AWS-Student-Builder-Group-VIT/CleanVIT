@@ -811,6 +811,9 @@ export const mockApi: Api = {
     const r = db.requests.find((x) => x.id === id)
     if (!r || !wardenOf(who, r.blockId)) throw new ApiError('Request not found.', 404)
     if (r.status !== 'PENDING') throw new ApiError('This request is already assigned.', 409)
+    if (r.slotDate && r.slotEnd && new Date(`${r.slotDate.slice(0, 10)}T${r.slotEnd}`).getTime() <= Date.now()) {
+      throw new ApiError('This slot has already ended. Ask the student to request again.', 409, 'SLOT_PASSED')
+    }
     r.status = 'ASSIGNED'
     r.assignedAt = new Date().toISOString()
     r.workerName = worker?.name.trim() || null
