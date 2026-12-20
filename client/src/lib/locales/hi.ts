@@ -629,4 +629,14 @@ export const hi: Record<string, string> = {
   "{left} left · about 3 a week": "{left} बाकी · हफ़्ते में लगभग 3",
   "Created": "बनाया गया",
   "Completed": "पूरा हुआ",
+  "The student's slot has passed": "विद्यार्थी का समय निकल चुका है",
+  "Pick a new time. The student will see it.": "नया समय चुनें। विद्यार्थी इसे देखेगा।",
+  "Pick a new time for the student.": "विद्यार्थी के लिए नया समय चुनें।",
+  "No slots left today. Pick tomorrow.": "आज कोई स्लॉट नहीं बचा। कल चुनें।",
+  "Your booked time has passed. Please request again and pick a new free slot.": "आपका बुक किया हुआ समय निकल चुका है। कृपया दोबारा अनुरोध करें और नया खाली स्लॉट चुनें।",
+  "Asked the student to request again": "विद्यार्थी से दोबारा अनुरोध करने को कहा गया",
+  "Ask student to request again": "विद्यार्थी से दोबारा अनुरोध करने को कहें",
+  "{slot} is over, so nobody can be assigned to it. Ask the student to request again and pick a new free slot.": "{slot} बीत चुका है, इसलिए किसी को असाइन नहीं किया जा सकता। विद्यार्थी से दोबारा अनुरोध करने और नया खाली स्लॉट चुनने को कहें।",
+  "Oldest first. Each block supervisor assigns their own requests.": "सबसे पुराने पहले। हर ब्लॉक का सुपरवाइज़र अपने अनुरोध असाइन करता है।",
 }
+
