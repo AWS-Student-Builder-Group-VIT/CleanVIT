@@ -627,4 +627,6 @@ export const hi: Record<string, string> = {
   "{used} of {limit}": "{limit} में से {used}",
   "This room has used all its room cleanings for {year}.": "इस कमरे ने {year} की सारी सफ़ाई ले ली है।",
   "{left} left · about 3 a week": "{left} बाकी · हफ़्ते में लगभग 3",
+  "Created": "बनाया गया",
+  "Completed": "पूरा हुआ",
 }
