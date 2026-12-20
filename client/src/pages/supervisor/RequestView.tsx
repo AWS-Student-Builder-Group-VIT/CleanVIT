@@ -107,12 +107,12 @@ export default function RequestView() {
             <Card>
               <Timeline request={r} />
             </Card>
-            {r.status === 'PENDING' && (
+            {!session.isDirector && r.status === 'PENDING' && (
               <Button size="lg" className="h-14 w-full" onClick={() => setAssigning(true)}>
                 {t('Mark as assigned')}
               </Button>
             )}
-            {(r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING') && (
+            {!session.isDirector && (r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING') && (
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-2">
                   <Button
@@ -128,7 +128,7 @@ export default function RequestView() {
                 </div>
               </div>
             )}
-            {(r.status === 'PENDING' || r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING') && (
+            {!session.isDirector && (r.status === 'PENDING' || r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING') && (
               <Button size="lg" variant="ghost" className="w-full text-muted" onClick={() => setCancelOpen(true)}>
                 {t('Cancel this request')}
               </Button>

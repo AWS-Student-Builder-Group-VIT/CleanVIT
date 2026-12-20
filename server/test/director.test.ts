@@ -67,7 +67,7 @@ describe('Superadmin and block warden controls', () => {
     expect((await login('supX')).statusCode).toBe(200);
   });
 
-  it('lets the Director see and act on requests in every block', async () => {
+  it('lets the Superadmin see requests in every block but not act on them', async () => {
     const { a, h, reqA, reqB } = await campus();
 
     const all = await app.inject({ method: 'GET', url: '/supervisor/requests', headers: h.dir });
@@ -78,9 +78,15 @@ describe('Superadmin and block warden controls', () => {
     expect(onlyA.json().items.map((r: { id: string }) => r.id)).toEqual([reqA]);
 
     expect((await app.inject({ method: 'GET', url: `/supervisor/requests/${reqB}`, headers: h.dir })).statusCode).toBe(200);
-    const assigned = await app.inject({ method: 'POST', url: `/supervisor/requests/${reqB}/assign`, headers: h.dir, payload: { note: 'Director assigned' } });
-    expect(assigned.statusCode).toBe(200);
-    expect(assigned.json().status).toBe('ASSIGNED');
+    // The Superadmin only monitors: every request action is refused and nothing changes.
+    for (const action of ['assign', 'reassign', 'complete', 'could-not-complete', 'cancel']) {
+      const res = await app.inject({ method: 'POST', url: `/supervisor/requests/${reqB}/${action}`, headers: h.dir, payload: { reason: 'x', note: 'x' } });
+      expect(res.statusCode, action).toBeGreaterThanOrEqual(400);
+      expect(res.statusCode, action).toBeLessThan(500);
+    }
+    expect((await prisma.request.findUniqueOrThrow({ where: { id: reqB } })).status).toBe('PENDING');
+    // The block supervisor still can.
+    expect((await app.inject({ method: 'POST', url: `/supervisor/requests/${reqB}/assign`, headers: h.supB, payload: {} })).json().status).toBe('ASSIGNED');
 
     // A supervisor still only sees and acts on their own block, whatever blockId they send.
     const supList = await app.inject({ method: 'GET', url: `/supervisor/requests?blockId=${a.block.id}`, headers: h.supB });

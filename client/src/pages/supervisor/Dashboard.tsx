@@ -23,7 +23,9 @@ const empty: Record<TabStatus, { title: string; body: string }> = {
 
 function Row({ r, now, base, blockLabel }: { r: CleaningRequest; now: number; base: string; blockLabel?: string }) {
   const [assigning, setAssigning] = useState(false)
-  const late = r.status === 'PENDING' && minutesSince(r.createdAt, now) >= 30
+  // The Superadmin only monitors: no assigning from their view.
+  const { isDirector } = useStaff()
+  const late =r.status === 'PENDING' && minutesSince(r.createdAt, now) >= 30
 
   return (
     <motion.li
@@ -93,7 +95,7 @@ function Row({ r, now, base, blockLabel }: { r: CleaningRequest; now: number; ba
         )}
         <AutoCloseNote request={r} who="supervisor" className="mt-2" />
       </Link>
-      {r.status === 'PENDING' && (
+      {r.status === 'PENDING' && !isDirector && (
         <>
           <Button size="sm" className="mt-3 h-11 w-full md:w-auto md:px-8" onClick={() => setAssigning(true)}>
             {t('Assign housekeeper')}

@@ -315,7 +315,7 @@ export function registerSupervisorRoutes(
       },
     },
     async (request) => {
-      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      const session = requireRole(request, 'SUPERVISOR'); // the Superadmin only monitors: no request actions
       const blockId = await actingBlockId(prisma, session, request.params.id);
       const updated = await transition(
         prisma,
@@ -347,7 +347,7 @@ export function registerSupervisorRoutes(
       },
     },
     async (request) => {
-      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      const session = requireRole(request, 'SUPERVISOR'); // the Superadmin only monitors: no request actions
       const blockId = await actingBlockId(prisma, session, request.params.id);
       const updated = await transition(
         prisma,
@@ -378,7 +378,7 @@ export function registerSupervisorRoutes(
       },
     },
     async (request) => {
-      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      const session = requireRole(request, 'SUPERVISOR'); // the Superadmin only monitors: no request actions
       const blockId = await actingBlockId(prisma, session, request.params.id);
       const updated = await transition(prisma, request.params.id, 'supervisor-complete', {
         type: 'SUPERVISOR',
@@ -466,7 +466,7 @@ export function registerSupervisorRoutes(
       },
     },
     async (request) => {
-      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      const session = requireRole(request, 'SUPERVISOR'); // the Superadmin only monitors: no request actions
       const blockId = await actingBlockId(prisma, session, request.params.id);
       const updated = await transition(
         prisma,
@@ -498,7 +498,7 @@ export function registerSupervisorRoutes(
       },
     },
     async (request) => {
-      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      const session = requireRole(request, 'SUPERVISOR'); // the Superadmin only monitors: no request actions
       const blockId = await actingBlockId(prisma, session, request.params.id);
       const updated = await transition(
         prisma,
