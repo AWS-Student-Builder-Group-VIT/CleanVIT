@@ -6,10 +6,10 @@
 /* CleanVIT navy on top of Astryx's neutral theme: only its own tokens are changed. */
 @layer brand {
   [data-astryx-theme] {
-    --color-accent: #17398f;
-    --color-accent-muted: #eef3fc;
-    --color-text-accent: #0f2a6b;
-    --color-icon-accent: #17398f;
+    --color-accent: #2e3191;
+    --color-accent-muted: #f2f3f8;
+    --color-text-accent: #22256d;
+    --color-icon-accent: #2e3191;
     --color-on-accent: #ffffff;
   }
 }

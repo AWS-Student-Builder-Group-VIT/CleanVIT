@@ -9,17 +9,17 @@
 @theme {
   --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
 
-  /* VIT palette: navy is the brand colour (white text on it); gold is the small accent. */
-  --color-brand-50: #eef3fc;
-  --color-brand-100: #dbe6f9;
-  --color-brand-200: #b6cbf1;
-  --color-brand-300: #86a8e6;
-  --color-brand-400: #2f5fc0;
-  --color-brand-500: #17398f;
-  --color-brand-600: #12307a;
-  --color-brand-700: #0f2a6b;
-  --color-brand-800: #0b2350;
-  --color-brand-900: #071634;
+  /* VIT logo blue (#2E3191) is the brand colour (white text on it); gold is the small accent. */
+  --color-brand-50: #f2f3f8;
+  --color-brand-100: #e4e4f1;
+  --color-brand-200: #c4c5e0;
+  --color-brand-300: #9b9cca;
+  --color-brand-400: #5c5ea9;
+  --color-brand-500: #2e3191;
+  --color-brand-600: #282b80;
+  --color-brand-700: #22256d;
+  --color-brand-800: #1b1c54;
+  --color-brand-900: #111337;
 
   --color-gold-400: #e0a82e;
   --color-gold-500: #c9921a;
