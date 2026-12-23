@@ -360,6 +360,9 @@ export type RemoveOutcome = 'deleted' | 'turned_off'
 
 export interface StudentImportSummary {
   succeeded: number
+  created: number
+  updated: number
+  unchanged: number
   failed: { row: number; email?: string; reason: string }[]
 }
 

@@ -5,11 +5,12 @@ import { z } from 'zod';
 import { DIRECTOR_ROLES } from '../../guards/blockScope.js';
 import { requireRole } from '../../guards/requireRole.js';
 import { blindIndex, decrypt, encrypt } from '../../lib/crypto.js';
-import { AppError, Errors } from '../../lib/errors.js';
+import { Errors } from '../../lib/errors.js';
 import { paginationQuerySchema, toSkipTake } from '../../lib/pagination.js';
 import { generateTemporaryPassword, hashPassword } from '../../lib/password.js';
 import { revokeAllUserSessions } from '../../lib/session.js';
 import { findOpenRoom, requireOpenBlock } from '../blocks/campus.js';
+import { bulkImportStudents, IMPORT_BODY_LIMIT } from './bulkImport.js';
 
 function safeDecrypt(cipher: string | null): string | null {
   if (!cipher) return null;
@@ -53,30 +54,30 @@ export function registerSuperadminDirectoryRoutes(
       requireRole(request, ...DIRECTOR_ROLES);
       const { q, blockId, noRoom, page, pageSize } = request.query;
 
+      // Emails and reg nos are stored encrypted, so they match only when typed in full. Looked up
+      // on their own first: one query for everything is slow with a whole campus in the list.
+      const hash = q ? blindIndex(q) : '';
+      const exact = q
+        ? ((await prisma.user.findUnique({ where: { emailHash: hash }, select: { id: true } }))?.id ??
+          (await prisma.studentProfile.findUnique({ where: { regNoHash: hash }, select: { userId: true } }))?.userId)
+        : undefined;
+      // Otherwise a search with a number in it means a room, anything else a name.
+      const byRoom = !!q && !exact && noRoom !== 'true' && /\d/.test(q);
+      const room = {
+        ...(blockId ? { blockId } : {}),
+        ...(byRoom ? { number: { contains: q, mode: 'insensitive' as const } } : {}),
+      };
       const where = {
         role: 'STUDENT' as const,
-        ...(noRoom === 'true'
-          ? { profile: null, isActive: true }
-          : blockId
-            ? { profile: { room: { blockId } } }
-            : {}),
-        ...(q
-          ? {
-              OR: [
-                { name: { contains: q, mode: 'insensitive' as const } },
-                { profile: { room: { number: { contains: q, mode: 'insensitive' as const } } } },
-                // Stored encrypted, so these two only match when typed in full.
-                { emailHash: blindIndex(q.toLowerCase()) },
-                { profile: { regNoHash: blindIndex(q.toUpperCase()) } },
-              ],
-            }
-          : {}),
+        ...(noRoom === 'true' ? { profile: null, isActive: true } : blockId || byRoom ? { profile: { room } } : {}),
+        ...(exact ? { id: exact } : q && !byRoom ? { name: { contains: q, mode: 'insensitive' as const } } : {}),
       };
 
       const [rows, total] = await Promise.all([
         prisma.user.findMany({
           where,
-          orderBy: { createdAt: 'desc' },
+          // An import adds thousands at the same moment: the id keeps pages from overlapping.
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
           ...toSkipTake({ page, pageSize }),
           include: {
             profile: {
@@ -345,6 +346,7 @@ export function registerSuperadminDirectoryRoutes(
   typedApp.post(
     '/superadmin/students/import',
     {
+      bodyLimit: IMPORT_BODY_LIMIT,
       schema: {
         tags: ['Superadmin'],
         summary: 'Bulk upload students and block/room assignments with row-level validation summary',
@@ -366,104 +368,7 @@ export function registerSuperadminDirectoryRoutes(
     },
     async (request) => {
       const session = requireRole(request, ...DIRECTOR_ROLES);
-      let succeeded = 0;
-      const failed: Array<{ row: number; email?: string; reason: string }> = [];
-
-      for (let idx = 0; idx < request.body.rows.length; idx++) {
-        const raw = request.body.rows[idx]!;
-        const rowNum = idx + 1;
-        const email = raw.email.trim().toLowerCase();
-        const name = raw.name.trim();
-        const block = raw.block.trim().toUpperCase();
-        const roomNum = raw.room.trim().toUpperCase();
-        const regNo = raw.regNo.trim().toUpperCase();
-
-        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-          failed.push({ row: rowNum, email: raw.email, reason: 'Invalid or missing email' });
-          continue;
-        }
-        if (!name) {
-          failed.push({ row: rowNum, email, reason: 'Missing student name' });
-          continue;
-        }
-        if (!block || !roomNum) {
-          failed.push({ row: rowNum, email, reason: 'Missing block or room' });
-          continue;
-        }
-
-        try {
-          const room = await findOpenRoom(prisma, block, roomNum);
-          const emailHash = blindIndex(email);
-          const regNoHash = regNo ? blindIndex(regNo) : null;
-
-          const existing = await prisma.user.findUnique({
-            where: { emailHash },
-            select: { id: true, role: true },
-          });
-
-          if (existing && existing.role !== 'STUDENT') {
-            failed.push({ row: rowNum, email, reason: `Email belongs to ${existing.role}` });
-            continue;
-          }
-
-          await prisma.$transaction(async (tx) => {
-            await requireOpenBlock(tx, room.block.id);
-            const user = existing
-              ? await tx.user.update({
-                  where: { id: existing.id },
-                  data: { name, isActive: true },
-                })
-              : await tx.user.create({
-                  data: {
-                    role: 'STUDENT',
-                    name,
-                    emailEnc: encrypt(email),
-                    emailHash,
-                  },
-                });
-
-            await tx.studentProfile.upsert({
-              where: { userId: user.id },
-              create: {
-                userId: user.id,
-                regNoEnc: regNo ? encrypt(regNo) : null,
-                regNoHash,
-                roomId: room.id,
-                status: 'VERIFIED',
-                source: 'CSV',
-                decidedBy: session.userId,
-              },
-              update: {
-                regNoEnc: regNo ? encrypt(regNo) : null,
-                regNoHash,
-                roomId: room.id,
-                status: 'VERIFIED',
-                source: 'CSV',
-                decidedBy: session.userId,
-              },
-            });
-          });
-          succeeded++;
-        } catch (raw) {
-          const err = explainDuplicate(raw);
-          if (!(err instanceof AppError)) request.log.error({ err }, 'student import row failed');
-          failed.push({
-            row: rowNum,
-            email,
-            reason: err instanceof AppError ? err.message : 'Could not save this row',
-          });
-        }
-      }
-
-      await prisma.auditLog.create({
-        data: {
-          actorId: session.userId,
-          action: 'STUDENTS_BULK_IMPORT',
-          meta: { total: request.body.rows.length, succeeded, failedCount: failed.length },
-        },
-      });
-
-      return { succeeded, failed };
+      return bulkImportStudents(prisma, request.body.rows, session.userId);
     },
   );
 

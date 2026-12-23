@@ -587,7 +587,7 @@ export const httpApi: Api = {
   async deleteRoom(_token, id) {
     await call(`/superadmin/rooms/${id}`, { method: 'DELETE' })
   },
-  campusImportRooms: (_token, rows) => call('/superadmin/rooms/import', { method: 'POST', body: { rows } }),
+  campusImportRooms: (_token, rows, addBlocks) => call('/superadmin/rooms/import', { method: 'POST', body: { rows, addBlocks } }),
 
   assignRequest: async (_token, id, worker) =>
     toRequest(

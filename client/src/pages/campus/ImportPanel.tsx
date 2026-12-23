@@ -1,13 +1,30 @@
 import { CheckCircle2, FileUp, Upload } from 'lucide-react'
 import { useState, type ChangeEvent } from 'react'
+import { blockCode } from '@/lib/blocks'
 import { t } from '@/lib/i18n'
-import { useCampusImportRooms, useSuperadminImportStudents } from '@/lib/queries'
+import { useBlocks, useCampusImportRooms, useImportFinished, useSuperadminImportStudents } from '@/lib/queries'
 import { parseCsv } from '@/lib/csv'
 import type { StudentImportRow } from '@/lib/types'
 import { Button, Card, ErrorNote } from '@/components/ui'
 
-/** The server takes up to 5000 rows per call; bigger files go in parts. */
-const CHUNK = 5000
+/** Rows sent per call: small enough to finish quickly, so a slow connection never times out. */
+const CHUNK = 1000
+/** More failed rows than this are counted, not listed. */
+const SHOW_FAILED = 100
+const count = (n: number) => n.toLocaleString('en-IN')
+
+/** A dropped connection is tried once more; that is safe, as nothing is ever added twice. */
+async function withRetry<T>(send: () => Promise<T>): Promise<T> {
+  try {
+    return await send()
+  } catch (err) {
+    const status = (err as { status?: number }).status ?? 0
+    if (status >= 400 && status < 500 && status !== 429) throw err
+    // 429: too many calls this minute, so wait for the next one.
+    await new Promise((r) => setTimeout(r, status === 429 ? 60_000 : 2000))
+    return send()
+  }
+}
 
 const pick = (r: Record<string, string>, ...names: string[]) => names.map((n) => r[n]).find((v) => v) ?? ''
 
@@ -29,9 +46,11 @@ interface Parsed {
   students: Row<StudentImportRow>[]
   /** Rows with an empty column, left out before sending. */
   incomplete: Failure[]
+  twice: Failure[]
 }
 interface Result {
   added: number
+  updated: number
   skipped: number
   failed: Failure[]
 }
@@ -52,7 +71,7 @@ export default function ImportPanel() {
     <>
       <p className="max-w-3xl text-sm text-muted">{t('In Excel use File > Save As > CSV, then pick the file here. Running the same file again is safe: nothing is added twice.')}</p>
       <div className="mt-4 grid max-w-5xl gap-5 lg:grid-cols-2">
-        <Importer title={t('Rooms')} help={t('Columns: Block, Room. The block must already exist. Add rooms before students.')} example={'Block,Room\nA,101\nA,102\nB,1104'} kind="rooms" />
+        <Importer title={t('Rooms')} help={t('Columns: Block, Room. Add rooms before students.')} example={'Block,Room\nA,101\nA,102\nB,1104'} kind="rooms" />
         <Importer
           title={t('Students')}
           help={t('Columns: Reg No, Email, Name, Block, Room. The room must already exist. They are approved straight away, so they can request cleaning on first sign-in.')}
@@ -67,12 +86,20 @@ export default function ImportPanel() {
 function Importer({ title, help, example, kind }: { title: string; help: string; example: string; kind: 'rooms' | 'students' }) {
   const students = useSuperadminImportStudents()
   const rooms = useCampusImportRooms()
+  const finished = useImportFinished()
   const [file, setFile] = useState('')
   const [parsed, setParsed] = useState<Parsed | null>(null)
   const [error, setError] = useState('')
   const [result, setResult] = useState<Result | null>(null)
   const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(0)
+  const [addBlocks, setAddBlocks] = useState(false)
+  const blocks = useBlocks().data ?? []
   const ready = parsed ? (kind === 'rooms' ? parsed.rooms.length : parsed.students.length) : 0
+  // Spelled like the server does it: "k", "K-block" and "K block" are all block K.
+  const code = (name: string) => blockCode(name.trim().replace(/\s+block$/i, '')).toUpperCase()
+  const known = new Set(blocks.map((b) => code(b.name)))
+  const newBlocks = [...new Set((parsed?.rooms ?? []).map((r) => code(r.data.block)))].filter((b) => !known.has(b))
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]
@@ -81,6 +108,7 @@ function Importer({ title, help, example, kind }: { title: string; help: string;
     setResult(null)
     setError('')
     setParsed(null)
+    setAddBlocks(false)
     setFile('')
     if (/\.xlsx?$/i.test(f.name)) return setError(t('That is an Excel file. Save it as CSV first (File > Save As > CSV).'))
     const raw = parseCsv(await f.text())
@@ -88,29 +116,43 @@ function Importer({ title, help, example, kind }: { title: string; help: string;
     const s = sort(kind === 'students' ? raw.map(toStudent) : [])
     if (!r.ready.length && !s.ready.length) return setError(t('No rows with the right columns. Check the first row has the column names above.'))
     setFile(f.name)
-    setParsed({ rooms: r.ready, students: s.ready, incomplete: [...r.incomplete, ...s.incomplete] })
+    // Each part is checked by itself on the server, so look for repeats across the whole file here.
+    const seen = new Set<string>()
+    const twice: Failure[] = []
+    const unique = s.ready.filter(({ row, data }) => {
+      const email = data.email.toLowerCase()
+      if (!seen.has(email)) return seen.add(email)
+      twice.push({ row, who: email, reason: t('This email is in the file twice') })
+      return false
+    })
+    setParsed({ rooms: r.ready, students: unique, incomplete: [...r.incomplete, ...s.incomplete], twice })
   }
 
   const run = async () => {
     if (!parsed) return
     setBusy(true)
     setError('')
-    const total: Result = { added: 0, skipped: 0, failed: [...parsed.incomplete] }
+    setDone(0)
+    const total: Result = { added: 0, updated: 0, skipped: 0, failed: [...parsed.incomplete, ...parsed.twice] }
     try {
       if (kind === 'rooms') {
         for (let i = 0; i < parsed.rooms.length; i += CHUNK) {
           const part = parsed.rooms.slice(i, i + CHUNK)
-          const res = await rooms.mutateAsync(part.map((r) => r.data))
+          const res = await withRetry(() => rooms.mutateAsync({ rows: part.map((r) => r.data), addBlocks }))
           total.added += res.created
           total.skipped += res.skipped
           total.failed.push(...res.failed.map((f) => ({ row: part[f.row - 1]!.row, reason: f.reason })))
+          setDone(i + part.length)
         }
       } else {
         for (let i = 0; i < parsed.students.length; i += CHUNK) {
           const part = parsed.students.slice(i, i + CHUNK)
-          const res = await students.mutateAsync(part.map((r) => r.data))
-          total.added += res.succeeded
+          const res = await withRetry(() => students.mutateAsync(part.map((r) => r.data)))
+          total.added += res.created
+          total.updated += res.updated
+          total.skipped += res.unchanged
           total.failed.push(...res.failed.map((f) => ({ row: part[f.row - 1]!.row, who: f.email, reason: f.reason })))
+          setDone(i + part.length)
         }
       }
       total.failed.sort((a, b) => a.row - b.row)
@@ -118,8 +160,9 @@ function Importer({ title, help, example, kind }: { title: string; help: string;
       setParsed(null)
       setFile('')
     } catch (err) {
-      setError((err as Error).message)
+      setError(`${(err as Error).message} ${t('Rows sent so far are saved. Press Import again to finish.')}`)
     } finally {
+      finished()
       setBusy(false)
     }
   }
@@ -135,36 +178,54 @@ function Importer({ title, help, example, kind }: { title: string; help: string;
       <label className="mt-4 flex h-11 cursor-pointer items-center justify-center gap-2 rounded-full bg-white px-5 text-[15px] font-semibold ring-1 ring-line focus-within:ring-2 focus-within:ring-brand-400 hover:bg-brand-50">
         <Upload className="size-4" aria-hidden />
         {file ? t('Pick another file') : t('Pick CSV file')}
-        <input type="file" accept=".csv,text/csv,.txt" className="sr-only" onChange={onFile} />
+        <input type="file" accept=".csv,text/csv,.txt" className="sr-only" disabled={busy} onChange={onFile} />
       </label>
       {parsed && (
         <div className="mt-3 rounded-2xl bg-brand-50 p-3 text-sm text-brand-900">
-          {t('{file}: {n} rows ready', { file, n: ready })}
+          {t('{file}: {n} rows ready', { file, n: count(ready) })}
           {parsed.incomplete.length > 0 && ` · ${t('{n} rows missing a column will be left out', { n: parsed.incomplete.length })}`}
         </div>
+      )}
+      {newBlocks.length > 0 && (
+        <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-2xl p-3 text-sm ring-1 ring-line">
+          <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand-600" checked={addBlocks} disabled={busy} onChange={(e) => setAddBlocks(e.target.checked)} />
+          <span>
+            <span className="font-semibold">{newBlocks.length === 1 ? t('Add 1 new block') : t('Add {n} new blocks', { n: newBlocks.length })}</span>
+            <span className="block text-muted">{t('Not in CleanVIT yet: {list}. Without the tick, their rooms are left out.', { list: newBlocks.slice(0, 30).join(', ') })}</span>
+          </span>
+        </label>
       )}
       {error && <div className="mt-3"><ErrorNote message={error} /></div>}
       {parsed && (
         <Button className="mt-3 w-full" loading={busy} onClick={run}>
-          {t('Import {n} rows', { n: ready })}
+          {t('Import {n} rows', { n: count(ready) })}
         </Button>
+      )}
+      {busy && (
+        <div className="mt-3">
+          <div className="h-2 overflow-hidden rounded-full bg-sand" role="progressbar" aria-label={t('Import progress')} aria-valuemin={0} aria-valuemax={ready} aria-valuenow={done}>
+            <div className="h-full rounded-full bg-brand-500 transition-[width]" style={{ width: `${ready ? (done / ready) * 100 : 0}%` }} />
+          </div>
+          <p className="mt-1.5 text-sm text-muted">{t('{done} of {n} done. Keep this page open.', { done: count(done), n: count(ready) })}</p>
+        </div>
       )}
       {result && (
         <div className="mt-3 space-y-2 rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-900">
           <p className="flex items-center gap-2 font-semibold">
             <CheckCircle2 className="size-4 shrink-0" aria-hidden />
             {kind === 'rooms'
-              ? t('{n} added, {skipped} already there, {failed} failed', { n: result.added, skipped: result.skipped, failed: result.failed.length })
-              : t('{succeeded} imported, {failed} failed', { succeeded: result.added, failed: result.failed.length })}
+              ? t('{n} added, {skipped} already there, {failed} failed', { n: count(result.added), skipped: count(result.skipped), failed: count(result.failed.length) })
+              : t('{created} added, {updated} updated, {same} already correct, {failed} failed', { created: count(result.added), updated: count(result.updated), same: count(result.skipped), failed: count(result.failed.length) })}
           </p>
           {result.failed.length > 0 && (
             <ul className="max-h-40 space-y-1 overflow-y-auto rounded-xl bg-white/80 p-2 text-xs text-red-700">
-              {result.failed.map((f, i) => (
+              {result.failed.slice(0, SHOW_FAILED).map((f, i) => (
                 <li key={i}>
                   {t('Row {n}', { n: f.row })}
                   {f.who ? ` (${f.who})` : ''}: {f.reason}
                 </li>
               ))}
+              {result.failed.length > SHOW_FAILED && <li>{t('and {n} more', { n: count(result.failed.length - SHOW_FAILED) })}</li>}
             </ul>
           )}
         </div>

@@ -1,0 +1,180 @@
+import { randomUUID } from 'node:crypto';
+import { Prisma, type PrismaClient } from '@prisma/client';
+import { getEnv } from '../../config/env.js';
+import { blindIndex, encrypt } from '../../lib/crypto.js';
+import { Errors } from '../../lib/errors.js';
+import { cleanBlockName, cleanRoomNumber } from '../blocks/campus.js';
+
+/** Room for a few thousand rows in one call; every other route keeps the small default. */
+export const IMPORT_BODY_LIMIT = 1024 * 1024;
+
+export interface BulkStudentRow {
+  regNo: string;
+  email: string;
+  name: string;
+  block: string;
+  room: string;
+}
+
+export interface BulkStudentResult {
+  succeeded: number;
+  created: number;
+  updated: number;
+  unchanged: number;
+  failed: { row: number; email?: string; reason: string }[];
+}
+
+/** Rooms of the open blocks named, found by block and room as people type them. */
+async function openRooms(prisma: PrismaClient, wanted: Set<string>) {
+  const all = await prisma.block.findMany({ where: { closedAt: null }, select: { id: true, name: true } });
+  const blocks = new Map(all.map((b) => [cleanBlockName(b.name), b.id]).filter(([name]) => wanted.has(name!)) as [string, string][]);
+  const rooms = await prisma.room.findMany({
+    where: { blockId: { in: [...blocks.values()] } },
+    select: { id: true, blockId: true, number: true },
+  });
+  const ids = new Map(rooms.map((r) => [`${r.blockId}|${cleanRoomNumber(r.number)}`, r.id]));
+  return { blocks, roomId: (block: string, number: string) => ids.get(`${blocks.get(block)}|${number}`) };
+}
+
+/**
+ * Adds or updates students, already approved, with their block and room. A row that can't be
+ * used is reported and the rest still go in. Sending the same rows again changes nothing.
+ * The room must already exist, so a typing mistake can't make a new block.
+ */
+export async function bulkImportStudents(prisma: PrismaClient, rows: BulkStudentRow[], actorId: string): Promise<BulkStudentResult> {
+  const run = () => importOnce(prisma, rows, actorId);
+  return run().catch((err: unknown) => {
+    // A student signed in for the first time halfway through: look again, now they exist.
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return run();
+    throw err;
+  });
+}
+
+async function importOnce(prisma: PrismaClient, rows: BulkStudentRow[], actorId: string): Promise<BulkStudentResult> {
+  const domains = getEnv().ALLOWED_EMAIL_DOMAINS;
+  const failed: BulkStudentResult['failed'] = [];
+  const seenEmail = new Set<string>();
+  const seenReg = new Set<string>();
+
+  const valid = rows.flatMap((raw, i) => {
+    const email = raw.email.trim().toLowerCase();
+    const name = raw.name.trim();
+    const block = cleanBlockName(raw.block);
+    const number = cleanRoomNumber(raw.room);
+    const regNo = raw.regNo.trim().toUpperCase();
+    const fail = (reason: string) => {
+      failed.push({ row: i + 1, ...(email ? { email } : {}), reason });
+      return [];
+    };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Invalid or missing email');
+    if (!domains.includes(email.split('@')[1]!)) return fail('Not a VIT email, so this student could never sign in');
+    if (!name) return fail('Missing student name');
+    if (!block || !number) return fail('Missing block or room');
+    if (name.length > 120 || block.length > 50 || number.length > 20 || regNo.length > 30) return fail('A value is too long');
+    if (seenEmail.has(email)) return fail('This email is in the file twice');
+    if (regNo && seenReg.has(regNo)) return fail('This reg no is in the file twice');
+    seenEmail.add(email);
+    if (regNo) seenReg.add(regNo);
+    return [{ row: i + 1, email, name, block, number, regNo, emailHash: blindIndex(email), regNoHash: regNo ? blindIndex(regNo) : null }];
+  });
+
+  const [users, regOwners, { blocks, roomId }] = await Promise.all([
+    prisma.user.findMany({
+      where: { emailHash: { in: valid.map((v) => v.emailHash) } },
+      select: { id: true, role: true, name: true, isActive: true, emailHash: true, profile: { select: { roomId: true, regNoHash: true, status: true } } },
+    }),
+    prisma.studentProfile.findMany({
+      where: { regNoHash: { in: valid.flatMap((v) => v.regNoHash ?? []) } },
+      select: { regNoHash: true, userId: true },
+    }),
+    openRooms(prisma, new Set(valid.map((v) => v.block))),
+  ]);
+  const userByEmail = new Map(users.map((u) => [u.emailHash, u]));
+  const ownerByReg = new Map(regOwners.map((p) => [p.regNoHash, p.userId]));
+
+  const usable = valid.filter((v) => {
+    const user = userByEmail.get(v.emailHash);
+    const owner = v.regNoHash ? ownerByReg.get(v.regNoHash) : undefined;
+    const reason =
+      user && user.role !== 'STUDENT'
+        ? 'This email belongs to a staff account'
+        : owner && owner !== user?.id
+          ? 'Another student already has this registration number'
+          : !blocks.has(v.block)
+            ? `There is no open block ${v.block}`
+            : !roomId(v.block, v.number)
+              ? `There is no room ${v.number} in block ${v.block}`
+              : null;
+    if (reason) failed.push({ row: v.row, email: v.email, reason });
+    return !reason;
+  });
+
+  const newUsers: Prisma.UserCreateManyInput[] = [];
+  const newProfiles: Prisma.StudentProfileCreateManyInput[] = [];
+  const changed: { id: string; name: string }[] = [];
+  const changedProfiles: { userId: string; roomId: string; regNoEnc: string | null; regNoHash: string | null }[] = [];
+  let updated = 0;
+
+  for (const v of usable) {
+    const user = userByEmail.get(v.emailHash);
+    const profile = { roomId: roomId(v.block, v.number)!, regNoEnc: v.regNo ? encrypt(v.regNo) : null, regNoHash: v.regNoHash };
+    const approved = { status: 'VERIFIED' as const, source: 'CSV' as const, decidedBy: actorId };
+    if (!user) {
+      const id = randomUUID();
+      newUsers.push({ id, role: 'STUDENT', name: v.name, emailEnc: encrypt(v.email), emailHash: v.emailHash });
+      newProfiles.push({ userId: id, ...profile, ...approved });
+      continue;
+    }
+    const p = user.profile;
+    const userDiffers = user.name !== v.name || !user.isActive;
+    // An empty reg no in the file never wipes one we already have.
+    const profileDiffers = !!p && (p.roomId !== profile.roomId || p.status !== 'VERIFIED' || (!!v.regNoHash && p.regNoHash !== v.regNoHash));
+    if (userDiffers) changed.push({ id: user.id, name: v.name });
+    if (!p) newProfiles.push({ userId: user.id, ...profile, ...approved });
+    else if (profileDiffers) changedProfiles.push({ userId: user.id, ...profile });
+    if (userDiffers || !p || profileDiffers) updated++;
+  }
+
+  const result: BulkStudentResult = {
+    succeeded: usable.length,
+    created: newUsers.length,
+    updated,
+    unchanged: usable.length - newUsers.length - updated,
+    failed: failed.sort((a, b) => a.row - b.row),
+  };
+
+  const usedBlocks = [...new Set(usable.map((v) => blocks.get(v.block)!))];
+  await prisma.$transaction(
+    async (tx) => {
+      // Keeps these blocks from being closed until the rows are in (closing locks the same rows).
+      const open = await tx.$queryRaw<unknown[]>`
+        SELECT id FROM "Block" WHERE id = ANY(${usedBlocks}::text[]) AND "closedAt" IS NULL ORDER BY id FOR SHARE`;
+      if (open.length !== usedBlocks.length) throw Errors.conflict('BLOCK_CLOSED', 'A block was closed during the import. Try again');
+      await tx.user.createMany({ data: newUsers });
+      await tx.studentProfile.createMany({ data: newProfiles });
+      // One statement each, so a file that moves a whole hostel is as quick as a new one.
+      await tx.$executeRaw`
+        UPDATE "User" u SET "name" = d.name, "isActive" = true
+        FROM unnest(${changed.map((c) => c.id)}::text[], ${changed.map((c) => c.name)}::text[]) AS d(id, name)
+        WHERE u.id = d.id`;
+      await tx.$executeRaw`
+        UPDATE "StudentProfile" p
+        SET "roomId" = d.room, "regNoEnc" = COALESCE(d.enc, p."regNoEnc"), "regNoHash" = COALESCE(d.hash, p."regNoHash"),
+            "status" = 'VERIFIED', "source" = 'CSV', "decidedBy" = ${actorId}, "updatedAt" = (now() AT TIME ZONE 'UTC')
+        FROM unnest(
+          ${changedProfiles.map((c) => c.userId)}::text[], ${changedProfiles.map((c) => c.roomId)}::text[],
+          ${changedProfiles.map((c) => c.regNoEnc)}::text[], ${changedProfiles.map((c) => c.regNoHash)}::text[]
+        ) AS d(id, room, enc, hash)
+        WHERE p."userId" = d.id`;
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: 'STUDENTS_BULK_IMPORT',
+          meta: { total: rows.length, succeeded: result.succeeded, created: result.created, updated, failedCount: failed.length },
+        },
+      });
+    },
+    { timeout: 20_000 },
+  );
+  return result;
+}
