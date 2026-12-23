@@ -3,7 +3,7 @@ import { t } from '@/lib/i18n'
 import { useBlocks } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
-/** The Superadmin's block filter: every block, or one. Shared by Overview and Requests. */
+/** The Superadmin's block filter: every block, or one. Used on the Overview. */
 export function BlockPicker({ className }: { className?: string }) {
   const [blockId, setBlockId] = useDirectorBlock()
   const blocks = useBlocks().data ?? []

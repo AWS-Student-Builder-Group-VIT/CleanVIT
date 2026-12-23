@@ -101,8 +101,8 @@ export function useSupervisor() {
 }
 
 /**
- * A block supervisor or the Superadmin. They share the request, stats and approvals screens;
- * `base` is where those screens live for this person, and the Director sees every block.
+ * A block supervisor or the Superadmin.
+ * `base` is where their screens start, and the Director sees every block.
  */
 export function useStaff() {
   const { session } = useAuth()

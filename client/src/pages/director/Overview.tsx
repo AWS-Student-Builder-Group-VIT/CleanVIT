@@ -1,6 +1,5 @@
-import { AlertTriangle, ArrowDownUp, ChevronRight, FileSpreadsheet, Star } from 'lucide-react'
+import { AlertTriangle, ArrowDownUp, FileSpreadsheet, Star } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { setDirectorBlock } from '@/lib/directorBlock'
 import { dateLocale, t } from '@/lib/i18n'
@@ -38,7 +37,7 @@ export default function Overview() {
       <header className="flex flex-wrap items-center gap-3 pt-6 md:pt-10">
         <div className="min-w-0 flex-1">
           <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{t('Overview')}</h1>
-          <p className="text-sm text-muted">{t('How every hostel is doing.')}</p>
+          <p className="text-sm text-muted">{t('How every block is doing. Tap a block to see its stats.')}</p>
         </div>
         <Button size="sm" variant="secondary" className="w-auto" onClick={() => setExcelOpen(true)}>
           <FileSpreadsheet className="size-4" aria-hidden />
@@ -117,13 +116,6 @@ function Body({ tot, blocks, insights, ops }: { tot: Totals; blocks: BlockOvervi
         />
         <Tile label={t('Wait to assign')} value={fmtMin(tot.avgAssignMinutes)} sub={tot.medianAssignMinutes === null ? undefined : t('average · usually {time}', { time: fmtMin(tot.medianAssignMinutes) })} />
       </div>
-
-      {!blocks && (
-        <Link to="/admin/requests" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline">
-          {t("See this block's requests")}
-          <ChevronRight className="size-4" aria-hidden />
-        </Link>
-      )}
 
       {ops.bottlenecks.length > 0 && (
         <Card className="bg-amber-50 ring-amber-200">
