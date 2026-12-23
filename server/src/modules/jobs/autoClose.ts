@@ -56,11 +56,26 @@ export async function runAutoClose(
     }
   }
 
-  // Pending requests nobody assigned get the same window, counted from when they were made.
-  const expired = await prisma.request.findMany({
-    // Never while its slot is still today or later (e.g. it just moved to its backup slot).
-    where: { status: 'PENDING', createdAt: { lt: cutoff }, OR: [{ slotDate: null }, { slotDate: { lt: istDateKey(new Date()) } }] },
+  const now = new Date();
+  const today = istDateKey(now);
+
+  // Expire PENDING requests whose booked slot duration has ended without assignment (and no pending backup slot),
+  // as well as legacy slotless PENDING requests past the AUTO_CLOSE_DAYS cutoff.
+  const pendingCandidates = await prisma.request.findMany({
+    where: {
+      status: 'PENDING',
+      OR: [
+        { createdAt: { lt: cutoff }, OR: [{ slotDate: null }, { slotDate: { lt: today } }] },
+        { backupSlotDate: null, slotDate: { not: null, lte: today }, slotEnd: { not: null } },
+      ],
+    },
     include: { room: { select: { blockId: true } } },
+  });
+  const expired = pendingCandidates.filter((req) => {
+    if (req.slotDate && req.slotEnd && !req.backupSlotDate) {
+      return slotEndInstant(req.slotDate, req.slotEnd) <= now;
+    }
+    return req.createdAt < cutoff;
   });
   let expiredCount = 0;
   for (const req of expired) {

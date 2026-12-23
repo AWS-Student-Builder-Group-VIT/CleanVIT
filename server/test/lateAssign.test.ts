@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@prisma/client', () => ({ Prisma: { PrismaClientKnownRequestError: class extends Error {} } }));
 
 import { transition } from '../src/modules/requests/stateMachine.js';
+import { slotEndInstant } from '../src/modules/jobs/autoClose.js';
 
 const istNow = () => new Date(Date.now() + 5.5 * 3600_000).toISOString();
 const actor = { type: 'SUPERVISOR' as const, userId: 'sup', blockId: 'b1' };
@@ -44,5 +45,10 @@ describe('assigning a request whose slot has ended', () => {
     const { prisma, updateMany } = fake(new Date(`${day}T00:00:00Z`), '10:15');
     await transition(prisma as never, 'r1', 'assign', actor, { workerName: 'A', workerEmpId: 'HK1' }).catch(() => undefined);
     expect(updateMany).toHaveBeenCalled();
+  });
+
+  it('computes slotEndInstant in IST for expiration checks', () => {
+    const ended = slotEndInstant(new Date('2026-12-22T00:00:00.000Z'), '11:00');
+    expect(ended.toISOString()).toBe('2026-12-22T05:30:00.000Z');
   });
 });
