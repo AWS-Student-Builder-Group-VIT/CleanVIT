@@ -15,7 +15,7 @@ export function BlockPicker({ className }: { className?: string }) {
       onClick={() => setBlockId(id)}
       className={cn(
         'h-9 shrink-0 rounded-full px-3.5 text-sm font-semibold transition',
-        blockId === id ? 'bg-brand-500 text-white' : 'bg-white text-ink ring-1 ring-line hover:bg-brand-50',
+        blockId === id ? 'bg-brand-500 text-ink' : 'bg-white text-ink ring-1 ring-line hover:bg-brand-50',
       )}
     >
       {label}

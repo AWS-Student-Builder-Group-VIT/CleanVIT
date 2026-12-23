@@ -52,7 +52,7 @@ export function VtopTutorial() {
               VTOP walkthrough
             </span>
             <span className="absolute inset-0 grid place-items-center">
-              <span className="grid size-14 place-items-center rounded-full bg-action-500 text-ink shadow-lg ring-4 ring-white/35 transition group-hover:scale-105">
+              <span className="grid size-14 place-items-center rounded-full bg-brand-500 text-ink shadow-lg ring-4 ring-white/35 transition group-hover:scale-105">
                 <Play className="ml-0.5 size-6 fill-current" aria-hidden />
               </span>
             </span>
@@ -63,7 +63,7 @@ export function VtopTutorial() {
 
           <div className="flex flex-col justify-center p-4 sm:p-5">
             <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-brand-700">
-              <span className="size-2 rounded-full bg-action-500" />
+              <span className="size-2 rounded-full bg-brand-500" />
               Quick guide
             </div>
             <h3 className="text-base font-extrabold tracking-tight text-ink sm:text-lg">
@@ -75,7 +75,7 @@ export function VtopTutorial() {
             <button
               type="button"
               onClick={() => { setPlaybackError(false); setOpen(true) }}
-              className="mt-4 inline-flex min-h-11 w-fit items-center gap-2 rounded-xl bg-action-500 px-4 py-2.5 text-sm font-bold text-ink transition hover:bg-action-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+              className="mt-4 inline-flex min-h-11 w-fit items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-bold text-ink transition hover:bg-brand-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
             >
               <Play className="size-4 fill-current" aria-hidden />
               Watch walkthrough

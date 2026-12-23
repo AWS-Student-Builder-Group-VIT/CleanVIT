@@ -15,7 +15,7 @@ export default defineConfig({
         name: 'CleanVIT',
         short_name: 'CleanVIT',
         description: 'Request and track hostel room cleaning at VIT Vellore.',
-        theme_color: '#0f1b33',
+        theme_color: '#161D26',
         background_color: '#ffffff',
         display: 'standalone',
         orientation: 'portrait',

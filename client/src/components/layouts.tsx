@@ -85,7 +85,7 @@ export function SupervisorLayout() {
         <div className="mb-8 flex items-center gap-3">
           <Logo className="size-9" />
           <div>
-            <div className="text-lg font-extrabold leading-tight">Clean<span className="text-brand-500">VIT</span></div>
+            <div className="text-lg font-extrabold leading-tight">Clean<span className="text-brand-700">VIT</span></div>
             <div className="text-xs font-medium text-muted">{user.name}</div>
           </div>
         </div>
@@ -150,7 +150,7 @@ export function DirectorLayout() {
         <div className="mb-8 flex items-center gap-3">
           <Logo className="size-9" />
           <div>
-            <div className="text-lg font-extrabold leading-tight">Clean<span className="text-brand-500">VIT</span></div>
+            <div className="text-lg font-extrabold leading-tight">Clean<span className="text-brand-700">VIT</span></div>
             <div className="text-xs font-medium text-muted">{subtitle}</div>
           </div>
         </div>
@@ -191,7 +191,7 @@ export function DirectorLayout() {
               to={to}
               end={end}
               className={({ isActive }) =>
-                cn('flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold ring-1 transition', isActive ? 'bg-brand-500 text-white ring-brand-500' : 'bg-white text-ink ring-line')
+                cn('flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold ring-1 transition', isActive ? 'bg-brand-500 text-ink ring-brand-500' : 'bg-white text-ink ring-line')
               }
             >
               <Icon className="size-4" aria-hidden />

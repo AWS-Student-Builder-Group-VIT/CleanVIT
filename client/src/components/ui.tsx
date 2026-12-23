@@ -11,7 +11,7 @@ const button = cva(
   {
     variants: {
       variant: {
-        primary: 'bg-brand-500 text-white hover:bg-brand-400 shadow-[0_6px_16px_-6px_rgba(46,49,145,0.45)]',
+        primary: 'bg-brand-500 text-ink hover:bg-brand-400 shadow-[0_6px_16px_-6px_rgba(255,153,0,0.55)]',
         secondary: 'bg-white text-ink ring-1 ring-line hover:bg-brand-50',
         soft: 'bg-brand-50 text-brand-800 hover:bg-brand-100',
         ghost: 'text-muted hover:bg-brand-50 hover:text-ink',
@@ -123,7 +123,7 @@ export function Chip({ selected, onClick, children }: { selected: boolean; onCli
       aria-pressed={selected}
       className={cn(
         'h-10 rounded-full px-4 text-sm font-semibold transition active:scale-95',
-        selected ? 'bg-brand-500 text-white' : 'bg-white text-muted ring-1 ring-line hover:text-ink',
+        selected ? 'bg-brand-500 text-ink' : 'bg-white text-muted ring-1 ring-line hover:text-ink',
       )}
     >
       {children}
@@ -177,7 +177,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
 
 export function Spinner({ className }: { className?: string }) {
   return (
-    <div className={cn('flex justify-center py-10 text-brand-500', className)}>
+    <div className={cn('flex justify-center py-10 text-brand-600', className)}>
       <Loader2 className="size-6 animate-spin" aria-label={t('Loading')} />
     </div>
   )

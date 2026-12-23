@@ -9,26 +9,23 @@
 @theme {
   --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
 
-  /* VIT logo blue (#2E3191) is the brand colour (white text on it); gold is the small accent. */
-  --color-brand-50: #f2f3f8;
-  --color-brand-100: #e4e4f1;
-  --color-brand-200: #c4c5e0;
-  --color-brand-300: #9b9cca;
-  --color-brand-400: #5c5ea9;
-  --color-brand-500: #2e3191;
-  --color-brand-600: #282b80;
-  --color-brand-700: #22256d;
-  --color-brand-800: #1b1c54;
-  --color-brand-900: #111337;
+  /* AWS Student Builder Group palette. Amber is the brand colour: put navy (ink)
+     text on it, never white. Blue, purple, mint and magenta each mark one status. */
+  --color-brand-50: #fff7eb;
+  --color-brand-100: #ffebcc;
+  --color-brand-200: #ffd699;
+  --color-brand-300: #ffc266;
+  --color-brand-400: #ffad33;
+  --color-brand-500: #ff9900;
+  --color-brand-600: #e08600;
+  --color-brand-700: #a35f00;
+  --color-brand-800: #7a4700;
+  --color-brand-900: #4d2c00;
 
-  --color-gold-400: #e0a82e;
-  --color-gold-500: #c9921a;
-  --color-gold-600: #b87a0a;
-
-  --color-ink: #0f1b33;
-  --color-muted: #5b6882;
-  --color-line: #d8e0ee;
-  --color-sand: #f3f6fb;
+  --color-ink: #161d26;
+  --color-muted: #545b64;
+  --color-line: #e3e5e8;
+  --color-sand: #f7f8fa;
 
   --color-aws-blue: #42b4ff;
   --color-aws-purple: #ad5cff;
@@ -78,14 +75,14 @@ button:not(:disabled):active,
   padding-top: var(--safe-top, max(env(safe-area-inset-top), 0px));
 }
 
-/* Astryx parts in CleanVIT's font and VIT navy. Left outside any layer on purpose:
+/* Astryx parts in CleanVIT's font and brand amber. Left outside any layer on purpose:
    Astryx's wrapper marks the whole page, and these must beat its own settings. */
 html[data-astryx-theme], [data-astryx-theme] {
     --font-family-body: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
     --font-family-heading: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
-    --color-accent: #2e3191;
-    --color-accent-muted: #f2f3f8;
-    --color-text-accent: #22256d;
-    --color-icon-accent: #2e3191;
-    --color-on-accent: #ffffff;
+    --color-accent: #ff9900;
+    --color-accent-muted: #fff7eb;
+    --color-text-accent: #a35f00;
+    --color-icon-accent: #e08600;
+    --color-on-accent: #161d26;
 }

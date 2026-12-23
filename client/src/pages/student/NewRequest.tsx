@@ -56,7 +56,7 @@ function DayPartTabs({ parts, active, onPick }: { parts: { key: DayPart; label: 
           onClick={() => onPick(p.key)}
           className={cn(
             'rounded-xl px-1 py-2 text-center transition',
-            active === p.key ? 'bg-brand-500 text-white' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
+            active === p.key ? 'bg-brand-500 text-ink' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
           )}
         >
           <span className="block text-xs font-bold">{t(p.label)}</span>
@@ -315,7 +315,7 @@ export default function NewRequest() {
                         onClick={() => (setError(''), setWing(w))}
                         className={cn(
                           'h-12 rounded-2xl text-sm font-bold transition active:scale-95',
-                          wing === w ? 'bg-brand-500 text-white' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
+                          wing === w ? 'bg-brand-500 text-ink' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
                         )}
                       >
                         {t(`Wing ${w}`)}
@@ -339,7 +339,7 @@ export default function NewRequest() {
                     onClick={() => (setError(''), setDustbinWing(w))}
                     className={cn(
                       'h-12 rounded-2xl text-sm font-bold transition active:scale-95',
-                      dustbinWing === w ? 'bg-brand-500 text-white' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
+                      dustbinWing === w ? 'bg-brand-500 text-ink' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
                     )}
                   >
                     {t(`Wing ${w}`)}
@@ -371,7 +371,7 @@ export default function NewRequest() {
                       }}
                       className={cn(
                         'rounded-full px-3 py-1 text-xs font-semibold',
-                        slotDate === d ? 'bg-brand-500 text-white' : 'bg-white text-muted ring-1 ring-line',
+                        slotDate === d ? 'bg-brand-500 text-ink' : 'bg-white text-muted ring-1 ring-line',
                       )}
                     >
                       {offset === 0 ? t('Today') : t('Tomorrow')}
