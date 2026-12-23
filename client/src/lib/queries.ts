@@ -1,9 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { useDirectorBlock } from '@/lib/directorBlock'
-import type { NewRequestInput, ReportRange, StudentImportRow, Worker } from '@/lib/types'
+import type { NewBlock, NewRequestInput, ReportRange, SlotLimit, StudentImportRow, Worker } from '@/lib/types'
 
 const LIVE = 15_000 // refresh lists every 15 s so new requests show up without reloading
 
@@ -162,17 +162,18 @@ export function useImportStudents() {
   return useMutation({ mutationFn: (rows: StudentImportRow[]) => api.importStudents(token, rows), onSuccess: done })
 }
 
-export function useSuperadminStudents(params: { q?: string; blockId?: string; page?: number; pageSize?: number } = {}) {
+export function useSuperadminStudents(params: { q?: string; blockId?: string; noRoom?: boolean; page?: number; pageSize?: number } = {}) {
   const token = useToken()
   return useQuery({
-    queryKey: ['students', params.q ?? '', params.blockId ?? '', params.page ?? 1, params.pageSize ?? 50],
+    queryKey: ['students', params.q ?? '', params.blockId ?? '', !!params.noRoom, params.page ?? 1, params.pageSize ?? 50],
     queryFn: () => api.superadminStudents(token, params),
+    placeholderData: keepPreviousData,
   })
 }
 
 export function useCreateSuperadminStudent() {
   const token = useToken()
-  const done = useInvalidate('students', 'requests')
+  const done = useInvalidate('students', 'requests', 'campus')
   return useMutation({
     mutationFn: (input: { name: string; email: string; regNo?: string; block: string; room: string }) => api.superadminCreateStudent(token, input),
     onSuccess: done,
@@ -181,7 +182,7 @@ export function useCreateSuperadminStudent() {
 
 export function useUpdateSuperadminStudent() {
   const token = useToken()
-  const done = useInvalidate('students', 'requests')
+  const done = useInvalidate('students', 'requests', 'campus')
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: { name?: string; email?: string; regNo?: string; block?: string; room?: string; isActive?: boolean } }) =>
       api.superadminUpdateStudent(token, id, input),
@@ -191,13 +192,13 @@ export function useUpdateSuperadminStudent() {
 
 export function useDeleteSuperadminStudent() {
   const token = useToken()
-  const done = useInvalidate('students', 'requests')
+  const done = useInvalidate('students', 'requests', 'campus')
   return useMutation({ mutationFn: (id: string) => api.superadminDeleteStudent(token, id), onSuccess: done })
 }
 
 export function useSuperadminImportStudents() {
   const token = useToken()
-  const done = useInvalidate('students', 'requests')
+  const done = useInvalidate('students', 'requests', 'campus')
   return useMutation({ mutationFn: (rows: StudentImportRow[]) => api.superadminImportStudents(token, rows), onSuccess: done })
 }
 
@@ -208,7 +209,7 @@ export function useSuperadminSupervisors() {
 
 export function useCreateSuperadminSupervisor() {
   const token = useToken()
-  const done = useInvalidate('staff', 'requests')
+  const done = useInvalidate('staff', 'requests', 'campus')
   return useMutation({
     mutationFn: (input: { name: string; username: string; email?: string; blockIds: string[] }) => api.superadminCreateSupervisor(token, input),
     onSuccess: done,
@@ -217,7 +218,7 @@ export function useCreateSuperadminSupervisor() {
 
 export function useUpdateSuperadminSupervisor() {
   const token = useToken()
-  const done = useInvalidate('staff', 'requests')
+  const done = useInvalidate('staff', 'requests', 'campus')
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: { name?: string; email?: string; blockIds?: string[]; isActive?: boolean } }) =>
       api.superadminUpdateSupervisor(token, id, input),
@@ -227,13 +228,79 @@ export function useUpdateSuperadminSupervisor() {
 
 export function useDeleteSuperadminSupervisor() {
   const token = useToken()
-  const done = useInvalidate('staff', 'requests')
+  const done = useInvalidate('staff', 'requests', 'campus')
   return useMutation({ mutationFn: (id: string) => api.superadminDeleteSupervisor(token, id), onSuccess: done })
 }
 
-export function useImportRooms() {
+// ---------- Campus setup ----------
+
+const CAMPUS = ['campus', 'blocks', 'staff', 'students', 'requests']
+
+export function useCampus() {
   const token = useToken()
-  return useMutation({ mutationFn: (rows: { block: string; number: string }[]) => api.importRooms(token, rows) })
+  return useQuery({ queryKey: ['campus', 'blocks'], queryFn: () => api.campus(token) })
+}
+
+/** Block names for the sign-in page. Until the server answers, the usual ten are shown. */
+export const useBlockNames = () => useQuery({ queryKey: ['blocks', 'names'], queryFn: () => api.blockNames(), staleTime: 60_000, retry: 1 })
+
+export function useBlockRooms(blockId: string) {
+  const token = useToken()
+  return useQuery({ queryKey: ['campus', 'rooms', blockId], queryFn: () => api.blockRooms(token, blockId), enabled: !!blockId })
+}
+
+export function useCreateBlock() {
+  const token = useToken()
+  const done = useInvalidate(...CAMPUS)
+  return useMutation({ mutationFn: (input: NewBlock) => api.createBlock(token, input), onSuccess: done })
+}
+
+export function useRenameBlock() {
+  const token = useToken()
+  const done = useInvalidate(...CAMPUS)
+  return useMutation({ mutationFn: ({ id, name }: { id: string; name: string }) => api.renameBlock(token, id, name), onSuccess: done })
+}
+
+/** Refreshes even when refused: a refusal means the counts on screen were out of date. */
+export function useDeleteBlock() {
+  const token = useToken()
+  const done = useInvalidate(...CAMPUS)
+  return useMutation({ mutationFn: (id: string) => api.deleteBlock(token, id), onSettled: done })
+}
+
+export function useReopenBlock() {
+  const token = useToken()
+  const done = useInvalidate(...CAMPUS)
+  return useMutation({ mutationFn: (id: string) => api.reopenBlock(token, id), onSuccess: done })
+}
+
+export function useAddRooms(blockId: string) {
+  const token = useToken()
+  const done = useInvalidate('campus')
+  return useMutation({ mutationFn: (numbers: string[]) => api.addRooms(token, blockId, numbers), onSuccess: done })
+}
+
+export function useDeleteRoom() {
+  const token = useToken()
+  const done = useInvalidate('campus')
+  return useMutation({ mutationFn: (id: string) => api.deleteRoom(token, id), onSuccess: done })
+}
+
+export function useSaveSlotLimit(blockId: string) {
+  const token = useToken()
+  const done = useInvalidate('campus')
+  return useMutation({ mutationFn: (limit: SlotLimit) => api.superadminUpsertFloorGroup(token, { ...limit, blockId, isActive: true }), onSuccess: done })
+}
+
+export function useCampusImportRooms() {
+  const token = useToken()
+  const done = useInvalidate('campus')
+  return useMutation({ mutationFn: (rows: { block: string; number: string }[]) => api.campusImportRooms(token, rows), onSuccess: done })
+}
+
+export function useActivityLog() {
+  const token = useToken()
+  return useQuery({ queryKey: ['campus', 'activity'], queryFn: () => api.superadminAuditLogs(token) })
 }
 
 export function useCancelRequest() {

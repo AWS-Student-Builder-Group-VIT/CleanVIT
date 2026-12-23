@@ -5,8 +5,10 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '@/lib/api'
 import { DEMO_SUPERVISOR_PASSWORD, SEED_BLOCKS, SEED_STUDENTS, SEED_SUPERADMIN } from '@/lib/api/seed'
 import { useAuth } from '@/lib/auth'
+import { blockUsername } from '@/lib/blocks'
 import { demoLogin } from '@/lib/demo'
 import { t } from '@/lib/i18n'
+import { useBlockNames } from '@/lib/queries'
 import { cn, COMMON_SUPERVISOR_ID, isVitEmail, LAST_BLOCK_KEY, OPEN_SUPERVISOR_KEY, VIT_EMAIL_DOMAIN } from '@/lib/utils'
 import { GOOGLE_CLIENT_ID, GoogleSignIn } from '@/components/GoogleSignIn'
 import { Partners } from '@/components/Partners'
@@ -85,6 +87,8 @@ export default function Login() {
   const [username, setUsername] = useState(COMMON_SUPERVISOR_ID)
   const [password, setPassword] = useState('')
   const [directorId, setDirectorId] = useState('')
+  // Until the server answers (or if it can't), the usual blocks are shown.
+  const names = useBlockNames().data ?? SEED_BLOCKS.map((b) => b.id)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState<PendingSignIn | null>(null)
@@ -151,8 +155,8 @@ export default function Login() {
     // The common ID signs in to the picked block's own account (e.g. block D -> supD), so the
     // server still keeps every block separate. A block's own ID (supA, supB …) also still works.
     const common = username.trim().toLowerCase() === COMMON_SUPERVISOR_ID
-    if (common && !block) return setError(t('Pick your hostel block.'))
-    const account = common ? `sup${block}` : username
+    if (common && !names.includes(block)) return setError(t('Pick your hostel block.'))
+    const account = common ? blockUsername(block) : username
     setBusy(true)
     setError('')
     try {
@@ -324,22 +328,23 @@ export default function Login() {
               <fieldset>
                 <legend className="mb-2 block text-sm font-semibold">{t('Hostel block')}</legend>
                 <div className="grid grid-cols-5 gap-2">
-                  {SEED_BLOCKS.map((b) => (
+                  {names.map((b) => (
                     <button
-                      key={b.id}
+                      key={b}
                       type="button"
-                      aria-pressed={block === b.id}
-                      aria-label={b.name}
+                      aria-pressed={block === b}
+                      aria-label={t('{block}-block', { block: b })}
                       onClick={() => {
-                        setBlock(b.id)
+                        setBlock(b)
                         setError('')
                       }}
                       className={cn(
-                        'h-12 rounded-2xl text-[17px] font-bold transition active:scale-[0.97]',
-                        block === b.id ? 'bg-brand-500 text-white shadow-md shadow-brand-500/25' : 'bg-white text-ink ring-1 ring-line hover:bg-brand-50',
+                        'h-12 truncate rounded-2xl px-1 font-bold transition active:scale-[0.97]',
+                        b.length > 3 ? 'col-span-2 text-sm' : 'text-[17px]',
+                        block === b ? 'bg-brand-500 text-white shadow-md shadow-brand-500/25' : 'bg-white text-ink ring-1 ring-line hover:bg-brand-50',
                       )}
                     >
-                      {b.id}
+                      {b}
                     </button>
                   ))}
                 </div>

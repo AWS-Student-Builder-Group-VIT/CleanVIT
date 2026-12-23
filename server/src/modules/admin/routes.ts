@@ -74,6 +74,7 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
     async (request) => {
       requireRole(request, ...DIRECTOR_ROLES);
       const items = await prisma.block.findMany({
+        where: { closedAt: null },
         orderBy: { name: 'asc' },
         select: { id: true, name: true },
       });
