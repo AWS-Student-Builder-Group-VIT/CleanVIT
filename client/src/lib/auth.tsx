@@ -101,7 +101,7 @@ export function useSupervisor() {
 }
 
 /**
- * A block supervisor or the Superadmin. They share the stats screen;
+ * A block supervisor or the Superadmin.
  * `base` is where their screens start, and the Director sees every block.
  */
 export function useStaff() {

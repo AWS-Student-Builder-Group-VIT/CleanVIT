@@ -6,9 +6,8 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
-import { useCancelRequest, useConfirmRequest, useDayCheck, useNow, useRateRequest, useRequest, useSkipToday } from '@/lib/queries'
-import { RatingPicker, Stars } from '@/components/RatingPicker'
-import { RATING_ISSUE_LABEL, RATING_WINDOW_DAYS, SERVICE_TYPE_LABEL, type RatingInput, type RatingIssue } from '@/lib/types'
+import { useCancelRequest, useConfirmRequest, useDayCheck, useRequest, useSkipToday } from '@/lib/queries'
+import { SERVICE_TYPE_LABEL } from '@/lib/types'
 import { FeedbackThread } from '@/components/FeedbackThread'
 import { AutoCloseNote, BeInRoomNote } from '@/components/FreeTime'
 import { formatFreeTime, formatFreeTimes, localDate, shortId } from '@/lib/utils'
@@ -24,7 +23,6 @@ export default function RequestDetail() {
   const { data: r, isLoading, error } = useRequest(id)
   const confirm = useConfirmRequest()
   const cancel = useCancelRequest()
-  const rate = useRateRequest()
   const dayCheck = useDayCheck()
   const skipToday = useSkipToday()
   const [cancelReason, setCancelReason] = useState('')
@@ -38,9 +36,6 @@ export default function RequestDetail() {
   const [createFollowUp, setCreateFollowUp] = useState(true)
   // Home's Cancel button links here with #cancel to open the sheet straight away.
   const [cancelling, setCancelling] = useState(() => window.location.hash === '#cancel')
-  const [rating, setRating] = useState<RatingInput | null>(null)
-  const [rateOpen, setRateOpen] = useState(false)
-  const now = useNow()
   const backup = r?.backupSlotDate && r.backupSlotStart && r.backupSlotEnd
     ? { date: r.backupSlotDate, from: r.backupSlotStart, to: r.backupSlotEnd }
     : null
@@ -48,7 +43,6 @@ export default function RequestDetail() {
   // Today's slot was marked done (or has ended): ask before letting the backup go.
   const askDay = !!backup && !!r?.doneCheckAt && (isOpenStatus || r?.status === 'DONE')
   const canSkipToday = !!backup && isOpenStatus && !askDay && r?.freeTimes[0]?.date === localDate()
-  const canRate = r?.status === 'DONE' && !!r.doneAt && now - new Date(r.doneAt).getTime() < RATING_WINDOW_DAYS * 86_400_000
 
   const reportMut = useMutation({
     mutationFn: () =>
@@ -171,35 +165,6 @@ export default function RequestDetail() {
               )}
             </div>
           </Card>
-          {r.status === 'DONE' && (r.rating || canRate) && (
-            <Card className="flex items-center justify-between gap-3">
-              <div className="min-w-0 text-sm">
-                <p className="font-semibold">{t('Your rating')}</p>
-                {r.rating ? (
-                  <>
-                    <Stars rating={r.rating} className="mt-1" />
-                    {r.ratingIssues.length > 0 && (
-                      <p className="mt-1 text-muted">{r.ratingIssues.map((i) => t(RATING_ISSUE_LABEL[i as RatingIssue] ?? i)).join(' · ')}</p>
-                    )}
-                  </>
-                ) : (
-                  <p className="text-muted">{t('Tell your supervisor how it went.')}</p>
-                )}
-              </div>
-              {canRate && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    setRating(r.rating ? { rating: r.rating, issues: r.ratingIssues as RatingIssue[] } : null)
-                    setRateOpen(true)
-                  }}
-                >
-                  {r.rating ? t('Change') : t('Rate')}
-                </Button>
-              )}
-            </Card>
-          )}
           <div id="feedback" className="pt-2">
             <FeedbackThread requestId={r.id} viewer="student" />
           </div>
@@ -209,9 +174,6 @@ export default function RequestDetail() {
       <Sheet open={asking} onClose={() => setAsking(false)}>
         <h2 className="text-2xl font-extrabold">{t('Is your room clean?')}</h2>
         <p className="mt-2 text-muted">{t("This closes request #{id} and tells your supervisor it's done.", { id: shortId(id) })}</p>
-        <div className="mt-5">
-          <RatingPicker value={rating} onChange={setRating} />
-        </div>
         <div className="mt-6 space-y-3">
           <Button
             size="lg"
@@ -219,10 +181,9 @@ export default function RequestDetail() {
             className="h-14"
             loading={confirm.isPending}
             onClick={() =>
-              confirm.mutate({ id, rating: rating ?? undefined }, {
+              confirm.mutate(id, {
                 onSuccess: () => {
                   setAsking(false)
-                  setRating(null)
                   toast.success(t('Marked clean. Thanks!'))
                 },
                 onError: (e) => toast.error(e.message),
@@ -235,34 +196,6 @@ export default function RequestDetail() {
             {t('Not yet')}
           </Button>
         </div>
-      </Sheet>
-
-      <Sheet open={rateOpen} onClose={() => setRateOpen(false)}>
-        <h2 className="text-2xl font-extrabold">{t('Rate this cleaning')}</h2>
-        <div className="mt-5">
-          <RatingPicker value={rating} onChange={setRating} />
-        </div>
-        <Button
-          size="lg"
-          className="mt-6 h-14"
-          disabled={!rating}
-          loading={rate.isPending}
-          onClick={() =>
-            rating &&
-            rate.mutate(
-              { id, rating },
-              {
-                onSuccess: () => {
-                  setRateOpen(false)
-                  toast.success(t('Thanks for the rating'))
-                },
-                onError: (e) => toast.error(e.message),
-              },
-            )
-          }
-        >
-          {t('Save rating')}
-        </Button>
       </Sheet>
 
       <Sheet open={cancelling} onClose={() => setCancelling(false)}>

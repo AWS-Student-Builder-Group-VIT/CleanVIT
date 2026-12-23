@@ -8,8 +8,7 @@ import { useSupervisor } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
 import { useCouldNotComplete, useNow, useRequest, useSupervisorCancel } from '@/lib/queries'
 import { shortId, waitingLabel } from '@/lib/utils'
-import { RATING_ISSUE_LABEL, SERVICE_TYPE_LABEL, tabOf, type RatingIssue } from '@/lib/types'
-import { Stars } from '@/components/RatingPicker'
+import { SERVICE_TYPE_LABEL, tabOf } from '@/lib/types'
 import { FeedbackThread } from '@/components/FeedbackThread'
 import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
 import { Timeline } from '@/components/StatusTracker'
@@ -81,15 +80,6 @@ export default function RequestView() {
               </Card>
             )}
             <WorkerCard request={r} />
-            {r.rating && (
-              <Card>
-                <div className="text-xs font-semibold text-muted">{t("Student's rating")}</div>
-                <Stars rating={r.rating} className="mt-1.5 [&_svg]:size-5" />
-                {r.ratingIssues.length > 0 && (
-                  <p className="mt-1.5 text-[15px]">{r.ratingIssues.map((i) => t(RATING_ISSUE_LABEL[i as RatingIssue] ?? i)).join(' · ')}</p>
-                )}
-              </Card>
-            )}
             {r.closeReason && (
               <Card>
                 <div className="text-xs font-semibold text-muted">{t("Why it couldn't be cleaned")}</div>

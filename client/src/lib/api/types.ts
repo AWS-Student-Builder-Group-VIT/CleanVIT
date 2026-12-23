@@ -5,7 +5,7 @@ import type {
   CleanerWorkload,
   DirectorOverview,
   ImportResult,
-  ReportDays,
+  ReportRange,
   StudentAccount,
   StudentImportRow,
   StudentImportSummary,
@@ -17,7 +17,6 @@ import type {
   ManagedUser,
   NewRequestInput,
   OperationsAnalytics,
-  RatingInput,
   Role,
   Session,
   SlotAvailabilityResponse,
@@ -66,14 +65,12 @@ export interface Api {
   createRequest(token: string, input: NewRequestInput): Promise<CleaningRequest>
   myRequests(token: string): Promise<CleaningRequest[]>
   getRequest(token: string, id: string): Promise<CleaningRequest>
-  confirmRequest(token: string, id: string, rating?: RatingInput): Promise<CleaningRequest>
+  confirmRequest(token: string, id: string): Promise<CleaningRequest>
   reportUncleaned(
     token: string,
     id: string,
     input: { reason: string; createFollowUp?: boolean; slotDate?: string; slotStart?: string; slotEnd?: string },
   ): Promise<{ reported: CleaningRequest; followUp: CleaningRequest | null }>
-  /** Rate (or re-rate) a confirmed cleaning, up to RATING_WINDOW_DAYS later. */
-  rateRequest(token: string, id: string, rating: RatingInput): Promise<CleaningRequest>
   /** Cancel an open request; the supervisor is told why. */
   cancelRequest(token: string, id: string, reason: string): Promise<CleaningRequest>
   /** Can't make today's slot: move to the backup slot (needs a reason). */
@@ -99,14 +96,14 @@ export interface Api {
   couldNotComplete(token: string, id: string, reason: string): Promise<CleaningRequest>
   /** Supervisor/Director cancels an open request; the student is told why. */
   supervisorCancel(token: string, id: string, reason: string): Promise<CleaningRequest>
-  supervisorInsights(token: string, days: ReportDays, blockId?: string): Promise<Insights>
-  supervisorAnalytics(token: string, params: { days?: number; from?: string; to?: string; blockId?: string }): Promise<OperationsAnalytics>
+  supervisorInsights(token: string, range: ReportRange, blockId?: string): Promise<Insights>
+  supervisorAnalytics(token: string, range: ReportRange, blockId?: string): Promise<OperationsAnalytics>
   /** Every request in the block (Director: every block, or one) for the period, oldest first, for the Excel download. */
   /** `range` (from/to dates or a day count) wins over `days`, so the Excel matches the dashboard. */
-  supervisorReport(token: string, days: ReportDays, blockId?: string, range?: { days?: number; from?: string; to?: string }): Promise<CleaningRequest[]>
+  supervisorReport(token: string, range: ReportRange, blockId?: string): Promise<CleaningRequest[]>
 
   /** Superadmin: every block side by side. */
-  directorOverview(token: string, days: ReportDays): Promise<DirectorOverview>
+  directorOverview(token: string, range: ReportRange): Promise<DirectorOverview>
 
   /** Superadmin only: supervisor accounts, students, and bulk imports. */
   supervisors(token: string): Promise<SupervisorAccount[]>

@@ -135,20 +135,31 @@ const reportItemSchema = z.object({
   feedbackCount: z.number().int(),
 });
 
-/** Today (1), 7 or 30 days; the Director may also pick one block. */
-const analyticsQuerySchema = z.object({
-  days: z.coerce.number().int().min(1).max(365).optional(),
-  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  blockId: z.string().uuid().optional(),
-});
+const dateParam = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((d) => !Number.isNaN(Date.parse(d)), 'Not a real date');
 
-const windowQuerySchema = z.object({
-  days: z.coerce.number().int().refine((d) => d === 1 || d === 7 || d === 30).default(7),
-  blockId: z.string().uuid().optional(),
-});
+/** The last `days` days, or India dates `from`..`to` (both included); optionally one block. */
+export const analyticsQuerySchema = z
+  .object({
+    days: z.coerce.number().int().min(1).max(366).optional(),
+    from: dateParam.optional(),
+    to: dateParam.optional(),
+    blockId: z.string().uuid().optional(),
+  })
+  .refine((q) => !q.from === !q.to, 'Send both from and to')
+  .refine((q) => {
+    if (!q.from || !q.to) return true;
+    const span = (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000;
+    return span >= 0 && span < 366;
+  }, 'from must not be after to, and the range can be at most 366 days');
 
-function resolveAnalyticsRange(query: { days?: number; from?: string; to?: string }): {
+/** How many India days a resolved range covers (part of today counts as a day). */
+export const rangeDays = (range: { from: Date; to: Date }) =>
+  Math.max(1, Math.ceil((range.to.getTime() - range.from.getTime()) / 86_400_000));
+
+export function resolveAnalyticsRange(query: { days?: number; from?: string; to?: string }): {
   from: Date;
   to: Date;
 } {
@@ -533,7 +544,7 @@ export function registerSupervisorRoutes(
       const { blockId } = request.query;
       // Same range as the analytics, so the Request Records sheet matches the dashboard.
       const range = resolveAnalyticsRange(request.query);
-      const days = Math.max(1, Math.round((range.to.getTime() - range.from.getTime()) / 86_400_000));
+      const days = rangeDays(range);
       const rows = await prisma.request.findMany({
         where: { ...staffBlockWhere(session, blockId), createdAt: { gte: range.from, lte: range.to } },
         orderBy: { createdAt: 'asc' },
@@ -586,19 +597,20 @@ export function registerSupervisorRoutes(
     {
       schema: {
         tags: ['Superadmin'],
-        summary: 'Numbers over the last 7 or 30 days: volume, speed, ratings, busy hours',
-        querystring: windowQuerySchema,
+        summary: 'Numbers for the range: volume, speed, ratings, busy hours',
+        querystring: analyticsQuerySchema,
         response: { 200: insightsSchema },
       },
     },
     async (request) => {
       const session = requireRole(request, ...DIRECTOR_ROLES);
-      const { days, blockId } = request.query;
+      const { blockId } = request.query;
       const blockScope = staffBlockWhere(session, blockId);
-      const since = windowStart(days);
+      const range = resolveAnalyticsRange(request.query);
+      const days = rangeDays(range);
 
       const rows = await prisma.request.findMany({
-        where: { ...blockScope, createdAt: { gte: since } },
+        where: { ...blockScope, createdAt: { gte: range.from, lte: range.to } },
         select: { status: true, createdAt: true, assignedAt: true, closedAt: true, closeReason: true, completedByRole: true, rating: true, ratingIssues: true },
         take: 20_000,
       });
@@ -610,7 +622,7 @@ export function registerSupervisorRoutes(
       const issueCounts = new Map<string, number>();
       const byHour = Array<number>(24).fill(0);
       const perDay = new Map<string, { requests: number; done: number }>();
-      for (let i = 0; i < days; i++) perDay.set(istDate(new Date(since.getTime() + i * 86_400_000)), { requests: 0, done: 0 });
+      for (let i = 0; i < days; i++) perDay.set(istDate(new Date(range.from.getTime() + i * 86_400_000)), { requests: 0, done: 0 });
 
       for (const r of rows) {
         if (r.status === 'CLEANING_DONE') totals.done++;
