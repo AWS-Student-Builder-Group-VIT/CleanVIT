@@ -394,14 +394,14 @@ export const hi: Record<string, string> = {
   "Done: {created} added, {updated} updated, {skipped} skipped": "हो गया: {created} जोड़े, {updated} अपडेट हुए, {skipped} छोड़े गए",
   "Every hostel block compared": "सभी हॉस्टल ब्लॉक की तुलना",
   "Every hostel block.": "सभी हॉस्टल ब्लॉक।",
-  "Every hostel block: requests, approvals, supervisors and reports.": "सभी हॉस्टल ब्लॉक: अनुरोध, मंज़ूरियाँ, सुपरवाइज़र और रिपोर्ट।",
+  "Every hostel block: stats, students, supervisors and reports.": "सभी हॉस्टल ब्लॉक: आँकड़े, छात्र, सुपरवाइज़र और रिपोर्ट।",
   "Fill in the block, name and username.": "ब्लॉक, नाम और यूज़रनेम भरें।",
   "Floor": "मंज़िल",
   "Housekeeper": "सफ़ाई कर्मचारी",
   "Housekeepers": "सफ़ाई कर्मचारी",
   "Housekeepers, floor groups, cleaning slots and the activity log.": "सफ़ाई कर्मचारी, मंज़िल समूह, सफ़ाई के स्लॉट और गतिविधि लॉग।",
   "Staff accounts, floor groups, cleaning slots and the activity log.": "स्टाफ़ अकाउंट, मंज़िल समूह, सफ़ाई के स्लॉट और गतिविधि लॉग।",
-  "How every block is doing. Tap a block to see its requests.": "हर ब्लॉक का हाल। अनुरोध देखने के लिए ब्लॉक पर टैप करें।",
+  "How every block is doing. Tap a block to see its stats.": "हर ब्लॉक का हाल। आँकड़े देखने के लिए ब्लॉक पर टैप करें।",
   "I'm the Superadmin": "मैं सुपरएडमिन हूँ",
   "Import": "इम्पोर्ट",
   "Import {n} rows": "{n} पंक्तियाँ इम्पोर्ट करें",
@@ -637,6 +637,5 @@ export const hi: Record<string, string> = {
   "Asked the student to request again": "विद्यार्थी से दोबारा अनुरोध करने को कहा गया",
   "Ask student to request again": "विद्यार्थी से दोबारा अनुरोध करने को कहें",
   "{slot} is over, so nobody can be assigned to it. Ask the student to request again and pick a new free slot.": "{slot} बीत चुका है, इसलिए किसी को असाइन नहीं किया जा सकता। विद्यार्थी से दोबारा अनुरोध करने और नया खाली स्लॉट चुनने को कहें।",
-  "Oldest first. Each block supervisor assigns their own requests.": "सबसे पुराने पहले। हर ब्लॉक का सुपरवाइज़र अपने अनुरोध असाइन करता है।",
 }
 
