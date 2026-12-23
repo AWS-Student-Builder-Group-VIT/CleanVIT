@@ -394,14 +394,14 @@ export const ta: Record<string, string> = {
   "Done: {created} added, {updated} updated, {skipped} skipped": "முடிந்தது: {created} சேர்க்கப்பட்டன, {updated} புதுப்பிக்கப்பட்டன, {skipped} தவிர்க்கப்பட்டன",
   "Every hostel block compared": "எல்லா விடுதி பிளாக்குகளின் ஒப்பீடு",
   "Every hostel block.": "எல்லா விடுதி பிளாக்குகளும்.",
-  "Every hostel block: requests, approvals, supervisors and reports.": "எல்லா விடுதி பிளாக்குகளும்: கோரிக்கைகள், ஒப்புதல்கள், மேற்பார்வையாளர்கள், அறிக்கைகள்.",
+  "Every hostel block: stats, students, supervisors and reports.": "எல்லா விடுதி பிளாக்குகளும்: புள்ளிவிவரம், மாணவர்கள், மேற்பார்வையாளர்கள், அறிக்கைகள்.",
   "Fill in the block, name and username.": "பிளாக், பெயர், பயனர்பெயர் ஆகியவற்றை நிரப்பவும்.",
   "Floor": "தளம்",
   "Housekeeper": "சுத்தம் செய்பவர்",
   "Housekeepers": "சுத்தம் செய்பவர்கள்",
   "Housekeepers, floor groups, cleaning slots and the activity log.": "சுத்தம் செய்பவர்கள், தளக் குழுக்கள், சுத்தம் செய்யும் நேரங்கள், செயல்பாட்டுப் பதிவு.",
   "Staff accounts, floor groups, cleaning slots and the activity log.": "ஊழியர் கணக்குகள், தளக் குழுக்கள், சுத்தம் செய்யும் நேரங்கள், செயல்பாட்டுப் பதிவு.",
-  "How every block is doing. Tap a block to see its requests.": "ஒவ்வொரு பிளாக்கின் நிலை. கோரிக்கைகளைப் பார்க்க பிளாக்கைத் தட்டவும்.",
+  "How every block is doing. Tap a block to see its stats.": "ஒவ்வொரு பிளாக்கின் நிலை. புள்ளிவிவரங்களைப் பார்க்க பிளாக்கைத் தட்டவும்.",
   "I'm the Superadmin": "நான் சூப்பர் அட்மின்",
   "Import": "இறக்குமதி",
   "Import {n} rows": "{n} வரிசைகளை இறக்குமதி செய்",
@@ -637,6 +637,5 @@ export const ta: Record<string, string> = {
   "Asked the student to request again": "மாணவரை மீண்டும் கோரிக்கை செய்யச் சொல்லப்பட்டது",
   "Ask student to request again": "மாணவரை மீண்டும் கோரிக்கை செய்யச் சொல்லவும்",
   "{slot} is over, so nobody can be assigned to it. Ask the student to request again and pick a new free slot.": "{slot} முடிந்துவிட்டது, எனவே யாரையும் நியமிக்க முடியாது. மாணவரை மீண்டும் கோரிக்கை செய்து புதிய நேரத்தைத் தேர்ந்தெடுக்கச் சொல்லவும்.",
-  "Oldest first. Each block supervisor assigns their own requests.": "பழையவை முதலில். ஒவ்வொரு பிளாக் மேற்பார்வையாளரும் தங்கள் கோரிக்கைகளை நியமிப்பார்.",
 }
 
