@@ -1,19 +1,19 @@
-import { AlertTriangle, ArrowDownUp, FileSpreadsheet, Star } from 'lucide-react'
+import { AlertTriangle, ArrowDownUp, FileSpreadsheet } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { setDirectorBlock } from '@/lib/directorBlock'
 import { dateLocale, t } from '@/lib/i18n'
 import { REPORT_ROW_LIMIT, useDirectorOverview, useDownloadReport, useInsights, useOperationsAnalytics, useStaffBlock } from '@/lib/queries'
-import { RATING_ISSUE_LABEL, type BlockOverview, type Insights, type OperationsAnalytics, type RatingIssue } from '@/lib/types'
+import type { BlockOverview, Insights, OperationsAnalytics } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { BlockPicker } from '@/components/BlockPicker'
 import { RangePicker, defaultRange, toRange, type RangeChoice } from '@/components/RangePicker'
 import { Button, Card, ErrorNote, Page, Sheet, Spinner } from '@/components/ui'
 
-type SortKey = 'blockName' | 'requests' | 'doneRate' | 'avgRating' | 'avgAssignMinutes' | 'avgStudentResponseMinutes' | 'open'
+type SortKey = 'blockName' | 'requests' | 'doneRate' | 'avgAssignMinutes' | 'open'
 
-/** A block needs a look when under 70% of finished requests were cleaned, or a student gave 1-2 stars. */
-const needsLook = (b: BlockOverview) => (b.doneRate !== null && b.doneRate < 70) || b.lowRatings > 0
+/** A block needs a look when under 70% of finished requests were cleaned. */
+const needsLook = (b: BlockOverview) => b.doneRate !== null && b.doneRate < 70
 
 const fmtMin = (m: number | null) => (m === null ? '–' : m < 60 ? t('{n} min', { n: Math.round(m) }) : t('{n} h', { n: Math.round(m / 6) / 10 }))
 
@@ -101,19 +101,13 @@ function ExcelForm({ start, scope, blockId, onDone }: { start: RangeChoice; scop
 type Totals = Omit<BlockOverview, 'blockId' | 'blockName'>
 
 function Body({ tot, blocks, insights, ops }: { tot: Totals; blocks: BlockOverview[] | null; insights: Insights; ops: OperationsAnalytics }) {
-  const { totals, rating } = insights
+  const { totals } = insights
   return (
     <div className="mt-6 space-y-6">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Tile label={t('Requests')} value={tot.requests} />
         <Tile label={t('Cleaned')} value={tot.doneRate === null ? '–' : `${tot.doneRate}%`} sub={t('{done} of {n} finished', { done: tot.done, n: tot.done + tot.failed })} />
         <Tile label={t('Still open')} value={tot.open} sub={t('{n} with no housekeeper yet', { n: ops.overview.unassigned })} />
-        <Tile
-          label={t('Average rating')}
-          value={tot.avgRating ?? '–'}
-          icon={tot.avgRating !== null}
-          sub={tot.lowRatings ? t('{n} low (1-2 stars)', { n: tot.lowRatings }) : t('{n} ratings', { n: tot.ratedCount })}
-        />
         <Tile label={t('Wait to assign')} value={fmtMin(tot.avgAssignMinutes)} sub={tot.medianAssignMinutes === null ? undefined : t('average · usually {time}', { time: fmtMin(tot.medianAssignMinutes) })} />
       </div>
 
@@ -162,29 +156,6 @@ function Body({ tot, blocks, insights, ops }: { tot: Totals; blocks: BlockOvervi
           />
         </Card>
         <Card>
-          <h2 className="font-bold">{t('Ratings')}</h2>
-          {rating.count === 0 ? (
-            <p className="mt-3 text-sm text-muted">{t('No ratings yet.')}</p>
-          ) : (
-            <>
-              <BarList className="mt-3" rows={[5, 4, 3, 2, 1].map((n) => ({ label: t('{n} stars', { n }), value: rating.distribution[n - 1] ?? 0 }))} />
-              {rating.issues.length > 0 && (
-                <>
-                  <h3 className="mt-4 text-sm font-semibold text-muted">{t('What students said could be better')}</h3>
-                  <ul className="mt-1 text-sm">
-                    {rating.issues.slice(0, 4).map((i) => (
-                      <li key={i.issue} className="flex justify-between border-b border-line py-1.5 last:border-0">
-                        <span>{t(RATING_ISSUE_LABEL[i.issue as RatingIssue] ?? i.issue)}</span>
-                        <span className="font-semibold tabular-nums">{i.count}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </>
-          )}
-        </Card>
-        <Card>
           <h2 className="font-bold">{t('Housekeeper workload')}</h2>
           <p className="text-sm text-muted">{t('Times each one was sent, and how many got cleaned')}</p>
           {ops.byWorker.some((w) => w.assigned > 0) ? (
@@ -199,7 +170,7 @@ function Body({ tot, blocks, insights, ops }: { tot: Totals; blocks: BlockOvervi
             <p className="mt-3 text-sm text-muted">{t('No housekeepers sent in this time.')}</p>
           )}
         </Card>
-        <Card>
+        <Card className="lg:col-span-2">
           <h2 className="font-bold">{t('What students asked for')}</h2>
           <p className="text-sm text-muted">{t('Requests of each kind')}</p>
           <BarList className="mt-3" rows={ops.categories.map((c) => ({ label: c.category, value: c.count }))} />
@@ -225,7 +196,7 @@ function BlockTable({ blocks }: { blocks: BlockOverview[] }) {
     const cmp = typeof x === 'string' ? x.localeCompare(y as string) : (x as number) - (y as number)
     return sort.desc ? -cmp : cmp
   })
-  const sortBy = (key: SortKey) => setSort((s) => ({ key, desc: s.key === key ? !s.desc : key !== 'blockName' && key !== 'avgAssignMinutes' && key !== 'avgStudentResponseMinutes' }))
+  const sortBy = (key: SortKey) => setSort((s) => ({ key, desc: s.key === key ? !s.desc : key !== 'blockName' && key !== 'avgAssignMinutes' }))
   const th = (key: SortKey, label: string, className?: string) => (
     <th scope="col" className={cn('px-3 py-3 font-semibold', className)} aria-sort={sort.key === key ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
       <button type="button" onClick={() => sortBy(key)} className="inline-flex items-center gap-1 hover:text-ink">
@@ -239,18 +210,16 @@ function BlockTable({ blocks }: { blocks: BlockOverview[] }) {
     <div>
       <Card className="overflow-hidden p-0">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[920px] text-left text-sm">
+          <table className="w-full min-w-[720px] text-left text-sm">
             <caption className="sr-only">{t('Every hostel block compared')}</caption>
-            <thead className="border-b border-line text-xs uppercase tracking-wide text-muted">
+            <thead className="border-b border-line text-xs text-muted">
               <tr>
                 {th('blockName', t('Block'), 'pl-5')}
                 {th('requests', t('Requests'))}
                 {th('doneRate', t('Cleaned'))}
                 <th scope="col" className="px-3 py-3 font-semibold">{t('Not cleaned')}</th>
                 {th('open', t('Still open'))}
-                {th('avgRating', t('Rating'))}
                 {th('avgAssignMinutes', t('Wait to assign'))}
-                {th('avgStudentResponseMinutes', t('Student reply'))}
                 <th scope="col" className="px-3 py-3 pr-5 font-semibold">{t('Staff')}</th>
               </tr>
             </thead>
@@ -283,19 +252,7 @@ function BlockTable({ blocks }: { blocks: BlockOverview[] }) {
                   </td>
                   <td className="px-3 py-3 tabular-nums">{b.failed}</td>
                   <td className="px-3 py-3 tabular-nums">{b.open}</td>
-                  <td className="px-3 py-3 tabular-nums">
-                    {b.avgRating === null ? (
-                      <span className="text-muted">–</span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1">
-                        <Star className="size-3.5 fill-brand-500 text-brand-500" aria-hidden />
-                        {b.avgRating}
-                        {b.lowRatings > 0 && <span className="text-xs text-muted">({t('{n} low', { n: b.lowRatings })})</span>}
-                      </span>
-                    )}
-                  </td>
                   <td className="px-3 py-3 tabular-nums">{fmtMin(b.avgAssignMinutes)}</td>
-                  <td className="px-3 py-3 tabular-nums">{fmtMin(b.avgStudentResponseMinutes)}</td>
                   <td className="px-3 py-3 pr-5 text-muted">
                     {t('{s} sup', { s: b.supervisors })}
                   </td>
@@ -306,7 +263,7 @@ function BlockTable({ blocks }: { blocks: BlockOverview[] }) {
         </div>
       </Card>
       <p className="mt-3 text-xs text-muted">
-        {t('Cleaned = rooms cleaned out of requests that finished (cleaned, or closed without cleaning). "Check" marks a block under 70% or with a 1-2 star rating.')}
+        {t('Cleaned = rooms cleaned out of requests that finished (cleaned, or closed without cleaning). "Check" marks a block under 70%.')}
       </p>
     </div>
   )
@@ -336,11 +293,10 @@ function PerDay({ perDay }: { perDay: Insights['perDay'] }) {
   )
 }
 
-function Tile({ label, value, sub, icon }: { label: string; value: string | number; sub?: string; icon?: boolean }) {
+function Tile({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
   return (
     <div className="rounded-3xl bg-white p-4 ring-1 ring-line">
       <div className="flex items-center gap-1 text-2xl font-extrabold tabular-nums">
-        {icon && <Star className="size-5 fill-brand-500 text-brand-500" aria-hidden />}
         {value}
       </div>
       <div className="text-sm font-semibold text-muted">{label}</div>
