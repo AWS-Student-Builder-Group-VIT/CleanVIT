@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { useDirectorBlock } from '@/lib/directorBlock'
-import type { BlockOverview, Insights, NewRequestInput, OperationsAnalytics, RatingInput, ReportDays, StudentImportRow, Worker } from '@/lib/types'
+import type { NewRequestInput, ReportRange, StudentImportRow, Worker } from '@/lib/types'
 
 const LIVE = 15_000 // refresh lists every 15 s so new requests show up without reloading
 
@@ -77,74 +77,53 @@ export function useCreateRequest() {
 export function useConfirmRequest() {
   const token = useToken()
   const done = useInvalidateRequests()
-  return useMutation({ mutationFn: ({ id, rating }: { id: string; rating?: RatingInput }) => api.confirmRequest(token, id, rating), onSuccess: done })
+  return useMutation({ mutationFn: (id: string) => api.confirmRequest(token, id), onSuccess: done })
 }
 
-export function useRateRequest() {
-  const token = useToken()
-  const done = useInvalidateRequests()
-  return useMutation({ mutationFn: ({ id, rating }: { id: string; rating: RatingInput }) => api.rateRequest(token, id, rating), onSuccess: done })
-}
+/** The server sends at most this many requests in one Excel report (oldest first). */
+export const REPORT_ROW_LIMIT = 5_000
 
 /**
- * Downloads the Excel report: one row per request (room, cleaned yes/no, times, stars …) plus a
- * summary, and for the Director a sheet comparing blocks. The file-writing code loads only when first used.
+ * Downloads the Excel report for any dates: every sheet is fetched for the same range and block.
+ * Resolves to how many requests it lists. The file-writing code loads only when first used.
  */
 export function useDownloadReport() {
   const token = useToken()
   return useMutation({
-    mutationFn: async (input: {
-      days: ReportDays
-      scope: string
-      blockId?: string
-      insights?: Insights
-      analytics?: OperationsAnalytics
-      blocks?: BlockOverview[]
-      blockTotals?: Omit<BlockOverview, 'blockId' | 'blockName'>
-      /** The dashboard's range (custom dates, this month, semester); the Excel uses the same one. */
-      range?: { days?: number; from?: string; to?: string }
-    }) => {
-      const range = input.range ?? { days: input.days }
-      const [requests, insights, analytics, report] = await Promise.all([
-        api.supervisorReport(token, input.days, input.blockId, range),
-        input.insights ?? api.supervisorInsights(token, input.days, input.blockId),
-        input.analytics ?? api.supervisorAnalytics(token, { ...range, blockId: input.blockId }),
+    mutationFn: async ({ range, scope, blockId }: { range: ReportRange; scope: string; blockId?: string }) => {
+      const [requests, insights, analytics, overview, report] = await Promise.all([
+        api.supervisorReport(token, range, blockId),
+        api.supervisorInsights(token, range, blockId),
+        api.supervisorAnalytics(token, range, blockId),
+        blockId ? undefined : api.directorOverview(token, range),
         import('@/lib/report'),
       ])
-      report.downloadReport({
-        scope: input.scope,
-        days: input.days,
-        insights,
-        analytics,
-        requests,
-        blocks: input.blocks,
-        blockTotals: input.blockTotals,
-      })
+      if (requests.length) report.downloadReport({ scope, insights, analytics, requests, blocks: overview?.blocks, blockTotals: overview?.totals })
+      return requests.length
     },
   })
 }
 
-/** Block numbers for the Stats page (the Director: picked block, or all); refreshed every few minutes. */
-export function useInsights(days: ReportDays) {
+/** `null` = the dates picked are not usable yet, so nothing is loaded. */
+const NO_RANGE: ReportRange = { days: 1 }
+
+/** Endings, days and hours for the picked block (or all); refreshed every few minutes. */
+export function useInsights(range: ReportRange | null) {
   const token = useToken()
   const blockId = useStaffBlock()
-  return useQuery({ queryKey: ['requests', 'insights', days, blockId ?? 'all'], queryFn: () => api.supervisorInsights(token, days, blockId), refetchInterval: 5 * 60_000 })
+  return useQuery({ queryKey: ['requests', 'insights', range, blockId ?? 'all'], queryFn: () => api.supervisorInsights(token, range ?? NO_RANGE, blockId), enabled: !!range, refetchInterval: 5 * 60_000 })
 }
 
-export function useOperationsAnalytics(params: { days?: number; from?: string; to?: string }) {
+export function useOperationsAnalytics(range: ReportRange | null) {
   const token = useToken()
   const blockId = useStaffBlock()
-  return useQuery({
-    queryKey: ['requests', 'analytics', params.days ?? null, params.from ?? null, params.to ?? null, blockId ?? 'all'],
-    queryFn: () => api.supervisorAnalytics(token, { ...params, blockId }),
-    refetchInterval: 5 * 60_000,
-  })
+  return useQuery({ queryKey: ['requests', 'analytics', range, blockId ?? 'all'], queryFn: () => api.supervisorAnalytics(token, range ?? NO_RANGE, blockId), enabled: !!range, refetchInterval: 5 * 60_000 })
 }
 
 /** Superadmin: every block side by side. */
-export function useDirectorOverview(days: ReportDays) {
+export function useDirectorOverview(range: ReportRange | null) {
   const token = useToken()
-  return useQuery({ queryKey: ['requests', 'overview', days], queryFn: () => api.directorOverview(token, days), refetchInterval: 60_000 })
+  return useQuery({ queryKey: ['requests', 'overview', range], queryFn: () => api.directorOverview(token, range ?? NO_RANGE), enabled: !!range, refetchInterval: 60_000 })
 }
 
 function useInvalidate(...prefixes: string[]) {

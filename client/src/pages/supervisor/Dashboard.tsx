@@ -11,7 +11,6 @@ import { supervisorTabs, useSupervisorTab, useSwitchBlock } from '@/components/l
 import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
 import { NotifyCard } from '@/components/NotifyCard'
 import { AssignSheet, slotEnded } from '@/components/AssignSheet'
-import { Stars } from '@/components/RatingPicker'
 import { Button, Logo, Page, Spinner, StatusPill } from '@/components/ui'
 
 const empty: Record<TabStatus, { title: string; body: string }> = {
@@ -60,7 +59,6 @@ function Row({ r, now }: { r: CleaningRequest; now: number }) {
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
               <span className="min-w-0 break-words">{r.studentName ?? t('Room {room}', { room: r.roomNo })}</span>
-              {r.rating && <Stars rating={r.rating} />}
               {r.feedbackCount > 0 && (
                 <span className="flex items-center gap-1 text-xs font-semibold">
                   <MessageCircle className="size-3.5" aria-hidden />

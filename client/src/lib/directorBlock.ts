@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 // The Superadmin's block filter on the shared screens ('' = every block). Kept for the tab,
-// so moving between All hostels and Stats keeps the same block.
+// so leaving the Overview and coming back keeps the same block.
 const KEY = 'cleanvit-director-block'
 let value = read()
 const listeners = new Set<() => void>()

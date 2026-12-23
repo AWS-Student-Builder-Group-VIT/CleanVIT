@@ -1,6 +1,5 @@
 import {
   isOpen,
-  RATING_WINDOW_DAYS,
   type AuditLogItem,
   type CleaningRequest,
   type Feedback,
@@ -10,7 +9,7 @@ import {
   type ManagedUser,
   type OperationsAnalytics,
   type RequestStatus,
-  type ReportDays,
+  type ReportRange,
   type Session,
   type StaffUser,
   type Student,
@@ -77,7 +76,7 @@ function seed(): Db {
     areas: string[],
     note = '',
     freeTimes: FreeTime[] = [],
-  ) => ({ id, studentId: sid, studentName: s(sid).name, blockId: s(sid).blockId!, roomNo: s(sid).roomNo!, areas, note, freeTimes, status, createdAt, assignedAt, doneAt, closeReason: null as string | null, rating: null as number | null, ratingIssues: [] as string[] })
+  ) => ({ id, studentId: sid, studentName: s(sid).name, blockId: s(sid).blockId!, roomNo: s(sid).roomNo!, areas, note, freeTimes, status, createdAt, assignedAt, doneAt, closeReason: null as string | null })
   return {
     students: SEED_STUDENTS.map((x) => ({ ...x })),
     supervisors: SEED_SUPERVISORS.map((x) => ({ ...x, isActive: true, mustChangePassword: false })),
@@ -98,9 +97,9 @@ function seed(): Db {
       { ...req('1040', 'stu-rahul', 'PENDING', minsAgo(35), null, null, ['Full room'], 'Leaving the key with the warden', [{ date: localDate(), from: '14:00', to: '16:00' }, { date: localDate(1), from: '08:00', to: '10:00' }]), serviceType: 'ROOM_CLEANING', floor: 4, slotDate: localDate(), slotStart: '14:00', slotEnd: '14:30' },
       { ...req('1041', 'stu-arjun', 'PENDING', minsAgo(12), null, null, ['Dustbin (Wing B)'], '', [{ date: localDate(1), from: '08:00', to: '10:00' }]), serviceType: 'DUSTBIN_CLEANING', floor: 1, slotDate: localDate(), slotStart: '10:30', slotEnd: '11:00' },
       req('1038', 'stu-kabir', 'PENDING', minsAgo(20), null, null, ['Full room']),
-      { ...req('1032', 'stu-dev', 'DONE', minsAgo(300), minsAgo(270), minsAgo(200), ['Full room']), rating: 2, ratingIssues: ['STILL_DIRTY'] },
+      req('1032', 'stu-dev', 'DONE', minsAgo(300), minsAgo(270), minsAgo(200), ['Full room']),
       req('1033', 'stu-dev', 'ASSIGNED', minsAgo(150), minsAgo(95), null, ['Washroom (Wing A)']),
-      { ...req('1034', 'stu-nikhil', 'DONE', minsAgo(400), minsAgo(380), minsAgo(320), ['Full room']), rating: 5 },
+      req('1034', 'stu-nikhil', 'DONE', minsAgo(400), minsAgo(380), minsAgo(320), ['Full room']),
       { ...req('1035', 'stu-nikhil', 'NOT_DONE', daysAgo(1, 10, 0), daysAgo(1, 10, 30), daysAgo(1, 13, 0), ['Full room']), closeReason: 'Room was locked' },
       ...history(),
     ],
@@ -115,22 +114,20 @@ function seed(): Db {
   // Two weeks of closed requests so the supervisor's Stats page has something to show.
   function history() {
     const who = ['stu-rahul', 'stu-sahil', 'stu-arjun', 'stu-kabir']
-    const plan: [number, number, number, RequestStatus, number | null, string[]][] = [
-      // days ago, hour made, minutes to assign, outcome, stars, issues
-      [13, 9, 25, 'DONE', 5, []], [12, 10, 40, 'DONE', 4, []], [12, 15, 90, 'DONE', 3, ['LATE']],
-      [11, 9, 20, 'DONE', 5, []], [10, 11, 35, 'UNCONFIRMED', null, []], [9, 9, 15, 'DONE', 4, []],
-      [9, 16, 120, 'DONE', 2, ['WASHROOM', 'LATE']], [8, 10, 30, 'DONE', 5, []], [7, 9, 45, 'NOT_DONE', null, []],
-      [6, 14, 25, 'DONE', 4, ['MISSED_AREAS']], [5, 9, 20, 'DONE', 5, []], [5, 10, 60, 'DONE', 4, []],
-      [4, 15, 30, 'DONE', 3, ['MISSED_AREAS']], [4, 18, 0, 'NOT_DONE', null, []], [3, 9, 20, 'DONE', 5, []],
-      [2, 11, 50, 'DONE', 4, []], [2, 16, 35, 'CANCELLED', null, []],
+    const plan: [number, number, number, RequestStatus][] = [
+      // days ago, hour made, minutes to assign, outcome
+      [13, 9, 25, 'DONE'], [12, 10, 40, 'DONE'], [12, 15, 90, 'DONE'],
+      [11, 9, 20, 'DONE'], [10, 11, 35, 'UNCONFIRMED'], [9, 9, 15, 'DONE'],
+      [9, 16, 120, 'DONE'], [8, 10, 30, 'DONE'], [7, 9, 45, 'NOT_DONE'],
+      [6, 14, 25, 'DONE'], [5, 9, 20, 'DONE'], [5, 10, 60, 'DONE'],
+      [4, 15, 30, 'DONE'], [4, 18, 0, 'NOT_DONE'], [3, 9, 20, 'DONE'],
+      [2, 11, 50, 'DONE'], [2, 16, 35, 'CANCELLED'],
     ]
-    return plan.map(([d, h, mins, status, stars, issues], i) => {
+    return plan.map(([d, h, mins, status], i) => {
       const made = daysAgo(d, h, (i * 7) % 60)
       const assigned = status === 'CANCELLED' || mins === 0 ? null : new Date(new Date(made).getTime() + mins * 60000).toISOString()
       const closed = new Date(new Date(made).getTime() + (mins + 90) * 60000).toISOString()
       const r = req(String(1000 + i), who[i % who.length]!, status, made, assigned, closed, [i % 3 ? 'Full room' : 'Washroom (Wing A)'])
-      r.rating = stars
-      r.ratingIssues = issues
       if (status === 'NOT_DONE') r.closeReason = mins === 0 ? 'No housekeeper was assigned in time. Please request again.' : 'Room was locked'
       return r
     })
@@ -215,8 +212,6 @@ const withCount = (db: Db, r: Db['requests'][number]): CleaningRequest => ({
   floor: r.floor ?? extractFloor(r.roomNo || '101'),
   freeTimes: r.freeTimes ?? [],
   closeReason: r.closeReason ?? null,
-  rating: r.rating ?? null,
-  ratingIssues: r.ratingIssues ?? [],
   feedbackCount: db.feedback.filter((f) => f.requestId === r.id).length,
 })
 
@@ -518,8 +513,6 @@ export const mockApi: Api = {
       parentRequestId: parentRequestId ?? null,
       doneAt: null,
       closeReason: null,
-      rating: null,
-      ratingIssues: [],
     }
     db.requests.push(r)
     save(db)
@@ -551,7 +544,7 @@ export const mockApi: Api = {
     return roomUsageIn(db, who.user.blockId, who.user.roomNo)
   },
 
-  async confirmRequest(token, id, rating) {
+  async confirmRequest(token, id) {
     await wait()
     const db = load()
     const who = whoami(db, token)
@@ -563,7 +556,6 @@ export const mockApi: Api = {
     r.completedByRole = 'student'
     r.completedAt = r.doneAt
     Object.assign(r, NO_BACKUP)
-    if (rating) Object.assign(r, { rating: rating.rating, ratingIssues: [...new Set(rating.issues)] })
     save(db)
     return withCount(db, r)
   },
@@ -605,8 +597,6 @@ export const mockApi: Api = {
         parentRequestId: r.id,
         doneAt: null,
         closeReason: null,
-        rating: null,
-        ratingIssues: [],
       }
       db.requests.push(f)
       followUp = withCount(db, f)
@@ -615,50 +605,30 @@ export const mockApi: Api = {
     return { reported: withCount(db, r), followUp }
   },
 
-  async rateRequest(token, id, rating) {
-    await wait()
-    const db = load()
-    const who = whoami(db, token)
-    const r = db.requests.find((x) => x.id === id)
-    if (!r || who.role !== 'student' || r.studentId !== who.user.id) throw new ApiError('Request not found.', 404)
-    if (r.status !== 'DONE' || !r.doneAt) throw new ApiError('You can rate a cleaning after you mark it done.', 409)
-    if (Date.now() - new Date(r.doneAt).getTime() > RATING_WINDOW_DAYS * 86_400_000) throw new ApiError('This cleaning is too old to rate.', 409)
-    Object.assign(r, { rating: rating.rating, ratingIssues: [...new Set(rating.issues)] })
-    save(db)
-    return withCount(db, r)
-  },
-
-  async supervisorInsights(token, days, blockId) {
+  async supervisorInsights(token, range, blockId) {
     await wait(150)
     const db = load()
     const who = whoami(db, token)
-    return computeInsights(db.requests.filter(inScope(who, blockId)), days)
+    return computeInsights(db.requests.filter(inScope(who, blockId)), range)
   },
 
-  async supervisorAnalytics(token, params) {
+  async supervisorAnalytics(token, range, blockId) {
     await wait(150)
     const db = load()
     const who = whoami(db, token)
-    const days = params.days ?? 7
-    const todayStart = Date.parse(istDate(Date.now()) + 'T00:00:00Z') - IST
-    const fromMs = params.from ? Date.parse(params.from + 'T00:00:00Z') - IST : todayStart - (days - 1) * 86_400_000
-    const toMs = params.to ? Date.parse(params.to + 'T23:59:59Z') - IST : Date.now()
-    const rows = db.requests.filter(inScope(who, params.blockId)).filter((r) => {
+    const { fromMs, toMs, days } = rangeMs(range)
+    const rows = db.requests.filter(inScope(who, blockId)).filter((r) => {
       const t = Date.parse(r.createdAt)
       return t >= fromMs && t <= toMs
     })
     return computeMockAnalytics(rows, istDate(fromMs), istDate(toMs), days)
   },
 
-  async supervisorReport(token, days, blockId, range) {
+  async supervisorReport(token, range, blockId) {
     await wait(150)
     const db = load()
     const who = whoami(db, token)
-    // Same range as supervisorAnalytics, so the Excel matches the dashboard.
-    const IST = 5.5 * 3_600_000
-    const span = range?.days ?? days
-    const fromMs = range?.from && range.to ? Date.parse(range.from + 'T00:00:00Z') - IST : windowStart(span)
-    const toMs = range?.from && range.to ? Date.parse(range.to + 'T23:59:59Z') - IST : Date.now()
+    const { fromMs, toMs } = rangeMs(range)
     return db.requests
       .filter((r) => inScope(who, blockId)(r) && Date.parse(r.createdAt) >= fromMs && Date.parse(r.createdAt) <= toMs)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
@@ -1022,25 +992,21 @@ export const mockApi: Api = {
     return f
   },
 
-  async directorOverview(token, days) {
+  async directorOverview(token, range) {
     await wait(150)
     const db = load()
     if (whoami(db, token).role !== 'superadmin') throw new ApiError('Request not found.', 404)
-    const since = windowStart(days)
-    const rows = db.requests.filter((r) => Date.parse(r.createdAt) >= since)
+    const { fromMs, toMs, days } = rangeMs(range)
+    const rows = db.requests.filter((r) => Date.parse(r.createdAt) >= fromMs && Date.parse(r.createdAt) <= toMs)
     const summary = (blockId?: string) => {
       const mine = blockId ? rows.filter((r) => r.blockId === blockId) : rows
       const done = mine.filter((r) => r.status === 'DONE' || r.status === 'UNCONFIRMED').length
       const failed = mine.filter((r) => r.status === 'NOT_DONE' || r.status === 'REPORTED_UNCLEANED').length
-      const ratings = mine.flatMap((r) => (r.rating ? [r.rating] : []))
       const assign = mine.flatMap((r) => (r.assignedAt ? [(Date.parse(r.assignedAt) - Date.parse(r.createdAt)) / 60000] : []))
       const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null)
       const sorted = [...assign].sort((a, b) => a - b)
       const mid = Math.floor(sorted.length / 2)
       const median = sorted.length ? Math.round((sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2) * 10) / 10 : null
-      const reply = mine.flatMap((r) =>
-        r.completedByRole === 'student' && r.assignedAt && r.completedAt ? [(Date.parse(r.completedAt) - Date.parse(r.assignedAt)) / 60000] : [],
-      )
       const inBlock = <T extends { blockId: string | null }>(x: T) => !blockId || x.blockId === blockId
       return {
         requests: mine.length,
@@ -1048,15 +1014,9 @@ export const mockApi: Api = {
         open: mine.filter((r) => isOpen(r.status)).length,
         failed,
         doneRate: done + failed ? Math.round((done / (done + failed)) * 100) : null,
-        avgRating: avg(ratings),
-        ratedCount: ratings.length,
-        lowRatings: ratings.filter((x) => x <= 2).length,
         avgAssignMinutes: avg(assign),
         medianAssignMinutes: median,
         slowestAssignMinutes: sorted.length ? Math.round(sorted[sorted.length - 1] * 10) / 10 : null,
-        avgStudentResponseMinutes: avg(reply),
-        studentConfirmed: reply.length,
-        noStudentReply: mine.filter((r) => r.status === 'UNCONFIRMED').length,
         supervisors: db.supervisors.filter((x) => x.isActive && inBlock(x)).length,
         cleaners: db.cleaners.filter((x) => x.isActive && (blockId ? x.blockId === blockId : true)).length,
         pendingApprovals: db.students.filter((x) => x.profileStatus === 'PENDING_APPROVAL' && inBlock(x)).length,
@@ -1300,6 +1260,12 @@ export const mockApi: Api = {
 const IST = (5 * 60 + 30) * 60_000
 /** India midnight `days - 1` days ago, like the server's windowStart. */
 const windowStart = (days: number) => Date.parse(istDate(Date.now()) + 'T00:00:00Z') - IST - (days - 1) * 86_400_000
+/** A report range as India-time limits, like the server's resolveAnalyticsRange. */
+function rangeMs(range: ReportRange) {
+  const fromMs = 'from' in range ? Date.parse(range.from + 'T00:00:00Z') - IST : windowStart(range.days)
+  const toMs = 'from' in range ? Date.parse(range.to + 'T23:59:59.999Z') - IST : Date.now()
+  return { fromMs, toMs, days: Math.max(1, Math.ceil((toMs - fromMs) / 86_400_000)) }
+}
 const blockName = (id: string) => SEED_BLOCKS.find((b) => b.id === id)?.name ?? id
 
 /** Requests a staff member may see: a supervisor their own block; the Director all, or one block. */
@@ -1508,18 +1474,15 @@ function computeMockAnalytics(rows: Db['requests'], from: string, to: string, da
 }
 
 /** Same numbers as the server's /supervisor/insights, worked out from the demo data. */
-function computeInsights(rows: Db['requests'], days: ReportDays): Insights {
-  const todayStart = Date.parse(istDate(Date.now()) + 'T00:00:00Z') - IST
-  const since = todayStart - (days - 1) * 86_400_000
-  const inWindow = rows.filter((r) => new Date(r.createdAt).getTime() >= since)
+function computeInsights(rows: Db['requests'], range: ReportRange): Insights {
+  const { fromMs, toMs, days } = rangeMs(range)
+  const inWindow = rows.filter((r) => Date.parse(r.createdAt) >= fromMs && Date.parse(r.createdAt) <= toMs)
   const totals = { requests: inWindow.length, done: 0, unconfirmed: 0, couldNotComplete: 0, expired: 0, cancelled: 0, cancelledByStaff: 0, open: 0 }
   const assign: number[] = []
   const done: number[] = []
-  const distribution = [0, 0, 0, 0, 0]
-  const issues = new Map<string, number>()
   const byHour = Array<number>(24).fill(0)
   const perDay = new Map<string, { requests: number; done: number }>()
-  for (let i = 0; i < days; i++) perDay.set(istDate(since + i * 86_400_000), { requests: 0, done: 0 })
+  for (let i = 0; i < days; i++) perDay.set(istDate(fromMs + i * 86_400_000), { requests: 0, done: 0 })
   for (const r of inWindow) {
     if (r.status === 'DONE') totals.done++
     else if (r.status === 'UNCONFIRMED') totals.unconfirmed++
@@ -1530,8 +1493,6 @@ function computeInsights(rows: Db['requests'], days: ReportDays): Insights {
     else totals.open++
     if (r.assignedAt) assign.push((Date.parse(r.assignedAt) - Date.parse(r.createdAt)) / 60000)
     if (r.status === 'DONE' && r.assignedAt && r.doneAt) done.push((Date.parse(r.doneAt) - Date.parse(r.assignedAt)) / 3_600_000)
-    if (r.rating) distribution[r.rating - 1] = (distribution[r.rating - 1] ?? 0) + 1
-    for (const x of r.ratingIssues ?? []) issues.set(x, (issues.get(x) ?? 0) + 1)
     const hour = new Date(Date.parse(r.createdAt) + IST).getUTCHours()
     byHour[hour] = (byHour[hour] ?? 0) + 1
     const day = perDay.get(istDate(r.createdAt))
@@ -1544,18 +1505,11 @@ function computeInsights(rows: Db['requests'], days: ReportDays): Insights {
   const avg = (xs: number[]) => (xs.length ? round1(xs.reduce((a, b) => a + b, 0) / xs.length) : null)
   const sorted = [...assign].sort((a, b) => a - b)
   const mid = Math.floor(sorted.length / 2)
-  const count = distribution.reduce((a, b) => a + b, 0)
   return {
     days,
     totals,
     minutesToAssign: { average: avg(assign), median: sorted.length ? round1(sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2) : null },
     hoursToDone: { average: avg(done) },
-    rating: {
-      count,
-      average: count ? round1(distribution.reduce((a, n, i) => a + n * (i + 1), 0) / count) : null,
-      distribution,
-      issues: [...issues].map(([issue, c]) => ({ issue, count: c })).sort((a, b) => b.count - a.count),
-    },
     perDay: [...perDay].map(([date, v]) => ({ date, ...v })),
     byHour,
   }

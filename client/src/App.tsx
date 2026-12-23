@@ -18,7 +18,6 @@ import Dashboard from '@/pages/supervisor/Dashboard'
 import RequestView from '@/pages/supervisor/RequestView'
 
 // Only staff open these, so their code loads on first visit instead of with the app.
-const Stats = lazy(() => import('@/pages/supervisor/Stats'))
 const DirectorOverview = lazy(() => import('@/pages/director/Overview'))
 const Students = lazy(() => import('@/pages/director/Students'))
 const Supervisors = lazy(() => import('@/pages/director/Supervisors'))
@@ -142,7 +141,8 @@ export default function App() {
         }
       >
         <Route index element={lazyPage(<DirectorOverview />)} />
-        <Route path="stats" element={lazyPage(<Stats />)} />
+        {/* Stats is part of the Overview now. */}
+        <Route path="stats" element={<Navigate to="/admin" replace />} />
         <Route path="students" element={lazyPage(<Students />)} />
         <Route path="supervisors" element={lazyPage(<Supervisors />)} />
         <Route path="import" element={lazyPage(<Import />)} />
