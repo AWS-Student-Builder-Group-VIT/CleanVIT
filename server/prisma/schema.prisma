@@ -55,6 +55,8 @@ enum ProfileSource {
 model Block {
   id               String            @id @default(uuid())
   name             String            @unique
+  /// Set when the block is closed: hidden everywhere and not bookable, but its history stays.
+  closedAt         DateTime?
   rooms            Room[]
   users            User[]
   supervisorBlocks SupervisorBlock[]

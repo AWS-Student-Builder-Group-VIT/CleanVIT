@@ -1,6 +1,8 @@
 import type {
   AuditLogItem,
   Block,
+  Campus,
+  RemoveOutcome,
   CleanerWorkload,
   DirectorOverview,
   ImportResult,
@@ -134,6 +136,13 @@ const MESSAGES: Record<string, string> = {
   USE_DIRECTOR_LOGIN: 'This is a Superadmin account. Use the Superadmin sign-in.',
   USERNAME_EXISTS: 'That username is already taken.',
   ALREADY_DECIDED: 'Someone has already decided this one.',
+  BLOCK_NOT_FOUND: 'That block does not exist or is closed.',
+  ROOM_NOT_FOUND: 'That room does not exist in this block. Add the room first.',
+  BLOCK_EXISTS: 'A block with this name already exists.',
+  BLOCK_EXISTS_CLOSED: 'A closed block has this name. Reopen it instead.',
+  BLOCK_CLOSED: 'This block is closed.',
+  REGNO_EXISTS: 'Another student already has this registration number.',
+  EMAIL_EXISTS: 'Someone already has this email.',
 }
 
 async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
@@ -409,6 +418,11 @@ export const httpApi: Api = {
     return items.map((b) => ({ id: b.id, name: blockLabel(b.name) }))
   },
 
+  async blockNames() {
+    const { items } = await call<{ items: string[] }>('/blocks/names')
+    return items
+  },
+
   async getTimetable() {
     return call<StudentTimetable | null>('/me/timetable')
   },
@@ -527,27 +541,53 @@ export const httpApi: Api = {
     const qs = new URLSearchParams()
     if (params.q) qs.set('q', params.q)
     if (params.blockId) qs.set('blockId', params.blockId)
+    if (params.noRoom) qs.set('noRoom', 'true')
     if (params.page) qs.set('page', String(params.page))
     if (params.pageSize) qs.set('pageSize', String(params.pageSize))
-    return call<{ items: StudentAccount[]; page: number; pageSize: number; total: number }>(`/superadmin/students?${qs.toString()}`)
+    const page = await call<{ items: StudentAccount[]; page: number; pageSize: number; total: number }>(`/superadmin/students?${qs.toString()}`)
+    return { ...page, items: page.items.map((s) => ({ ...s, blockName: s.blockName && blockLabel(s.blockName) })) }
   },
   superadminCreateStudent: (_token, input) => call<StudentAccount>('/superadmin/students', { method: 'POST', body: input }),
   superadminUpdateStudent: (_token, id, input) => call<StudentAccount>(`/superadmin/students/${id}`, { method: 'PATCH', body: input }),
   async superadminDeleteStudent(_token, id) {
-    await call(`/superadmin/students/${id}`, { method: 'DELETE' })
+    return (await call<{ outcome: RemoveOutcome }>(`/superadmin/students/${id}`, { method: 'DELETE' })).outcome
   },
   superadminImportStudents: (_token, rows) => call<StudentImportSummary>('/superadmin/students/import', { method: 'POST', body: { rows } }),
 
   async superadminSupervisors() {
     const { items } = await call<Page<SupervisorAccount>>('/superadmin/supervisors')
-    return items
+    return items.map((s) => ({ ...s, blocks: s.blocks?.map((b) => ({ ...b, name: blockLabel(b.name) })) }))
   },
   superadminCreateSupervisor: (_token, input) =>
     call<SupervisorAccount & { temporaryPassword: string }>('/superadmin/supervisors', { method: 'POST', body: input }),
   superadminUpdateSupervisor: (_token, id, input) => call<SupervisorAccount>(`/superadmin/supervisors/${id}`, { method: 'PATCH', body: input }),
   async superadminDeleteSupervisor(_token, id) {
-    await call(`/superadmin/supervisors/${id}`, { method: 'DELETE' })
+    return (await call<{ outcome: RemoveOutcome }>(`/superadmin/supervisors/${id}`, { method: 'DELETE' })).outcome
   },
+
+  async campus() {
+    const data = await call<Campus>('/superadmin/campus')
+    return { ...data, blocks: data.blocks.map((b) => ({ ...b, name: blockLabel(b.name) })) }
+  },
+  async createBlock(_token, input) {
+    const made = await call<{ id: string; name: string; rooms: number }>('/superadmin/blocks', { method: 'POST', body: input })
+    return { ...made, name: blockLabel(made.name) }
+  },
+  async renameBlock(_token, id, name) {
+    await call(`/superadmin/blocks/${id}`, { method: 'PATCH', body: { name } })
+  },
+  async deleteBlock(_token, id) {
+    return (await call<{ outcome: 'deleted' | 'closed' }>(`/superadmin/blocks/${id}`, { method: 'DELETE' })).outcome
+  },
+  async reopenBlock(_token, id) {
+    await call(`/superadmin/blocks/${id}/reopen`, { method: 'POST' })
+  },
+  blockRooms: (_token, blockId) => call(`/superadmin/blocks/${blockId}/rooms`),
+  addRooms: (_token, blockId, numbers) => call(`/superadmin/blocks/${blockId}/rooms`, { method: 'POST', body: { numbers } }),
+  async deleteRoom(_token, id) {
+    await call(`/superadmin/rooms/${id}`, { method: 'DELETE' })
+  },
+  campusImportRooms: (_token, rows) => call('/superadmin/rooms/import', { method: 'POST', body: { rows } }),
 
   assignRequest: async (_token, id, worker) =>
     toRequest(

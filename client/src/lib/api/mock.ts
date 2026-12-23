@@ -1,6 +1,11 @@
 import {
   isOpen,
   type AuditLogItem,
+  type Block,
+  type CampusBlock,
+  type StudentAccount,
+  type StudentImportSummary,
+  type SupervisorAccount,
   type CleaningRequest,
   type Feedback,
   type FloorGroupConfig,
@@ -40,10 +45,13 @@ import { parseVtopTimetable, WEEKDAYS } from '../timetable/vtopTimetable'
 const KEY = 'cleanvit-mock-db-v9' // v9: Superadmin, approvals, supervisor accounts, more blocks
 export const MOCK_DB_KEY = KEY
 
-type SupAccount = Supervisor & { password: string; isActive: boolean; mustChangePassword: boolean }
+type SupAccount = Supervisor & { password: string; isActive: boolean; mustChangePassword: boolean; blockIds?: string[]; email?: string | null; signedIn?: boolean }
 
 interface Db {
-  students: Student[]
+  blocks: (Block & { closedAt: string | null })[]
+  /** Room numbers in each block. */
+  rooms: Record<string, string[]>
+  students: (Student & { regNo?: string | null; isActive?: boolean })[]
   supervisors: SupAccount[]
   roomChanges: { id: string; userId: string; toBlockId: string; toRoom: string; createdAt: string }[]
   cleaners: (StaffUser & { password: string; isActive: boolean })[]
@@ -78,6 +86,8 @@ function seed(): Db {
     freeTimes: FreeTime[] = [],
   ) => ({ id, studentId: sid, studentName: s(sid).name, blockId: s(sid).blockId!, roomNo: s(sid).roomNo!, areas, note, freeTimes, status, createdAt, assignedAt, doneAt, closeReason: null as string | null })
   return {
+    blocks: SEED_BLOCKS.map((b) => ({ ...b, closedAt: null })),
+    rooms: seedRooms(SEED_STUDENTS),
     students: SEED_STUDENTS.map((x) => ({ ...x })),
     supervisors: SEED_SUPERVISORS.map((x) => ({ ...x, isActive: true, mustChangePassword: false })),
     roomChanges: [{ id: 'rc-1', userId: 'stu-kabir', toBlockId: 'C', toRoom: '1108', createdAt: minsAgo(240) }],
@@ -134,7 +144,25 @@ function seed(): Db {
   }
 }
 
+/** Demo blocks have floors 1 to 12 with 20 rooms each, plus any room a sample student lives in. */
+function seedRooms(students: Student[]): Record<string, string[]> {
+  const numbers = Array.from({ length: 12 * 20 }, (_, i) => `${Math.floor(i / 20) + 1}${String((i % 20) + 1).padStart(2, '0')}`)
+  return Object.fromEntries(SEED_BLOCKS.map((b) => [b.id, [...new Set([...numbers, ...students.filter((s) => s.blockId === b.id && s.roomNo).map((s) => s.roomNo!)])]]))
+}
+
+/** Names of all blocks, closed ones too, for labels. Kept in step with the saved demo data. */
+let knownBlocks: Block[] = SEED_BLOCKS
+
 function load(): Db {
+  const db = read()
+  // Demo data saved before blocks could be changed has no block or room list yet.
+  db.blocks ??= SEED_BLOCKS.map((b) => ({ ...b, closedAt: null }))
+  db.rooms ??= seedRooms(db.students)
+  knownBlocks = db.blocks
+  return db
+}
+
+function read(): Db {
   try {
     const raw = localStorage.getItem(KEY)
     if (raw) {
@@ -170,10 +198,14 @@ type Who =
   | { role: 'supervisor'; user: Supervisor }
   | { role: 'superadmin'; user: StaffUser }
 
+/** Every block a demo supervisor looks after. */
+const blockIdsOf = (s: SupAccount) => s.blockIds ?? (s.blockId ? [s.blockId] : [])
+const supUser = (s: SupAccount): Supervisor => ({ id: s.id, username: s.username, name: s.name, blockId: s.blockId, blocks: blockIdsOf(s).map((id) => ({ id, name: blockName(id) })) })
+
 function whoami(db: Db, token: string): Who {
   const [, role, id] = token.split('.')
   if (role === 'student') {
-    const user = db.students.find((s) => s.id === id)
+    const user = db.students.find((s) => s.id === id && s.isActive !== false)
     if (user) return { role, user }
   }
   if (role === 'cleaner') {
@@ -187,7 +219,7 @@ function whoami(db: Db, token: string): Who {
   }
   if (role === 'supervisor') {
     const sup = db.supervisors.find((s) => s.id === id && s.isActive)
-    if (sup) return { role, user: { id: sup.id, username: sup.username, name: sup.name, blockId: sup.blockId } }
+    if (sup) return { role, user: supUser(sup) }
   }
   if (role === 'superadmin' && id === SEED_SUPERADMIN.id) {
     const { password: _pw, ...user } = SEED_SUPERADMIN
@@ -221,7 +253,7 @@ function canSee(who: Who, r: Db['requests'][number]) {
   if (who.role === 'student') return r.studentId === who.user.id
   if (who.role === 'cleaner') return r.assignedCleanerId === who.user.id
   if (who.role === 'superadmin') return true
-  return r.blockId === who.user.blockId
+  return looksAfter(who, r.blockId)
 }
 
 /** The supervisor who just signed in with a temporary password and must set a new one. */
@@ -273,6 +305,7 @@ export const mockApi: Api = {
       db.students.push(user)
       save(db)
     }
+    if (user.isActive === false) throw new ApiError('This account is switched off. Ask the hostel office.', 403)
     return { token: `mock.student.${user.id}`, role: 'student', user }
   },
 
@@ -300,7 +333,9 @@ export const mockApi: Api = {
       mustChangeFor = sup.id
       throw new ApiError('Set a new password to finish signing in.', 403, 'MUST_CHANGE_PASSWORD')
     }
-    return { token: `mock.supervisor.${sup.id}`, role: 'supervisor', user: { id: sup.id, username: sup.username, name: sup.name, blockId: sup.blockId } }
+    sup.signedIn = true
+    save(db)
+    return { token: `mock.supervisor.${sup.id}`, role: 'supervisor', user: supUser(sup) }
   },
 
   async getSession(token) {
@@ -325,7 +360,11 @@ export const mockApi: Api = {
   },
 
   async getBlocks() {
-    return SEED_BLOCKS
+    return load().blocks.filter((b) => !b.closedAt).map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
+  },
+
+  async blockNames() {
+    return load().blocks.filter((b) => !b.closedAt).map((b) => cleanBlock(b.name)).sort()
   },
 
   async getTimetable(token) {
@@ -834,7 +873,7 @@ export const mockApi: Api = {
         name: s.name,
         username: s.email,
         blockId: s.blockId,
-        blockName: SEED_BLOCKS.find((b) => b.id === s.blockId)?.name ?? null,
+        blockName: s.blockId ? blockName(s.blockId) : null,
         isActive: true,
         mustChangePassword: false,
         createdAt: new Date().toISOString(),
@@ -845,7 +884,7 @@ export const mockApi: Api = {
         name: c.name,
         username: c.username,
         blockId: c.blockId,
-        blockName: SEED_BLOCKS.find((b) => b.id === c.blockId)?.name ?? null,
+        blockName: c.blockId ? blockName(c.blockId) : null,
         isActive: c.isActive,
         mustChangePassword: false,
         createdAt: new Date().toISOString(),
@@ -856,7 +895,7 @@ export const mockApi: Api = {
         name: s.name,
         username: s.username,
         blockId: s.blockId,
-        blockName: SEED_BLOCKS.find((b) => b.id === s.blockId)?.name ?? null,
+        blockName: s.blockId ? blockName(s.blockId) : null,
         isActive: s.isActive,
         mustChangePassword: s.mustChangePassword,
         createdAt: new Date().toISOString(),
@@ -1017,12 +1056,13 @@ export const mockApi: Api = {
         avgAssignMinutes: avg(assign),
         medianAssignMinutes: median,
         slowestAssignMinutes: sorted.length ? Math.round(sorted[sorted.length - 1] * 10) / 10 : null,
-        supervisors: db.supervisors.filter((x) => x.isActive && inBlock(x)).length,
+        supervisors: db.supervisors.filter((x) => x.isActive && (!blockId || blockIdsOf(x).includes(blockId))).length,
         cleaners: db.cleaners.filter((x) => x.isActive && (blockId ? x.blockId === blockId : true)).length,
         pendingApprovals: db.students.filter((x) => x.profileStatus === 'PENDING_APPROVAL' && inBlock(x)).length,
       }
     }
-    return { days, totals: summary(), blocks: SEED_BLOCKS.map((b) => ({ blockId: b.id, blockName: b.name, ...summary(b.id) })) }
+    const blocks = db.blocks.map((b) => ({ closed: !!b.closedAt, row: { blockId: b.id, blockName: b.name, ...summary(b.id) } }))
+    return { days, totals: summary(), blocks: blocks.filter((b) => !b.closed || b.row.requests > 0).map((b) => b.row) }
   },
 
   async supervisors(token) {
@@ -1075,7 +1115,7 @@ export const mockApi: Api = {
     let updated = 0
     let skipped = 0
     for (const row of rows) {
-      const block = SEED_BLOCKS.find((b) => b.id.toLowerCase() === row.block.trim().toLowerCase() || b.name.toLowerCase() === row.block.trim().toLowerCase())
+      const block = findBlock(db, row.block)
       if (!block || !isVitEmail(row.email.trim().toLowerCase())) {
         skipped++
         continue
@@ -1096,9 +1136,10 @@ export const mockApi: Api = {
 
   async importRooms(token, rows) {
     await wait()
-    directorOnly(load(), token)
+    const db = load()
+    directorOnly(db, token)
     // The demo has no room list to fill; count what a real import would do.
-    const known = rows.filter((r) => SEED_BLOCKS.some((b) => b.id.toLowerCase() === r.block.trim().toLowerCase() || b.name.toLowerCase() === r.block.trim().toLowerCase()))
+    const known = rows.filter((r) => findBlock(db, r.block))
     return { created: known.length, updated: 0, skipped: rows.length - known.length }
   },
 
@@ -1107,50 +1148,27 @@ export const mockApi: Api = {
     const db = load()
     directorOnly(db, token)
     const q = (params.q ?? '').trim().toLowerCase()
-    const items = db.students
-      .filter((s) => (!params.blockId || s.blockId === params.blockId) && (!q || s.name.toLowerCase().includes(q) || (s.email ?? '').toLowerCase().includes(q)))
-      .map((s) => ({
-        id: s.id,
-        name: s.name,
-        email: s.email,
-        regNo: null,
-        blockId: s.blockId,
-        blockName: s.blockId ? blockName(s.blockId) : null,
-        roomId: s.roomNo ? `${s.blockId}-${s.roomNo}` : null,
-        roomNumber: s.roomNo,
-        isActive: true,
-        createdAt: new Date().toISOString(),
-      }))
-    return { items, page: params.page ?? 1, pageSize: params.pageSize ?? 50, total: items.length }
+    const all = db.students.filter(
+      (s) =>
+        (params.noRoom ? !s.roomNo && s.isActive !== false : !params.blockId || s.blockId === params.blockId) &&
+        (!q || [s.name, s.email, s.roomNo, s.regNo].some((v) => (v ?? '').toLowerCase().includes(q))),
+    )
+    const page = params.page ?? 1
+    const pageSize = params.pageSize ?? 50
+    return { items: all.slice((page - 1) * pageSize, page * pageSize).map(studentRow), page, pageSize, total: all.length }
   },
   async superadminCreateStudent(token, input) {
     await wait(80)
     const db = load()
     directorOnly(db, token)
-    const b = SEED_BLOCKS.find((x) => x.id.toLowerCase() === input.block.trim().toLowerCase() || x.name.toLowerCase() === input.block.trim().toLowerCase())
-    if (!b) throw new ApiError('Block not found.', 404)
-    const student: Student = {
-      id: `stu-${db.nextId++}`,
-      name: input.name.trim(),
-      email: input.email.trim().toLowerCase(),
-      blockId: b.id,
-      roomNo: input.room.trim().toUpperCase(),
-      profileStatus: 'VERIFIED',
-    }
+    const email = input.email.trim().toLowerCase()
+    const regNo = input.regNo?.trim().toUpperCase() || null
+    studentFree(db, email, regNo)
+    const student: Db['students'][number] = { id: `stu-${db.nextId++}`, name: input.name.trim(), email, ...findRoom(db, input.block, input.room), profileStatus: 'VERIFIED', regNo, isActive: true }
     db.students.push(student)
+    log(db, token, 'STUDENT_CREATE', student.name)
     save(db)
-    return {
-      id: student.id,
-      name: student.name,
-      email: student.email,
-      regNo: input.regNo ?? null,
-      blockId: student.blockId,
-      blockName: b.name,
-      roomId: `${b.id}-${student.roomNo}`,
-      roomNumber: student.roomNo,
-      isActive: true,
-      createdAt: new Date().toISOString(),
-    }
+    return studentRow(student)
   },
   async superadminUpdateStudent(token, id, input) {
     await wait(80)
@@ -1158,65 +1176,87 @@ export const mockApi: Api = {
     directorOnly(db, token)
     const s = db.students.find((x) => x.id === id)
     if (!s) throw new ApiError('Student not found.', 404)
+    const email = input.email?.trim().toLowerCase()
+    const regNo = input.regNo?.trim().toUpperCase()
+    studentFree(db, email, regNo, id)
+    const home = input.block && input.room ? findRoom(db, input.block, input.room) : null
+    if (input.isActive && !home && s.blockId && blockById(db, s.blockId).closedAt) throw new ApiError('This block is closed.', 409, 'BLOCK_CLOSED')
     if (input.name) s.name = input.name.trim()
-    if (input.email) s.email = input.email.trim().toLowerCase()
-    if (input.block) {
-      const b = SEED_BLOCKS.find((x) => x.id.toLowerCase() === input.block!.trim().toLowerCase() || x.name.toLowerCase() === input.block!.trim().toLowerCase())
-      if (!b) throw new ApiError('Block not found.', 404)
-      s.blockId = b.id
-    }
-    if (input.room) s.roomNo = input.room.trim().toUpperCase()
+    if (email) s.email = email
+    if (regNo) s.regNo = regNo
+    if (home) Object.assign(s, home, { profileStatus: 'VERIFIED' })
+    if (input.isActive !== undefined) s.isActive = input.isActive
+    log(db, token, input.isActive === undefined ? (home ? 'STUDENT_MOVE' : 'STUDENT_UPDATE') : input.isActive ? 'USER_ACTIVATE' : 'USER_DEACTIVATE', s.name)
     save(db)
-    return {
-      id: s.id,
-      name: s.name,
-      email: s.email,
-      regNo: input.regNo ?? null,
-      blockId: s.blockId,
-      blockName: s.blockId ? blockName(s.blockId) : null,
-      roomId: s.roomNo ? `${s.blockId}-${s.roomNo}` : null,
-      roomNumber: s.roomNo,
-      isActive: input.isActive ?? true,
-      createdAt: new Date().toISOString(),
-    }
+    return studentRow(s)
   },
   async superadminDeleteStudent(token, id) {
     await wait(80)
     const db = load()
     directorOnly(db, token)
-    db.students = db.students.filter((x) => x.id !== id)
+    const s = db.students.find((x) => x.id === id)
+    if (!s) throw new ApiError('Student not found.', 404)
+    const used = db.requests.some((r) => r.studentId === id)
+    if (used) s.isActive = false
+    else db.students = db.students.filter((x) => x.id !== id)
+    log(db, token, used ? 'STUDENT_DEACTIVATE' : 'STUDENT_DELETE', s.name)
     save(db)
+    return used ? 'turned_off' : 'deleted'
   },
   async superadminImportStudents(token, rows) {
-    const res = await this.importStudents(token, rows)
-    return { succeeded: res.created + res.updated, failed: [] }
+    await wait()
+    const db = load()
+    directorOnly(db, token)
+    const failed: StudentImportSummary['failed'] = []
+    let succeeded = 0
+    rows.forEach((row, i) => {
+      const email = row.email.trim().toLowerCase()
+      const regNo = row.regNo.trim().toUpperCase() || null
+      try {
+        const existing = db.students.find((s) => s.email === email)
+        studentFree(db, undefined, regNo, existing?.id)
+        const next = { name: row.name.trim(), ...findRoom(db, row.block, row.room), profileStatus: 'VERIFIED' as const, regNo, isActive: true }
+        if (existing) Object.assign(existing, next)
+        else db.students.push({ id: `stu-${db.nextId++}`, email, ...next })
+        succeeded++
+      } catch (err) {
+        failed.push({ row: i + 1, email, reason: (err as Error).message })
+      }
+    })
+    log(db, token, 'STUDENTS_BULK_IMPORT', null, succeeded)
+    save(db)
+    return { succeeded, failed }
   },
   async superadminSupervisors(token) {
-    const list = await this.supervisors(token)
-    return list.map((s) => ({ ...s, email: s.username ? `${s.username}@vit.ac.in` : null, blocks: s.blockId ? [{ id: s.blockId, name: s.blockName ?? s.blockId }] : [] }))
+    await wait(80)
+    const db = load()
+    directorOnly(db, token)
+    return db.supervisors.map(supervisorRow)
   },
   async superadminCreateSupervisor(token, input) {
     await wait(80)
     const db = load()
     directorOnly(db, token)
-    const id = `sup-${db.nextId++}`
-    const primary = input.blockIds[0] ?? null
-    const temporaryPassword = `Sup@${Math.floor(100000 + Math.random() * 900000)}`
-    const sup: SupAccount = { id, username: input.username.trim(), name: input.name.trim(), blockId: primary, password: temporaryPassword, isActive: true, mustChangePassword: true }
-    db.supervisors.push(sup)
-    save(db)
-    return {
-      id: sup.id,
-      username: sup.username,
-      email: input.email ? input.email.trim().toLowerCase() : null,
-      name: sup.name,
-      blockId: primary,
-      blockName: primary ? blockName(primary) : null,
-      blocks: input.blockIds.map((bid) => ({ id: bid, name: blockName(bid) })),
+    const username = input.username.trim()
+    if ([...db.supervisors, ...db.cleaners, SEED_SUPERADMIN].some((x) => x.username.toLowerCase() === username.toLowerCase())) {
+      throw new ApiError('That username is already taken.', 409, 'USERNAME_EXISTS')
+    }
+    const temporaryPassword = tempPassword()
+    const sup: SupAccount = {
+      id: `sup-${db.nextId++}`,
+      username,
+      name: input.name.trim(),
+      email: input.email?.trim().toLowerCase() || null,
+      blockId: input.blockIds[0] ?? null,
+      blockIds: input.blockIds,
+      password: temporaryPassword,
       isActive: true,
       mustChangePassword: true,
-      temporaryPassword,
     }
+    db.supervisors.push(sup)
+    log(db, token, 'SUPERVISOR_CREATE', sup.name)
+    save(db)
+    return { ...supervisorRow(sup), temporaryPassword }
   },
   async superadminUpdateSupervisor(token, id, input) {
     await wait(80)
@@ -1225,27 +1265,160 @@ export const mockApi: Api = {
     const sup = db.supervisors.find((x) => x.id === id)
     if (!sup) throw new ApiError('Supervisor not found.', 404)
     if (input.name) sup.name = input.name.trim()
-    if (input.blockIds?.length) sup.blockId = input.blockIds[0]!
+    if (input.email) sup.email = input.email.trim().toLowerCase()
+    if (input.blockIds) Object.assign(sup, { blockIds: input.blockIds, blockId: input.blockIds[0] ?? null })
     if (input.isActive !== undefined) sup.isActive = input.isActive
+    log(db, token, input.isActive === undefined ? 'SUPERVISOR_UPDATE' : input.isActive ? 'USER_ACTIVATE' : 'USER_DEACTIVATE', sup.name)
     save(db)
-    return {
-      id: sup.id,
-      username: sup.username,
-      email: input.email ?? null,
-      name: sup.name,
-      blockId: sup.blockId,
-      blockName: sup.blockId ? blockName(sup.blockId) : null,
-      blocks: (input.blockIds ?? (sup.blockId ? [sup.blockId] : [])).map((bid) => ({ id: bid, name: blockName(bid) })),
-      isActive: sup.isActive,
-      mustChangePassword: false,
-    }
+    return supervisorRow(sup)
   },
   async superadminDeleteSupervisor(token, id) {
     await wait(80)
     const db = load()
     directorOnly(db, token)
-    db.supervisors = db.supervisors.filter((x) => x.id !== id)
+    const sup = db.supervisors.find((x) => x.id === id)
+    if (!sup) throw new ApiError('Supervisor not found.', 404)
+    if (sup.signedIn) sup.isActive = false
+    else db.supervisors = db.supervisors.filter((x) => x.id !== id)
+    log(db, token, sup.signedIn ? 'SUPERVISOR_REMOVE' : 'SUPERVISOR_DELETE', sup.name)
     save(db)
+    return sup.signedIn ? 'turned_off' : 'deleted'
+  },
+
+  async campus(token) {
+    await wait(80)
+    const db = load()
+    directorOnly(db, token)
+    return {
+      blocks: db.blocks.map((b) => campusRow(db, b)).sort((a, b) => a.name.localeCompare(b.name)),
+      studentsWithoutRoom: db.students.filter((s) => !s.roomNo && s.isActive !== false).length,
+    }
+  },
+  async createBlock(token, { name, floors, supervisorId }) {
+    await wait()
+    const db = load()
+    directorOnly(db, token)
+    const id = cleanBlock(name)
+    nameFree(db, id)
+    const rooms: string[] = []
+    if (floors) {
+      for (let f = floors.first; f <= floors.last; f++) for (let n = 1; n <= floors.roomsPerFloor; n++) rooms.push(`${f === 0 ? 'G' : f}${String(n).padStart(2, '0')}`)
+    }
+    // A renamed block keeps its old id, so a new one may need a different id from its name.
+    const blockId = db.blocks.some((b) => b.id === id) ? `${id}-${db.nextId++}` : id
+    db.blocks.push({ id: blockId, name: blockLabel(id), closedAt: null })
+    db.rooms[blockId] = rooms
+    const sup = db.supervisors.find((s) => s.id === supervisorId)
+    if (sup) Object.assign(sup, { blockIds: [...blockIdsOf(sup), blockId], blockId: sup.blockId ?? blockId })
+    log(db, token, 'BLOCK_CREATE', blockLabel(id), rooms.length)
+    save(db)
+    return { id: blockId, name: blockLabel(id), rooms: rooms.length }
+  },
+  async renameBlock(token, id, name) {
+    await wait()
+    const db = load()
+    directorOnly(db, token)
+    const b = blockById(db, id)
+    nameFree(db, cleanBlock(name), id)
+    b.name = blockLabel(cleanBlock(name))
+    log(db, token, 'BLOCK_RENAME', b.name)
+    save(db)
+  },
+  async deleteBlock(token, id) {
+    await wait()
+    const db = load()
+    directorOnly(db, token)
+    const b = blockById(db, id)
+    const row = campusRow(db, b)
+    if (row.students || row.openRequests) throw new ApiError('Move the students and finish the open requests first.', 409, 'BLOCK_IN_USE')
+    for (const s of db.supervisors) {
+      if (!blockIdsOf(s).includes(id)) continue
+      s.blockIds = blockIdsOf(s).filter((x) => x !== id)
+      s.blockId = s.blockIds[0] ?? null
+    }
+    if (row.neverUsed) {
+      db.blocks = db.blocks.filter((x) => x.id !== id)
+      delete db.rooms[id]
+      db.floorGroups = db.floorGroups.filter((g) => g.blockId !== id)
+    } else b.closedAt = new Date().toISOString()
+    log(db, token, row.neverUsed ? 'BLOCK_DELETE' : 'BLOCK_CLOSE', b.name)
+    save(db)
+    return row.neverUsed ? 'deleted' : 'closed'
+  },
+  async reopenBlock(token, id) {
+    await wait()
+    const db = load()
+    directorOnly(db, token)
+    const b = blockById(db, id)
+    b.closedAt = null
+    log(db, token, 'BLOCK_REOPEN', b.name)
+    save(db)
+  },
+  async blockRooms(token, blockId) {
+    await wait(80)
+    const db = load()
+    directorOnly(db, token)
+    blockById(db, blockId)
+    const rooms = (db.rooms[blockId] ?? [])
+      .map((number) => {
+        const people = db.students.filter((s) => s.blockId === blockId && s.roomNo === number)
+        return {
+          id: `${blockId}|${number}`,
+          number,
+          floor: roomFloor(number),
+          students: people.filter((s) => s.isActive !== false).length,
+          used: people.length > 0 || db.requests.some((r) => r.blockId === blockId && r.roomNo === number),
+        }
+      })
+      .sort((a, b) => a.floor - b.floor || a.number.localeCompare(b.number, 'en', { numeric: true }))
+    const limits = db.floorGroups.filter((g) => g.blockId === blockId && g.isActive).map(({ name, minFloor, maxFloor, maxCapacity }) => ({ name, minFloor, maxFloor, maxCapacity }))
+    for (const floor of new Set(rooms.map((r) => r.floor))) {
+      if (!limits.some((l) => l.minFloor <= floor && l.maxFloor >= floor)) limits.push({ ...getFloorGroup(floor), maxCapacity: 5 })
+    }
+    return { rooms, limits: limits.sort((a, b) => a.minFloor - b.minFloor) }
+  },
+  async addRooms(token, blockId, numbers) {
+    await wait()
+    const db = load()
+    directorOnly(db, token)
+    if (blockById(db, blockId).closedAt) throw new ApiError('This block is closed.', 409, 'BLOCK_CLOSED')
+    const have = (db.rooms[blockId] ??= [])
+    const fresh = [...new Set(numbers.map(cleanRoom))].filter((n) => !have.includes(n))
+    have.push(...fresh)
+    if (fresh.length) log(db, token, 'ROOMS_ADD', blockName(blockId), fresh.length)
+    save(db)
+    return { created: fresh.length, skipped: numbers.length - fresh.length }
+  },
+  async deleteRoom(token, id) {
+    await wait()
+    const db = load()
+    directorOnly(db, token)
+    const [blockId = '', number = ''] = id.split('|')
+    if (db.students.some((s) => s.blockId === blockId && s.roomNo === number) || db.requests.some((r) => r.blockId === blockId && r.roomNo === number)) {
+      throw new ApiError('This room has a student or past requests, so it has to stay.', 409, 'ROOM_IN_USE')
+    }
+    db.rooms[blockId] = (db.rooms[blockId] ?? []).filter((n) => n !== number)
+    log(db, token, 'ROOM_DELETE', blockName(blockId))
+    save(db)
+  },
+  async campusImportRooms(token, rows) {
+    await wait()
+    const db = load()
+    directorOnly(db, token)
+    const failed: { row: number; reason: string }[] = []
+    let created = 0
+    rows.forEach((r, i) => {
+      const block = findBlock(db, r.block)
+      const number = cleanRoom(r.number)
+      if (!block) return failed.push({ row: i + 1, reason: `There is no open block ${cleanBlock(r.block)}` })
+      if (!number) return failed.push({ row: i + 1, reason: 'Missing or invalid room number' })
+      if (db.rooms[block.id]!.includes(number)) return
+      db.rooms[block.id]!.push(number)
+      created++
+    })
+    log(db, token, 'ROOMS_IMPORT', null, created)
+    save(db)
+    return { created, skipped: rows.length - created - failed.length, failed }
   },
 
   // The demo has no server to send notifications from.
@@ -1266,17 +1439,100 @@ function rangeMs(range: ReportRange) {
   const toMs = 'from' in range ? Date.parse(range.to + 'T23:59:59.999Z') - IST : Date.now()
   return { fromMs, toMs, days: Math.max(1, Math.ceil((toMs - fromMs) / 86_400_000)) }
 }
-const blockName = (id: string) => SEED_BLOCKS.find((b) => b.id === id)?.name ?? id
+const blockName = (id: string) => knownBlocks.find((b) => b.id === id)?.name ?? id
+
+/** "k", "K-block" and "K block" all mean block K, like the server. */
+const cleanBlock = (raw: string) => raw.trim().toUpperCase().replace(/\s+/g, ' ').replace(/[\s-]*BLOCK$/, '').trim()
+const cleanRoom = (raw: string) => raw.trim().toUpperCase().replace(/\s+/g, '')
+const blockLabel = (name: string) => (/^[A-Z0-9]{1,3}$/.test(name) ? `${name}-block` : name)
+const findBlock = (db: Db, raw: string) => db.blocks.find((b) => !b.closedAt && cleanBlock(b.name) === cleanBlock(raw))
+
+/** The room a student is being put in: it must exist, so a typing mistake can't make a new one. */
+function findRoom(db: Db, block: string, room: string) {
+  const b = findBlock(db, block)
+  if (!b) throw new ApiError('That block does not exist or is closed.', 400, 'BLOCK_NOT_FOUND')
+  const number = cleanRoom(room)
+  if (!db.rooms[b.id]?.includes(number)) throw new ApiError('That room does not exist in this block. Add the room first.', 400, 'ROOM_NOT_FOUND')
+  return { blockId: b.id, roomNo: number }
+}
+
+function blockById(db: Db, id: string) {
+  const b = db.blocks.find((x) => x.id === id)
+  if (!b) throw new ApiError('Block not found.', 404)
+  return b
+}
+
+function nameFree(db: Db, name: string, exceptId?: string) {
+  if (!/^[A-Z0-9][A-Z0-9 &-]{0,19}$/.test(name)) throw new ApiError('Block name: up to 20 letters or numbers.', 400)
+  const taken = db.blocks.find((b) => b.id !== exceptId && cleanBlock(b.name) === name)
+  if (taken?.closedAt) throw new ApiError('A closed block has this name. Reopen it instead.', 409, 'BLOCK_EXISTS_CLOSED')
+  if (taken) throw new ApiError('A block with this name already exists.', 409, 'BLOCK_EXISTS')
+}
+
+/** Like the server: one account per email, one student per registration number. */
+function studentFree(db: Db, email?: string, regNo?: string | null, exceptId?: string) {
+  const others = db.students.filter((s) => s.id !== exceptId)
+  if (email && others.some((s) => s.email === email)) throw new ApiError('Someone already has this email.', 409, 'EMAIL_EXISTS')
+  if (regNo && others.some((s) => s.regNo === regNo)) throw new ApiError('Another student already has this registration number.', 409, 'REGNO_EXISTS')
+}
+
+const studentRow = (s: Db['students'][number]): StudentAccount => ({
+  id: s.id,
+  name: s.name,
+  email: s.email,
+  regNo: s.regNo ?? null,
+  blockId: s.blockId,
+  blockName: s.blockId ? blockName(s.blockId) : null,
+  roomId: s.roomNo ? `${s.blockId}|${s.roomNo}` : null,
+  roomNumber: s.roomNo,
+  isActive: s.isActive !== false,
+  createdAt: new Date().toISOString(),
+})
+
+const supervisorRow = (s: SupAccount): SupervisorAccount => ({
+  id: s.id,
+  username: s.username,
+  email: s.email ?? null,
+  name: s.name,
+  blockId: s.blockId,
+  blockName: s.blockId ? blockName(s.blockId) : null,
+  blocks: blockIdsOf(s).map((id) => ({ id, name: blockName(id) })),
+  isActive: s.isActive,
+  mustChangePassword: s.mustChangePassword,
+})
+
+function campusRow(db: Db, b: Db['blocks'][number]): CampusBlock {
+  const people = db.students.filter((s) => s.blockId === b.id)
+  const requests = db.requests.filter((r) => r.blockId === b.id)
+  return {
+    ...b,
+    rooms: db.rooms[b.id]?.length ?? 0,
+    students: people.filter((s) => s.isActive !== false).length,
+    supervisors: db.supervisors.filter((s) => s.isActive && blockIdsOf(s).includes(b.id)).length,
+    openRequests: requests.filter((r) => isOpen(r.status)).length,
+    neverUsed: !people.length && !requests.length && !db.cleaners.some((c) => c.blockId === b.id),
+  }
+}
+
+/** Adds a line to the demo's activity log. The caller saves. */
+function log(db: Db, token: string, action: string, targetName: string | null, count: number | null = null) {
+  const actor = whoami(db, token).user
+  db.auditLogs.unshift({ id: `aud-${Date.now()}-${db.auditLogs.length}`, actorId: actor.id, actorName: actor.name, action, target: null, targetName, count, at: new Date().toISOString() })
+}
+
+const roomFloor = (number: string) => (number.startsWith('G') ? 0 : extractFloor(number))
 
 /** Requests a staff member may see: a supervisor their own block; the Director all, or one block. */
 function inScope(who: Who, blockId?: string) {
   if (who.role === 'superadmin') return (r: Db['requests'][number]) => !blockId || r.blockId === blockId
-  if (who.role === 'supervisor') return (r: Db['requests'][number]) => r.blockId === who.user.blockId
+  if (who.role === 'supervisor') return (r: Db['requests'][number]) => looksAfter(who, r.blockId) && (!blockId || r.blockId === blockId)
   throw new ApiError('Request not found.', 404)
 }
 
 /** Warden controls: the Director anywhere, a supervisor in their own block. */
-const wardenOf = (who: Who, blockId: string) => who.role === 'superadmin' || (who.role === 'supervisor' && who.user.blockId === blockId)
+const wardenOf = (who: Who, blockId: string) => who.role === 'superadmin' || looksAfter(who, blockId)
+
+const looksAfter = (who: Who, blockId: string) => who.role === 'supervisor' && (who.user.blocks ?? []).some((b) => b.id === blockId)
 
 function directorOnly(db: Db, token: string) {
   if (whoami(db, token).role !== 'superadmin') throw new ApiError('Request not found.', 404)

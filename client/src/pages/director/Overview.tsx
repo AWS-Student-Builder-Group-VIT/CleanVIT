@@ -51,6 +51,8 @@ export default function Overview() {
 
       {!range ? null : error ? (
         <ErrorNote message={error.message} />
+      ) : blockId && overview.data && !block ? (
+        <Card className="mt-6 text-center text-muted">{t('No requests in this time yet.')}</Card>
       ) : !tot || !insights.data || !ops.data ? (
         <Spinner />
       ) : tot.requests === 0 ? (

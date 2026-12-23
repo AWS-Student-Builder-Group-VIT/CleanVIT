@@ -2,6 +2,12 @@ import { t } from '@/lib/i18n'
 import type {
   AuditLogItem,
   Block,
+  Campus,
+  CampusRoom,
+  NewBlock,
+  RemoveOutcome,
+  RoomImportSummary,
+  SlotLimit,
   CleanerWorkload,
   DirectorOverview,
   ImportResult,
@@ -54,6 +60,8 @@ export interface Api {
   logout(token: string): Promise<void>
 
   getBlocks(): Promise<Block[]>
+  /** Short names of the open blocks ("A"), for the sign-in page: works signed out. */
+  blockNames(): Promise<string[]>
   getTimetable(token: string): Promise<StudentTimetable | null>
   importTimetable(token: string, input: { sourceText: string; semester?: string }): Promise<StudentTimetable>
   saveTimetableEntries(token: string, entries: TimetableEntryInput[]): Promise<StudentTimetable>
@@ -113,16 +121,28 @@ export interface Api {
   importStudents(token: string, rows: StudentImportRow[]): Promise<ImportResult>
   importRooms(token: string, rows: { block: string; number: string }[]): Promise<ImportResult>
 
-  superadminStudents(token: string, params?: { q?: string; blockId?: string; page?: number; pageSize?: number }): Promise<{ items: StudentAccount[]; page: number; pageSize: number; total: number }>
+  superadminStudents(token: string, params?: { q?: string; blockId?: string; noRoom?: boolean; page?: number; pageSize?: number }): Promise<{ items: StudentAccount[]; page: number; pageSize: number; total: number }>
   superadminCreateStudent(token: string, input: { name: string; email: string; regNo?: string; block: string; room: string }): Promise<StudentAccount>
   superadminUpdateStudent(token: string, id: string, input: { name?: string; email?: string; regNo?: string; block?: string; room?: string; isActive?: boolean }): Promise<StudentAccount>
-  superadminDeleteStudent(token: string, id: string): Promise<void>
+  superadminDeleteStudent(token: string, id: string): Promise<RemoveOutcome>
   superadminImportStudents(token: string, rows: StudentImportRow[]): Promise<StudentImportSummary>
 
   superadminSupervisors(token: string): Promise<SupervisorAccount[]>
   superadminCreateSupervisor(token: string, input: { name: string; username: string; email?: string; blockIds: string[] }): Promise<SupervisorAccount & { temporaryPassword: string }>
   superadminUpdateSupervisor(token: string, id: string, input: { name?: string; email?: string; blockIds?: string[]; isActive?: boolean }): Promise<SupervisorAccount>
-  superadminDeleteSupervisor(token: string, id: string): Promise<void>
+  superadminDeleteSupervisor(token: string, id: string): Promise<RemoveOutcome>
+
+  /** Campus setup: blocks and rooms. */
+  campus(token: string): Promise<Campus>
+  createBlock(token: string, input: NewBlock): Promise<{ id: string; name: string; rooms: number }>
+  renameBlock(token: string, id: string, name: string): Promise<void>
+  /** Deletes a never-used block, closes one with history; refused while it has students or open requests. */
+  deleteBlock(token: string, id: string): Promise<'deleted' | 'closed'>
+  reopenBlock(token: string, id: string): Promise<void>
+  blockRooms(token: string, blockId: string): Promise<{ rooms: CampusRoom[]; limits: SlotLimit[] }>
+  addRooms(token: string, blockId: string, numbers: string[]): Promise<{ created: number; skipped: number }>
+  deleteRoom(token: string, id: string): Promise<void>
+  campusImportRooms(token: string, rows: { block: string; number: string }[]): Promise<RoomImportSummary>
 
   /** Superadmin endpoints */
   superadminUsers(token: string, role?: Role): Promise<ManagedUser[]>

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BarChart3, CheckCircle2, FileUp, GraduationCap, History, Home, Inbox, LogOut, Settings2, UserCheck, UserRound, UsersRound } from 'lucide-react'
+import { ArrowLeftRight, BarChart3, CheckCircle2, History, Home, Inbox, LogOut, Settings2, UserCheck, UserRound } from 'lucide-react'
 import { NavLink, Outlet, useSearchParams } from 'react-router-dom'
 import { useAuth, useSupervisor } from '@/lib/auth'
 import { useDirectorBlock } from '@/lib/directorBlock'
@@ -132,9 +132,6 @@ export function SupervisorLayout() {
 
 const directorNav = [
   { to: '/admin', label: 'Overview', icon: BarChart3, end: true },
-  { to: '/admin/students', label: 'Students', icon: GraduationCap, end: false },
-  { to: '/admin/supervisors', label: 'Supervisors', icon: UsersRound, end: false },
-  { to: '/admin/import', label: 'Import', icon: FileUp, end: false },
   { to: '/admin/setup', label: 'Campus setup', icon: Settings2, end: false },
 ] as const
 

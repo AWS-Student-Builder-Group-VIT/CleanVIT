@@ -44,7 +44,7 @@ export class VtopProfileProvider implements HostelProfileProvider {
     const room = await this.prisma.room.findFirst({
       where: {
         number: details.room.trim(),
-        block: { name: details.block.trim() },
+        block: { name: details.block.trim(), closedAt: null },
       },
       select: { id: true },
     });
