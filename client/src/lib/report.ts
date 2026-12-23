@@ -1,10 +1,9 @@
 import { statusLabel } from '@/components/ui'
 import { areasLabel, t } from '@/lib/i18n'
-import { RATING_ISSUE_LABEL, SERVICE_TYPE_LABEL, type BlockOverview, type CleaningRequest, type Insights, type OperationsAnalytics, type RatingIssue, type RequestStatus } from '@/lib/types'
+import { SERVICE_TYPE_LABEL, type BlockOverview, type CleaningRequest, type Insights, type OperationsAnalytics, type RequestStatus } from '@/lib/types'
 import { formatFreeTimes, localDate, shortId } from '@/lib/utils'
 import { downloadXlsx, type Sheet } from '@/lib/xlsx'
 
-const issueText = (codes: string[]) => codes.map((c) => t(RATING_ISSUE_LABEL[c as RatingIssue] ?? c)).join(', ')
 const minutesBetween = (a: string, b: string | null) => (b ? Math.round((Date.parse(b) - Date.parse(a)) / 60000) : null)
 
 /** The plain answer a warden looks for first: was the room cleaned? */
@@ -34,7 +33,7 @@ export interface ReportInput {
 
 /** 7-sheet analytical workbook derived from the same backend source as the dashboard. */
 export function reportSheets({ scope, insights, analytics, requests, blocks, blockTotals }: ReportInput): Sheet[] {
-  const { totals, rating } = insights
+  const { totals } = insights
   const from = analytics?.range.from ?? insights.perDay[0]?.date ?? localDate(1 - insights.days)
   const to = analytics?.range.to ?? insights.perDay.at(-1)?.date ?? localDate()
   const cleanedCount = analytics ? analytics.overview.completed : requests.filter((r) => r.status === 'DONE' || r.status === 'UNCONFIRMED').length
@@ -63,10 +62,6 @@ export function reportSheets({ scope, insights, analytics, requests, blocks, blo
       [t('Average Response Time (min)'), analytics?.overview.avgResponseMinutes ?? insights.minutesToAssign.average],
       [t('Median Response Time (min)'), analytics?.overview.medianResponseMinutes ?? insights.minutesToAssign.median],
       [t('Average Resolution Time (min)'), analytics?.overview.avgResolutionMinutes ?? null],
-      [t('Average rating'), rating.average],
-      [t('Ratings'), rating.count],
-      ...[5, 4, 3, 2, 1].map((n) => [t('{n} stars', { n }), rating.distribution[n - 1] ?? 0]),
-      ...rating.issues.map((i) => [t(RATING_ISSUE_LABEL[i.issue as RatingIssue] ?? i.issue), i.count]),
     ],
   }
 
@@ -145,11 +140,6 @@ export function reportSheets({ scope, insights, analytics, requests, blocks, blo
       b.avgAssignMinutes,
       b.medianAssignMinutes,
       b.slowestAssignMinutes,
-      b.avgStudentResponseMinutes,
-      b.studentConfirmed,
-      b.noStudentReply,
-      b.avgRating,
-      b.lowRatings,
       b.supervisors,
       b.pendingApprovals,
     ]
@@ -166,11 +156,6 @@ export function reportSheets({ scope, insights, analytics, requests, blocks, blo
         { header: t('Supervisor: average minutes to assign'), width: 18, wrap: true },
         { header: t('Supervisor: typical minutes to assign (median)'), width: 18, wrap: true },
         { header: t('Supervisor: slowest assign (minutes)'), width: 18, wrap: true },
-        { header: t('Students: average minutes to confirm'), width: 18, wrap: true },
-        { header: t('Confirmed by student'), width: 14, wrap: true },
-        { header: t('Student never replied'), width: 14, wrap: true },
-        { header: t('Average rating'), width: 14 },
-        { header: t('Low ratings (1-2 stars)'), width: 14 },
         { header: t('Supervisors'), width: 12 },
         { header: t('Waiting for approval'), width: 14 },
       ],
@@ -200,9 +185,6 @@ export function reportSheets({ scope, insights, analytics, requests, blocks, blo
       { header: t('Assigned at'), width: 19 },
       { header: t('Closed at'), width: 19 },
       { header: t('Minutes to assign'), width: 12 },
-      { header: t('Minutes for student to confirm'), width: 14, wrap: true },
-      { header: t('Stars'), width: 8 },
-      { header: t('What could be better?'), width: 28, wrap: true },
       { header: t("Why it couldn't be cleaned"), width: 28, wrap: true },
       { header: t("Student's note"), width: 28, wrap: true },
       { header: t('Messages'), width: 10 },
@@ -226,9 +208,6 @@ export function reportSheets({ scope, insights, analytics, requests, blocks, blo
       r.assignedAt ? new Date(r.assignedAt) : null,
       r.doneAt ? new Date(r.doneAt) : null,
       minutesBetween(r.createdAt, r.assignedAt),
-      r.completedByRole === 'student' && r.assignedAt && r.completedAt ? minutesBetween(r.assignedAt, r.completedAt) : null,
-      r.rating,
-      issueText(r.ratingIssues),
       r.closeReason ? t(r.closeReason) : '',
       r.note,
       r.feedbackCount || null,

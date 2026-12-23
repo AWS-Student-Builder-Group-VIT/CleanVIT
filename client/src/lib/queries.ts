@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { useDirectorBlock } from '@/lib/directorBlock'
-import type { NewRequestInput, RatingInput, ReportRange, StudentImportRow, Worker } from '@/lib/types'
+import type { NewRequestInput, ReportRange, StudentImportRow, Worker } from '@/lib/types'
 
 const LIVE = 15_000 // refresh lists every 15 s so new requests show up without reloading
 
@@ -77,13 +77,7 @@ export function useCreateRequest() {
 export function useConfirmRequest() {
   const token = useToken()
   const done = useInvalidateRequests()
-  return useMutation({ mutationFn: ({ id, rating }: { id: string; rating?: RatingInput }) => api.confirmRequest(token, id, rating), onSuccess: done })
-}
-
-export function useRateRequest() {
-  const token = useToken()
-  const done = useInvalidateRequests()
-  return useMutation({ mutationFn: ({ id, rating }: { id: string; rating: RatingInput }) => api.rateRequest(token, id, rating), onSuccess: done })
+  return useMutation({ mutationFn: (id: string) => api.confirmRequest(token, id), onSuccess: done })
 }
 
 /** The server sends at most this many requests in one Excel report (oldest first). */
@@ -113,7 +107,7 @@ export function useDownloadReport() {
 /** `null` = the dates picked are not usable yet, so nothing is loaded. */
 const NO_RANGE: ReportRange = { days: 1 }
 
-/** Ratings, endings, days and hours for the picked block (or all); refreshed every few minutes. */
+/** Endings, days and hours for the picked block (or all); refreshed every few minutes. */
 export function useInsights(range: ReportRange | null) {
   const token = useToken()
   const blockId = useStaffBlock()

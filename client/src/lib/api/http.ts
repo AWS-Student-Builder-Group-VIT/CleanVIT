@@ -107,8 +107,6 @@ interface ApiRequest {
   roomNumber?: string | null
   feedbackCount?: number
   roomUsage?: RoomUsage | null
-  rating?: number | null
-  ratingIssues?: string[]
 }
 
 interface ApiFeedback {
@@ -132,8 +130,6 @@ const MESSAGES: Record<string, string> = {
   ACCOUNT_DISABLED: 'This account has been turned off. Contact the hostel office.',
   INVALID_ROLE: 'Google sign-in is only for students. Supervisors use their username.',
   UNAUTHORIZED: 'Your session has ended. Sign in again.',
-  RATING_WINDOW_EXPIRED: 'This cleaning is too old to rate.',
-  NOT_RATEABLE: 'You can rate a cleaning after you mark it done.',
   USE_STAFF_LOGIN: 'This is not a Superadmin account. Use the block supervisor sign-in.',
   USE_DIRECTOR_LOGIN: 'This is a Superadmin account. Use the Superadmin sign-in.',
   USERNAME_EXISTS: 'That username is already taken.',
@@ -284,8 +280,6 @@ function toRequest(r: ApiRequest): CleaningRequest {
     closeReason: r.closeReason,
     feedbackCount: r.feedbackCount ?? 0,
     roomUsage: r.roomUsage ?? null,
-    rating: r.rating ?? null,
-    ratingIssues: r.ratingIssues ?? [],
   }
 }
 
@@ -474,8 +468,8 @@ export const httpApi: Api = {
     return toRequest(await call<ApiRequest>(path))
   },
 
-  confirmRequest: async (_token, id, rating) =>
-    toRequest(await call<ApiRequest>(`/requests/${id}/confirm`, { method: 'POST', body: rating ?? {} })),
+  confirmRequest: async (_token, id) =>
+    toRequest(await call<ApiRequest>(`/requests/${id}/confirm`, { method: 'POST', body: {} })),
   async reportUncleaned(_token, id, input) {
     const res = await call<{ reported: ApiRequest; followUp: ApiRequest | null }>(`/requests/${id}/report-uncleaned`, {
       method: 'POST',
@@ -483,7 +477,6 @@ export const httpApi: Api = {
     })
     return { reported: toRequest(res.reported), followUp: res.followUp ? toRequest(res.followUp) : null }
   },
-  rateRequest: async (_token, id, rating) => toRequest(await call<ApiRequest>(`/requests/${id}/rating`, { method: 'PUT', body: rating })),
   cancelRequest: async (_token, id, reason) =>
     toRequest(await call<ApiRequest>(`/requests/${id}/cancel`, { method: 'POST', body: { reason: reason.trim() } })),
   skipToday: async (_token, id, reason) =>

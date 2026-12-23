@@ -7,11 +7,9 @@ import { useStudent } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
 import { useBlocks, useConfirmRequest, useMyRequests, useNow, useRoomUsage } from '@/lib/queries'
 import { isOpen, type CleaningRequest } from '@/lib/types'
-import { activeFreeTime, cn, firstName, formatDay, formatFreeTime, formatTime, greeting, shortId } from '@/lib/utils'
+import { activeFreeTime, firstName, formatDay, formatFreeTime, formatTime, greeting, shortId } from '@/lib/utils'
 import { AutoCloseNote, BeInRoomNote } from '@/components/FreeTime'
 import { NotifyCard } from '@/components/NotifyCard'
-import { RatingPicker } from '@/components/RatingPicker'
-import type { RatingInput } from '@/lib/types'
 import { StatusTracker } from '@/components/StatusTracker'
 import { RoomUsageBar } from '@/components/RoomUsage'
 import { Button, Card, Page, Sheet, Spinner, StatusPill } from '@/components/ui'
@@ -23,7 +21,7 @@ export function blockName(blocks: { id: string; name: string }[] | undefined, id
 /** One line under the title that says something useful for this request. */
 function rowDetail(r: CleaningRequest) {
   if (isOpen(r.status)) return formatFreeTime(activeFreeTime(r.freeTimes))
-  if (r.status === 'DONE') return [r.workerName, r.rating ? '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating) : t('Not rated yet')].filter(Boolean).join(' · ')
+  if (r.status === 'DONE') return r.workerName ?? (r.doneAt ? `${formatTime(r.createdAt)} → ${formatTime(r.doneAt)}` : formatTime(r.createdAt))
   if (r.status === 'CANCELLED' && r.closeReason && (r.completedByRole === 'supervisor' || r.completedByRole === 'superadmin'))
     return t('Cancelled by your supervisor: {reason}', { reason: t(r.closeReason) })
   if (r.closeReason) return t(r.closeReason)
@@ -40,7 +38,7 @@ export function RequestRow({ r }: { r: CleaningRequest }) {
             {formatDay(r.createdAt)} · {areasLabel(r.areas) || t('Cleaning')}
           </span>
         </div>
-        <p className={cn('truncate text-sm', r.status === 'DONE' && r.rating ? 'text-brand-700' : 'text-muted')}>{rowDetail(r)}</p>
+        <p className="truncate text-sm text-muted">{rowDetail(r)}</p>
       </div>
       {r.feedbackCount > 0 && (
         <span className="flex items-center gap-1 text-xs font-semibold text-muted">
@@ -62,7 +60,6 @@ export default function Home() {
   const confirm = useConfirmRequest()
   const navigate = useNavigate()
   const [asking, setAsking] = useState(false)
-  const [rating, setRating] = useState<RatingInput | null>(null)
   const now = useNow()
 
   const active = data?.find((r) => isOpen(r.status))
@@ -76,10 +73,9 @@ export default function Home() {
 
   const doConfirm = () => {
     if (!active) return
-    confirm.mutate({ id: active.id, rating: rating ?? undefined }, {
+    confirm.mutate(active.id, {
       onSuccess: () => {
         setAsking(false)
-        setRating(null)
         toast.success(t('Room {room} marked clean', { room: user.roomNo ?? '' }))
       },
       onError: (e) => toast.error(e.message),
@@ -212,9 +208,6 @@ export default function Home() {
       <Sheet open={asking} onClose={() => setAsking(false)}>
         <h2 className="text-2xl font-extrabold">{t('Is your room clean?')}</h2>
         <p className="mt-2 text-muted">{t("Check it first. This closes request #{id} and tells your supervisor it's done.", { id: active ? shortId(active.id) : '' })}</p>
-        <div className="mt-5">
-          <RatingPicker value={rating} onChange={setRating} />
-        </div>
         <div className="mt-6 space-y-3">
           <Button size="lg" variant="success" className="h-14" loading={confirm.isPending} onClick={doConfirm}>
             {t("Yes, it's clean")}

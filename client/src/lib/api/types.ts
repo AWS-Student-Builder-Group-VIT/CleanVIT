@@ -17,7 +17,6 @@ import type {
   ManagedUser,
   NewRequestInput,
   OperationsAnalytics,
-  RatingInput,
   Role,
   Session,
   SlotAvailabilityResponse,
@@ -66,14 +65,12 @@ export interface Api {
   createRequest(token: string, input: NewRequestInput): Promise<CleaningRequest>
   myRequests(token: string): Promise<CleaningRequest[]>
   getRequest(token: string, id: string): Promise<CleaningRequest>
-  confirmRequest(token: string, id: string, rating?: RatingInput): Promise<CleaningRequest>
+  confirmRequest(token: string, id: string): Promise<CleaningRequest>
   reportUncleaned(
     token: string,
     id: string,
     input: { reason: string; createFollowUp?: boolean; slotDate?: string; slotStart?: string; slotEnd?: string },
   ): Promise<{ reported: CleaningRequest; followUp: CleaningRequest | null }>
-  /** Rate (or re-rate) a confirmed cleaning, up to RATING_WINDOW_DAYS later. */
-  rateRequest(token: string, id: string, rating: RatingInput): Promise<CleaningRequest>
   /** Cancel an open request; the supervisor is told why. */
   cancelRequest(token: string, id: string, reason: string): Promise<CleaningRequest>
   /** Can't make today's slot: move to the backup slot (needs a reason). */
