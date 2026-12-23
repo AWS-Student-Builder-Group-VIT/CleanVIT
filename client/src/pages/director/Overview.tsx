@@ -33,7 +33,7 @@ export default function Overview() {
 
   const openBlock = (blockId: string) => {
     setDirectorBlock(blockId)
-    navigate('/admin/requests')
+    navigate('/admin/stats')
   }
 
   const rows = [...(data?.blocks ?? [])].sort((a, b) => {
@@ -62,7 +62,7 @@ export default function Overview() {
       <header className="flex flex-wrap items-center gap-3 pt-6 md:pt-10">
         <div className="flex-1">
           <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{t('All hostels')}</h1>
-          <p className="text-sm text-muted">{t('How every block is doing. Tap a block to see its requests.')}</p>
+          <p className="text-sm text-muted">{t('How every block is doing. Tap a block to see its stats.')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex gap-2" role="group" aria-label={t('Time range')}>
