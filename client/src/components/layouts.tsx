@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BarChart3, CheckCircle2, ClipboardList, FileUp, GraduationCap, History, Home, Inbox, LogOut, Settings2, UserCheck, UserRound, UsersRound } from 'lucide-react'
+import { ArrowLeftRight, BarChart3, CheckCircle2, FileUp, GraduationCap, History, Home, Inbox, LogOut, Settings2, UserCheck, UserRound, UsersRound } from 'lucide-react'
 import { NavLink, Outlet, useSearchParams } from 'react-router-dom'
 import { useAuth, useSupervisor } from '@/lib/auth'
 import { useDirectorBlock } from '@/lib/directorBlock'
@@ -132,7 +132,6 @@ export function SupervisorLayout() {
 
 const directorNav = [
   { to: '/admin', label: 'Overview', icon: BarChart3, end: true },
-  { to: '/admin/requests', label: 'Requests', icon: ClipboardList, end: false },
   { to: '/admin/students', label: 'Students', icon: GraduationCap, end: false },
   { to: '/admin/supervisors', label: 'Supervisors', icon: UsersRound, end: false },
   { to: '/admin/import', label: 'Import', icon: FileUp, end: false },
@@ -142,13 +141,9 @@ const directorNav = [
 /** Superadmin: sidebar on laptops, a scrolling tab row on phones. */
 export function DirectorLayout() {
   const { session, signOut } = useAuth()
-  const all = useBlockRequests()
-  const counts: Record<TabStatus, number> = { PENDING: 0, ASSIGNED: 0, DONE: 0 }
-  all.data?.forEach((r) => counts[tabOf(r.status)]++)
   const name = session?.user.name ?? ''
   // Real accounts carry the person's name; skip it when it just repeats the title.
   const subtitle = name && name !== 'Superadmin' && name !== 'MH Director' ? `${t('Superadmin')} · ${name}` : t('Superadmin')
-  const badge = (to: string) => (to === '/admin/requests' ? counts.PENDING : 0)
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     cn('flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold transition', isActive ? 'bg-brand-50 text-brand-800' : 'text-muted hover:bg-sand hover:text-ink')
 
@@ -167,7 +162,6 @@ export function DirectorLayout() {
             <NavLink key={to} to={to} end={end} className={linkClass}>
               <Icon className="size-5" aria-hidden />
               <span className="flex-1">{t(label)}</span>
-              {badge(to) > 0 && <span className="min-w-7 rounded-full bg-red-500 px-2 py-0.5 text-center text-xs tabular-nums text-white">{badge(to)}</span>}
             </NavLink>
           ))}
         </nav>
@@ -205,11 +199,10 @@ export function DirectorLayout() {
             >
               <Icon className="size-4" aria-hidden />
               {t(label)}
-              {badge(to) > 0 && <span className="min-w-5 rounded-full bg-red-500 px-1.5 text-center text-xs tabular-nums text-white">{badge(to)}</span>}
             </NavLink>
           ))}
         </nav>
-        <Outlet context={counts} />
+        <Outlet />
       </div>
     </div>
   )

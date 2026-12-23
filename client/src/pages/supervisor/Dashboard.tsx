@@ -2,10 +2,9 @@ import { AlertTriangle, ArrowLeftRight, LogOut, MessageCircle, RefreshCw } from 
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
-import { useAuth, useStaff } from '@/lib/auth'
-import { BlockPicker } from '@/components/BlockPicker'
+import { useAuth, useSupervisor } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
-import { useBlockRequests, useBlocks, useNow, useStaffBlock } from '@/lib/queries'
+import { useBlockRequests, useNow } from '@/lib/queries'
 import { isOpen, tabOf, type CleaningRequest, type TabStatus } from '@/lib/types'
 import { cn, formatDay, formatRange, formatTime, localDate, minutesSince, waitingLabel } from '@/lib/utils'
 import { supervisorTabs, useSupervisorTab, useSwitchBlock } from '@/components/layouts'
@@ -21,10 +20,8 @@ const empty: Record<TabStatus, { title: string; body: string }> = {
   DONE: { title: 'No closed requests yet', body: 'Requests land here once the student confirms, cancels, or you mark one as not cleaned.' },
 }
 
-function Row({ r, now, base, blockLabel }: { r: CleaningRequest; now: number; base: string; blockLabel?: string }) {
+function Row({ r, now }: { r: CleaningRequest; now: number }) {
   const [assigning, setAssigning] = useState(false)
-  // The Superadmin only monitors: no assigning from their view.
-  const { isDirector } = useStaff()
   const late =r.status === 'PENDING' && minutesSince(r.createdAt, now) >= 30
 
   return (
@@ -38,11 +35,10 @@ function Row({ r, now, base, blockLabel }: { r: CleaningRequest; now: number; ba
         late && 'ring-fuchsia-300',
       )}
     >
-      <Link to={`${base}/requests/${r.id}`} className="block min-w-0">
+      <Link to={`/supervisor/requests/${r.id}`} className="block min-w-0">
         <div className="flex items-start gap-3">
           <div className="grid h-12 min-w-12 shrink-0 place-items-center rounded-2xl bg-ink px-1.5 text-brand-500">
             <span className="text-center leading-tight">
-              {blockLabel && <span className="block text-[10px] font-bold uppercase opacity-70">{blockLabel}</span>}
               <span className="text-base font-extrabold">{r.roomNo}</span>
             </span>
           </div>
@@ -95,7 +91,7 @@ function Row({ r, now, base, blockLabel }: { r: CleaningRequest; now: number; ba
         )}
         <AutoCloseNote request={r} who="supervisor" className="mt-2" />
       </Link>
-      {r.status === 'PENDING' && !isDirector && (
+      {r.status === 'PENDING' && (
         <>
           <Button size="sm" className="mt-3 h-11 w-full md:w-auto md:px-8" onClick={() => setAssigning(true)}>
             {slotEnded(r, now) ? t('Ask student to request again') : t('Assign housekeeper')}
@@ -162,14 +158,7 @@ function SlotUsage({ requests }: { requests: CleaningRequest[] }) {
 }
 
 export default function Dashboard() {
-  const { user, isDirector, base } = useStaff()
-  const pickedBlock = useStaffBlock()
-  const blocks = useBlocks().data ?? []
-  // On "All blocks" each row says which block it is from.
-  const blockOf = (r: CleaningRequest) =>
-    isDirector && !pickedBlock
-      ? (blocks.find((b) => b.id === r.blockId)?.name.replace(/-block$/i, '') ?? r.blockName?.replace(/-block$/i, '') ?? '')
-      : undefined
+  const { user } = useSupervisor()
   const { signOut } = useAuth()
   const { canSwitch, currentName, switchBlock } = useSwitchBlock()
   const tab = useSupervisorTab()
@@ -183,8 +172,7 @@ export default function Dashboard() {
 
   return (
     <Page className="min-w-0 px-5 pb-10 pt-safe md:px-10">
-      {/* Phone header (the Director's menu already has one) */}
-      {!isDirector && (
+      {/* Phone header */}
       <header className="-mx-5 flex items-center justify-between gap-2 rounded-b-3xl bg-ink px-5 pb-5 pt-6 text-white md:hidden">
         <div className="flex min-w-0 items-center gap-2.5">
           <Logo className="size-9 shrink-0" />
@@ -205,14 +193,12 @@ export default function Dashboard() {
           </button>
         </div>
       </header>
-      )}
-      {isDirector && <BlockPicker className="mt-4 md:mt-10" />}
 
-      <div className={cn('mt-6 grid grid-cols-3 gap-2 md:max-w-xl', isDirector ? 'md:mt-6' : 'md:mt-10')}>
+      <div className="mt-6 grid grid-cols-3 gap-2 md:mt-10 md:max-w-xl">
         {supervisorTabs.map(({ status, label }) => (
           <Link
             key={status}
-            to={`${base === '/admin' ? '/admin/requests' : base}?tab=${status.toLowerCase()}`}
+            to={`/supervisor?tab=${status.toLowerCase()}`}
             className={cn(
               'rounded-3xl p-3 ring-1 transition md:p-4',
               status === 'PENDING' ? 'bg-sky-50 text-sky-800 ring-sky-200' : status === 'ASSIGNED' ? 'bg-purple-50 text-purple-800 ring-purple-200' : 'bg-emerald-50 text-emerald-800 ring-emerald-200',
@@ -227,7 +213,7 @@ export default function Dashboard() {
 
       {overdue > 0 && (
         <Link
-          to={`${base === '/admin' ? '/admin/requests' : base}?tab=pending`}
+          to="/supervisor?tab=pending"
           className="mt-4 flex items-center gap-2 rounded-2xl bg-red-600 px-4 py-3 text-sm font-semibold text-white md:max-w-xl"
         >
           <AlertTriangle className="size-4 shrink-0" aria-hidden />
@@ -236,14 +222,14 @@ export default function Dashboard() {
             : t('{n} requests have waited over 3 hours. Assign housekeepers before they close unhandled.', { n: String(overdue) })}
         </Link>
       )}
-      {!isDirector && <NotifyCard who="supervisor" className="mt-4 md:max-w-xl" />}
-      {(!isDirector || pickedBlock) && all.data && <SlotUsage requests={all.data} />}
+      <NotifyCard who="supervisor" className="mt-4 md:max-w-xl" />
+      {all.data && <SlotUsage requests={all.data} />}
 
       <div className="mt-8 flex items-end justify-between gap-4">
         <div>
           <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{t(tab === 'PENDING' ? 'Created requests' : tab === 'ASSIGNED' ? 'Assigned requests' : 'Completed requests')}</h1>
           <p className="text-sm text-muted">
-            {t(tab === 'PENDING' ? (isDirector ? 'Oldest first. Each block supervisor assigns their own requests.' : 'Oldest first. Call a housekeeper, then assign them here.') : tab === 'ASSIGNED' ? 'Waiting for the student to confirm.' : 'Cleaned, cancelled or closed. Newest first.')}
+            {t(tab === 'PENDING' ? 'Oldest first. Call a housekeeper, then assign them here.' : tab === 'ASSIGNED' ? 'Waiting for the student to confirm.' : 'Cleaned, cancelled or closed. Newest first.')}
           </p>
         </div>
         <button
@@ -262,7 +248,7 @@ export default function Dashboard() {
         <ul className="mt-5 space-y-2.5">
           <AnimatePresence initial={false}>
             {data.map((r) => (
-              <Row key={r.id} r={r} now={now} base={base} blockLabel={blockOf(r)} />
+              <Row key={r.id} r={r} now={now} />
             ))}
           </AnimatePresence>
         </ul>

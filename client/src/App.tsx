@@ -141,11 +141,8 @@ export default function App() {
         }
       >
         <Route index element={lazyPage(<DirectorOverview />)} />
-        <Route path="requests" element={<Dashboard />} />
-        <Route path="requests/:id" element={<RequestView />} />
         {/* Stats is part of the Overview now. */}
         <Route path="stats" element={<Navigate to="/admin" replace />} />
-        <Route path="approvals" element={<Navigate to="/admin/requests" replace />} />
         <Route path="students" element={lazyPage(<Students />)} />
         <Route path="supervisors" element={lazyPage(<Supervisors />)} />
         <Route path="import" element={lazyPage(<Import />)} />
