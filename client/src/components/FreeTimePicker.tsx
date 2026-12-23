@@ -104,7 +104,7 @@ function DayPicker({ day, value, onChange, now }: { day: Day; value: DayChoice; 
   const tile = (selected: boolean) =>
     cn(
       'flex h-14 flex-col items-center justify-center rounded-2xl text-sm font-bold transition active:scale-95',
-      selected ? 'bg-brand-500 text-white' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
+      selected ? 'bg-brand-500 text-ink' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
     )
 
   return (
@@ -181,7 +181,7 @@ export function FreeTimePicker({ value, onChange }: { value: FreeTimeValue; onCh
   return (
     <fieldset>
       <legend className="mb-1 flex items-center gap-2 text-sm font-semibold">
-        <Clock className="size-4 text-brand-500" aria-hidden />
+        <Clock className="size-4 text-brand-600" aria-hidden />
         {t('When are you free?')}
       </legend>
       <p className="mb-3 flex gap-2 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-900">

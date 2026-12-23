@@ -119,7 +119,7 @@ export default function CleanerDashboard() {
                       type="button"
                       disabled={completeMut.isPending}
                       onClick={() => completeMut.mutate(r.id)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-400"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3.5 py-2 text-xs font-semibold text-ink hover:bg-brand-400"
                     >
                       <CheckCircle2 className="size-3.5" /> Mark Completed
                     </button>

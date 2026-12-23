@@ -49,7 +49,7 @@ export function FeedbackThread({ requestId, viewer }: { requestId: string; viewe
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   className={cn(
                     'max-w-[85%] rounded-3xl px-4 py-2.5 text-[15px]',
-                    mine ? 'self-end rounded-br-md bg-brand-500 text-white' : 'self-start rounded-bl-md bg-white ring-1 ring-line',
+                    mine ? 'self-end rounded-br-md bg-brand-500 text-ink' : 'self-start rounded-bl-md bg-white ring-1 ring-line',
                   )}
                 >
                   <p>{f.message}</p>
