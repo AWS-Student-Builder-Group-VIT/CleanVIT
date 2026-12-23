@@ -156,6 +156,8 @@ model StudentProfile {
   status    ProfileStatus
   source    ProfileSource
   decidedBy String?
+  /// The room the student said is right; they are asked again when roomId differs.
+  confirmedRoomId String?
   updatedAt DateTime      @updatedAt
 }
 

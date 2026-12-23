@@ -1164,7 +1164,7 @@ export const mockApi: Api = {
     const email = input.email.trim().toLowerCase()
     const regNo = input.regNo?.trim().toUpperCase() || null
     studentFree(db, email, regNo)
-    const student: Db['students'][number] = { id: `stu-${db.nextId++}`, name: input.name.trim(), email, ...findRoom(db, input.block, input.room), profileStatus: 'VERIFIED', regNo, isActive: true }
+    const student: Db['students'][number] = { id: `stu-${db.nextId++}`, name: input.name.trim(), email, ...findRoom(db, input.block, input.room), profileStatus: 'VERIFIED', regNo, isActive: true, detailsConfirmed: false }
     db.students.push(student)
     log(db, token, 'STUDENT_CREATE', student.name)
     save(db)
@@ -1219,7 +1219,7 @@ export const mockApi: Api = {
         studentFree(db, undefined, regNo, existing?.id)
         const next = { name: row.name.trim(), ...findRoom(db, row.block, row.room), profileStatus: 'VERIFIED' as const, regNo, isActive: true }
         if (!existing) {
-          db.students.push({ id: `stu-${db.nextId++}`, email, ...next })
+          db.students.push({ id: `stu-${db.nextId++}`, email, ...next, detailsConfirmed: false })
           created++
         } else if (Object.entries(next).every(([k, v]) => existing[k as keyof typeof existing] === v)) unchanged++
         else {
@@ -1438,6 +1438,13 @@ export const mockApi: Api = {
   },
   async savePushSubscription() {},
   async removePushSubscription() {},
+  async confirmDetails(_token, student) {
+    await wait()
+    const db = load()
+    const s = db.students.find((x) => x.id === student.id)
+    if (s) s.detailsConfirmed = true
+    save(db)
+  },
   async saveLanguage() {},
 }
 

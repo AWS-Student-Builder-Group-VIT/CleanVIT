@@ -8,6 +8,7 @@ import { DirectorLayout, StudentLayout, SupervisorLayout } from '@/components/la
 import { Logo } from '@/components/ui'
 import Login from '@/pages/Login'
 import Privacy from '@/pages/Privacy'
+import ConfirmDetails from '@/pages/student/ConfirmDetails'
 import History from '@/pages/student/History'
 import Home from '@/pages/student/Home'
 import NewRequest from '@/pages/student/NewRequest'
@@ -44,6 +45,7 @@ function StudentOnly({ children }: { children: ReactNode }) {
   if (!session) return <Navigate to="/login" replace />
   if (session.role !== 'student') return <Navigate to={roleHome(session.role)} replace />
   if (!session.user.blockId || !session.user.roomNo) return <Setup />
+  if (session.user.detailsConfirmed === false && session.user.profileStatus === 'VERIFIED') return <ConfirmDetails />
   return children
 }
 

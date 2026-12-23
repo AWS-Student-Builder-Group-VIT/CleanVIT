@@ -782,5 +782,11 @@ export const ta: Record<string, string> = {
   "Add {n} new blocks": "{n} புதிய பிளாக்குகளைச் சேர்",
   "Not in CleanVIT yet: {list}. Without the tick, their rooms are left out.": "இன்னும் CleanVIT-இல் இல்லை: {list}. டிக் செய்யாவிட்டால் இவற்றின் அறைகள் விடப்படும்.",
   "{done} of {n} done. Keep this page open.": "{n}-இல் {done} முடிந்தது. இந்தப் பக்கத்தைத் திறந்தே வைக்கவும்.",
+  "Are these your details?": "இவை உங்கள் விவரங்களா?",
+  "We found them in the hostel list using the email you signed in with.": "நீங்கள் உள்நுழைந்த மின்னஞ்சலைக் கொண்டு விடுதிப் பட்டியலில் இவற்றைக் கண்டோம்.",
+  "Ask the hostel office to correct your details. Then open the app again and check them here.": "உங்கள் விவரங்களைத் திருத்தும்படி விடுதி அலுவலகத்திடம் கேளுங்கள். பிறகு ஆப்பை மீண்டும் திறந்து இங்கே சரிபாருங்கள்.",
+  "Yes, these are correct": "ஆம், இவை சரி",
+  "Something is wrong": "ஏதோ தவறு",
+  "Your details have changed. Open the app again to see them.": "உங்கள் விவரங்கள் மாறியுள்ளன. பார்க்க ஆப்பை மீண்டும் திறக்கவும்.",
 }
 

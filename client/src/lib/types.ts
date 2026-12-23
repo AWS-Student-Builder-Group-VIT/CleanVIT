@@ -47,6 +47,10 @@ export interface Student {
   roomNo: string | null
   /** Room approval. The mock always verifies; the backend may wait for an admin. */
   profileStatus: ProfileStatus | null
+  regNo?: string | null
+  roomId?: string | null
+  /** False: ask the student to check the details the hostel list gave them. */
+  detailsConfirmed?: boolean
 }
 
 export interface StaffUser {
