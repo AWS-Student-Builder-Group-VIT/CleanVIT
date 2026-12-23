@@ -7,6 +7,7 @@ import type {
   NewBlock,
   RemoveOutcome,
   RoomImportSummary,
+  Student,
   SlotLimit,
   CleanerWorkload,
   DirectorOverview,
@@ -164,6 +165,8 @@ export interface Api {
   savePushSubscription(sub: PushSubscriptionJSON): Promise<void>
   removePushSubscription(endpoint: string): Promise<void>
   /** Remember the app language on the server, so notifications use it. */
+  /** The student says their name, block and room are right. */
+  confirmDetails(token: string, student: Student): Promise<void>
   saveLanguage(lang: 'en' | 'hi' | 'ta'): Promise<void>
 }
 

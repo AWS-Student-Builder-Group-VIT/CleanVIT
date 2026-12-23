@@ -84,6 +84,29 @@ describe('Superadmin bulk student import', () => {
     expect(await send([row(2, { email: 'notlisted@vitstudent.ac.in' })])).toMatchObject({ created: 0, updated: 1 });
   });
 
+  it('asks the student to confirm the details once, and again after a room change', async () => {
+    await send([row(1)]);
+    const login = await app.inject({ method: 'POST', url: '/auth/google', payload: { idToken: 'bulk1@vitstudent.ac.in', client: 'android' } });
+    const auth = { authorization: `Bearer ${login.json().token}` };
+    const profile = async () => (await app.inject({ method: 'GET', url: '/me', headers: auth })).json().profile;
+    const confirm = async (roomId: string) =>
+      (await app.inject({ method: 'POST', url: '/me/profile/confirm', headers: auth, payload: { roomId } })).statusCode;
+
+    const first = await profile();
+    expect(first).toMatchObject({ confirmed: false, regNo: '99BCE0001' });
+    expect(first).not.toHaveProperty('regNoEnc');
+    expect(await confirm(first.roomId)).toBe(204);
+    expect(await profile()).toMatchObject({ confirmed: true });
+
+    await send([row(1, { room: '1801' })]);
+    const moved = await profile();
+    expect(moved).toMatchObject({ confirmed: false, roomNumber: '1801' });
+    // The old room was on screen when the office moved them.
+    expect(await confirm(first.roomId)).toBe(409);
+    expect(await confirm(moved.roomId)).toBe(204);
+    expect((await app.inject({ method: 'POST', url: '/me/profile/confirm', headers, payload: { roomId: moved.roomId } })).statusCode).toBe(404);
+  });
+
   it('moves students to new rooms and keeps a reg no the file leaves out', async () => {
     await send([row(1), row(2)]);
     expect(await send([row(1, { room: '1801', regNo: '' }), row(2)])).toMatchObject({ updated: 1, unchanged: 1 });

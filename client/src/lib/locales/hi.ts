@@ -782,5 +782,11 @@ export const hi: Record<string, string> = {
   "Add {n} new blocks": "{n} नए ब्लॉक जोड़ें",
   "Not in CleanVIT yet: {list}. Without the tick, their rooms are left out.": "अभी CleanVIT में नहीं हैं: {list}। टिक न करने पर इनके कमरे छोड़ दिए जाएँगे।",
   "{done} of {n} done. Keep this page open.": "{n} में से {done} हो गए। यह पेज खुला रखें।",
+  "Are these your details?": "क्या यह आपकी जानकारी है?",
+  "We found them in the hostel list using the email you signed in with.": "आपके साइन-इन ईमेल से यह हमें हॉस्टल सूची में मिली।",
+  "Ask the hostel office to correct your details. Then open the app again and check them here.": "हॉस्टल ऑफ़िस से अपनी जानकारी ठीक करवाएँ। फिर ऐप दोबारा खोलकर यहाँ जाँचें।",
+  "Yes, these are correct": "हाँ, यह सही है",
+  "Something is wrong": "कुछ ग़लत है",
+  "Your details have changed. Open the app again to see them.": "आपकी जानकारी बदल गई है। देखने के लिए ऐप दोबारा खोलें।",
 }
 

@@ -3,6 +3,9 @@ import type { PrismaClient } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { requireAuth } from '../../guards/requireAuth.js';
+import { requireRole } from '../../guards/requireRole.js';
+import { decrypt } from '../../lib/crypto.js';
+import { Errors } from '../../lib/errors.js';
 
 const blockRefSchema = z.object({
   id: z.string().uuid(),
@@ -23,6 +26,9 @@ const meResponseSchema = z.object({
       blockName: z.string(),
       roomNumber: z.string(),
       status: z.enum(['PENDING_APPROVAL', 'VERIFIED', 'REJECTED']),
+      /** False until the student says these details are right, and again after a room change. */
+      confirmed: z.boolean(),
+      regNo: z.string().nullable(),
     })
     .nullable(),
 });
@@ -52,8 +58,34 @@ export function registerMeRoutes(app: FastifyInstance, prisma: PrismaClient): vo
             ? { id: user.blockId, name: user.blockName }
             : null,
         blocks: user.blocks,
-        profile: user.profile,
+        profile: user.profile && {
+          ...user.profile,
+          regNo: user.profile.regNoEnc ? decrypt(user.profile.regNoEnc) : null,
+        },
       };
+    },
+  );
+
+  typedApp.post(
+    '/me/profile/confirm',
+    {
+      schema: {
+        tags: ['Me'],
+        summary: 'The student says the details filled in for them are right',
+        body: z.object({ roomId: z.string().uuid() }),
+        response: { 204: z.null() },
+      },
+    },
+    async (request, reply) => {
+      const session = requireRole(request, 'STUDENT');
+      const { roomId } = request.body;
+      // Only the room they were shown: the office may have moved them in the meantime.
+      const { count } = await prisma.studentProfile.updateMany({
+        where: { userId: session.userId, roomId, status: 'VERIFIED' },
+        data: { confirmedRoomId: roomId },
+      });
+      if (!count) throw Errors.conflict('DETAILS_CHANGED', 'Your details have changed. Open the app again to see them.');
+      return reply.status(204).send(null);
     },
   );
 

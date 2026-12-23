@@ -70,7 +70,7 @@ interface ApiMe {
   mustChangePassword: boolean
   block: { id: string; name: string } | null
   blocks?: { id: string; name: string }[]
-  profile: { roomId: string; blockId: string; blockName: string; roomNumber: string; status: Student['profileStatus'] } | null
+  profile: { roomId: string; blockId: string; blockName: string; roomNumber: string; status: Student['profileStatus']; confirmed?: boolean; regNo?: string | null } | null
 }
 
 interface ApiStaffLogin {
@@ -307,6 +307,9 @@ function toSession(me: ApiMe): Session {
         blockId: me.profile?.blockId ?? null,
         roomNo: me.profile?.roomNumber ?? null,
         profileStatus: me.profile?.status ?? null,
+        regNo: me.profile?.regNo ?? null,
+        roomId: me.profile?.roomId ?? null,
+        detailsConfirmed: me.profile?.confirmed,
       },
     }
   }
@@ -648,6 +651,10 @@ export const httpApi: Api = {
   async savePushSubscription(sub) {
     await call('/push/subscriptions', { method: 'POST', body: { endpoint: sub.endpoint, keys: sub.keys } })
   },
+  async confirmDetails(_token, student) {
+    await call('/me/profile/confirm', { method: 'POST', body: { roomId: student.roomId } })
+  },
+
   async saveLanguage(language) {
     await call('/me/language', { method: 'PUT', body: { language } })
   },

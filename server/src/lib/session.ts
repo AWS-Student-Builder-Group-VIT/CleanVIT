@@ -18,6 +18,9 @@ export interface AuthUser {
     blockName: string;
     roomNumber: string;
     status: ProfileStatus;
+    /** The student said this room is right. */
+    confirmed: boolean;
+    regNoEnc: string | null;
   } | null;
 }
 
@@ -123,6 +126,8 @@ export async function validateSession(
             blockName: session.user.profile.room.block.name,
             roomNumber: session.user.profile.room.number,
             status: session.user.profile.status,
+            confirmed: session.user.profile.confirmedRoomId === session.user.profile.roomId,
+            regNoEnc: session.user.profile.regNoEnc,
           }
         : null,
     },
