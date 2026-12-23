@@ -1,6 +1,6 @@
 import { statusLabel } from '@/components/ui'
 import { areasLabel, t } from '@/lib/i18n'
-import { RATING_ISSUE_LABEL, SERVICE_TYPE_LABEL, type BlockOverview, type CleaningRequest, type Insights, type OperationsAnalytics, type RatingIssue, type ReportDays, type RequestStatus } from '@/lib/types'
+import { RATING_ISSUE_LABEL, SERVICE_TYPE_LABEL, type BlockOverview, type CleaningRequest, type Insights, type OperationsAnalytics, type RatingIssue, type RequestStatus } from '@/lib/types'
 import { formatFreeTimes, localDate, shortId } from '@/lib/utils'
 import { downloadXlsx, type Sheet } from '@/lib/xlsx'
 
@@ -24,7 +24,6 @@ const WHO: Record<string, string> = { student: 'Student', cleaner: 'Housekeeper'
 export interface ReportInput {
   /** What the file covers: a block name, or "All hostels". */
   scope: string
-  days: ReportDays
   insights: Insights
   analytics?: OperationsAnalytics
   requests: CleaningRequest[]
@@ -36,7 +35,6 @@ export interface ReportInput {
 /** 7-sheet analytical workbook derived from the same backend source as the dashboard. */
 export function reportSheets({ scope, insights, analytics, requests, blocks, blockTotals }: ReportInput): Sheet[] {
   const { totals, rating } = insights
-  const closed = totals.requests - totals.open
   const from = analytics?.range.from ?? insights.perDay[0]?.date ?? localDate(1 - insights.days)
   const to = analytics?.range.to ?? insights.perDay.at(-1)?.date ?? localDate()
   const cleanedCount = analytics ? analytics.overview.completed : requests.filter((r) => r.status === 'DONE' || r.status === 'UNCONFIRMED').length
@@ -58,7 +56,8 @@ export function reportSheets({ scope, insights, analytics, requests, blocks, blo
       [t('Unassigned'), analytics?.overview.unassigned ?? 0],
       [t('Cancelled'), analytics?.overview.cancelled ?? totals.cancelled],
       [t('Not cleaned / Failed'), notCleaned],
-      [t('Completion Rate (%)'), analytics?.overview.completionRate ?? (closed ? Math.round((totals.done / closed) * 100) : null)],
+      // Same sum as the Overview page: cleaned out of the requests that finished.
+      [t('Cleaned %'), cleanedCount + notCleaned ? Math.round((cleanedCount / (cleanedCount + notCleaned)) * 100) : null],
       [t('Assignment Rate (%)'), analytics?.overview.assignmentRate ?? null],
       [t('Reassignment Rate (%)'), analytics?.overview.reassignmentRate ?? null],
       [t('Average Response Time (min)'), analytics?.overview.avgResponseMinutes ?? insights.minutesToAssign.average],

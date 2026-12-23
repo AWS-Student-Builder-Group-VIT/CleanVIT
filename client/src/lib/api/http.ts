@@ -15,6 +15,7 @@ import type {
   ManagedUser,
   NewRequestInput,
   OperationsAnalytics,
+  ReportRange,
   RequestStatus,
   Role,
   ServiceType,
@@ -235,6 +236,9 @@ const blockLabel = (name: string) => (/^[A-Z0-9]{1,3}$/i.test(name) ? `${name.to
 let current: Session | null = null
 
 /** `?blockId=…` (or `&blockId=…`) for the Director's block filter; nothing for "all blocks". */
+/** `days=7` or `from=...&to=...`, plus the block when one is picked. */
+const rangeQs = (range: ReportRange, blockId?: string) =>
+  new URLSearchParams({ ...('from' in range ? { from: range.from, to: range.to } : { days: String(range.days) }), ...(blockId ? { blockId } : {}) }).toString()
 const blockQs = (blockId: string | undefined, sep: '?' | '&') => (blockId ? `${sep}blockId=${encodeURIComponent(blockId)}` : '')
 
 /** A booked slot as a free time; the server sends the date as midnight UTC. */
@@ -503,29 +507,16 @@ export const httpApi: Api = {
     return items
   },
 
-  supervisorInsights: (_token, days, blockId) => call<Insights>(`/superadmin/insights?days=${days}${blockQs(blockId, '&')}`),
-  supervisorAnalytics: (_token, params) => {
-    const qs = new URLSearchParams()
-    if (params.days) qs.set('days', String(params.days))
-    if (params.from) qs.set('from', params.from)
-    if (params.to) qs.set('to', params.to)
-    if (params.blockId) qs.set('blockId', params.blockId)
-    return call<OperationsAnalytics>(`/superadmin/operations-analytics?${qs.toString()}`)
-  },
-  async supervisorReport(_token, days, blockId, range) {
-    const qs = new URLSearchParams()
-    if (range?.from && range.to) {
-      qs.set('from', range.from)
-      qs.set('to', range.to)
-    } else qs.set('days', String(range?.days ?? days))
-    if (blockId) qs.set('blockId', blockId)
+  supervisorInsights: (_token, range, blockId) => call<Insights>(`/superadmin/insights?${rangeQs(range, blockId)}`),
+  supervisorAnalytics: (_token, range, blockId) => call<OperationsAnalytics>(`/superadmin/operations-analytics?${rangeQs(range, blockId)}`),
+  async supervisorReport(_token, range, blockId) {
     const { items } = await call<{ items: (ApiRequest & { studentName: string; blockName: string; cleanerName: string | null })[] }>(
-      `/superadmin/report?${qs.toString()}`,
+      `/superadmin/report?${rangeQs(range, blockId)}`,
     )
     return items.map((r) => ({ ...toRequest(r), studentName: r.studentName, blockName: r.blockName, assignedCleanerName: r.cleanerName }))
   },
 
-  directorOverview: (_token, days) => call<DirectorOverview>(`/director/overview?days=${days}`),
+  directorOverview: (_token, range) => call<DirectorOverview>(`/director/overview?${rangeQs(range)}`),
 
   async supervisors() {
     const { items } = await call<Page<SupervisorAccount>>('/admin/supervisors')

@@ -10,7 +10,7 @@ import {
   type ManagedUser,
   type OperationsAnalytics,
   type RequestStatus,
-  type ReportDays,
+  type ReportRange,
   type Session,
   type StaffUser,
   type Student,
@@ -628,37 +628,30 @@ export const mockApi: Api = {
     return withCount(db, r)
   },
 
-  async supervisorInsights(token, days, blockId) {
+  async supervisorInsights(token, range, blockId) {
     await wait(150)
     const db = load()
     const who = whoami(db, token)
-    return computeInsights(db.requests.filter(inScope(who, blockId)), days)
+    return computeInsights(db.requests.filter(inScope(who, blockId)), range)
   },
 
-  async supervisorAnalytics(token, params) {
+  async supervisorAnalytics(token, range, blockId) {
     await wait(150)
     const db = load()
     const who = whoami(db, token)
-    const days = params.days ?? 7
-    const todayStart = Date.parse(istDate(Date.now()) + 'T00:00:00Z') - IST
-    const fromMs = params.from ? Date.parse(params.from + 'T00:00:00Z') - IST : todayStart - (days - 1) * 86_400_000
-    const toMs = params.to ? Date.parse(params.to + 'T23:59:59Z') - IST : Date.now()
-    const rows = db.requests.filter(inScope(who, params.blockId)).filter((r) => {
+    const { fromMs, toMs, days } = rangeMs(range)
+    const rows = db.requests.filter(inScope(who, blockId)).filter((r) => {
       const t = Date.parse(r.createdAt)
       return t >= fromMs && t <= toMs
     })
     return computeMockAnalytics(rows, istDate(fromMs), istDate(toMs), days)
   },
 
-  async supervisorReport(token, days, blockId, range) {
+  async supervisorReport(token, range, blockId) {
     await wait(150)
     const db = load()
     const who = whoami(db, token)
-    // Same range as supervisorAnalytics, so the Excel matches the dashboard.
-    const IST = 5.5 * 3_600_000
-    const span = range?.days ?? days
-    const fromMs = range?.from && range.to ? Date.parse(range.from + 'T00:00:00Z') - IST : windowStart(span)
-    const toMs = range?.from && range.to ? Date.parse(range.to + 'T23:59:59Z') - IST : Date.now()
+    const { fromMs, toMs } = rangeMs(range)
     return db.requests
       .filter((r) => inScope(who, blockId)(r) && Date.parse(r.createdAt) >= fromMs && Date.parse(r.createdAt) <= toMs)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
@@ -1022,12 +1015,12 @@ export const mockApi: Api = {
     return f
   },
 
-  async directorOverview(token, days) {
+  async directorOverview(token, range) {
     await wait(150)
     const db = load()
     if (whoami(db, token).role !== 'superadmin') throw new ApiError('Request not found.', 404)
-    const since = windowStart(days)
-    const rows = db.requests.filter((r) => Date.parse(r.createdAt) >= since)
+    const { fromMs, toMs, days } = rangeMs(range)
+    const rows = db.requests.filter((r) => Date.parse(r.createdAt) >= fromMs && Date.parse(r.createdAt) <= toMs)
     const summary = (blockId?: string) => {
       const mine = blockId ? rows.filter((r) => r.blockId === blockId) : rows
       const done = mine.filter((r) => r.status === 'DONE' || r.status === 'UNCONFIRMED').length
@@ -1300,6 +1293,12 @@ export const mockApi: Api = {
 const IST = (5 * 60 + 30) * 60_000
 /** India midnight `days - 1` days ago, like the server's windowStart. */
 const windowStart = (days: number) => Date.parse(istDate(Date.now()) + 'T00:00:00Z') - IST - (days - 1) * 86_400_000
+/** A report range as India-time limits, like the server's resolveAnalyticsRange. */
+function rangeMs(range: ReportRange) {
+  const fromMs = 'from' in range ? Date.parse(range.from + 'T00:00:00Z') - IST : windowStart(range.days)
+  const toMs = 'from' in range ? Date.parse(range.to + 'T23:59:59.999Z') - IST : Date.now()
+  return { fromMs, toMs, days: Math.max(1, Math.ceil((toMs - fromMs) / 86_400_000)) }
+}
 const blockName = (id: string) => SEED_BLOCKS.find((b) => b.id === id)?.name ?? id
 
 /** Requests a staff member may see: a supervisor their own block; the Director all, or one block. */
@@ -1508,10 +1507,9 @@ function computeMockAnalytics(rows: Db['requests'], from: string, to: string, da
 }
 
 /** Same numbers as the server's /supervisor/insights, worked out from the demo data. */
-function computeInsights(rows: Db['requests'], days: ReportDays): Insights {
-  const todayStart = Date.parse(istDate(Date.now()) + 'T00:00:00Z') - IST
-  const since = todayStart - (days - 1) * 86_400_000
-  const inWindow = rows.filter((r) => new Date(r.createdAt).getTime() >= since)
+function computeInsights(rows: Db['requests'], range: ReportRange): Insights {
+  const { fromMs, toMs, days } = rangeMs(range)
+  const inWindow = rows.filter((r) => Date.parse(r.createdAt) >= fromMs && Date.parse(r.createdAt) <= toMs)
   const totals = { requests: inWindow.length, done: 0, unconfirmed: 0, couldNotComplete: 0, expired: 0, cancelled: 0, cancelledByStaff: 0, open: 0 }
   const assign: number[] = []
   const done: number[] = []
@@ -1519,7 +1517,7 @@ function computeInsights(rows: Db['requests'], days: ReportDays): Insights {
   const issues = new Map<string, number>()
   const byHour = Array<number>(24).fill(0)
   const perDay = new Map<string, { requests: number; done: number }>()
-  for (let i = 0; i < days; i++) perDay.set(istDate(since + i * 86_400_000), { requests: 0, done: 0 })
+  for (let i = 0; i < days; i++) perDay.set(istDate(fromMs + i * 86_400_000), { requests: 0, done: 0 })
   for (const r of inWindow) {
     if (r.status === 'DONE') totals.done++
     else if (r.status === 'UNCONFIRMED') totals.unconfirmed++

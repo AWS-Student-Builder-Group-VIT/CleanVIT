@@ -5,7 +5,7 @@ import type {
   CleanerWorkload,
   DirectorOverview,
   ImportResult,
-  ReportDays,
+  ReportRange,
   StudentAccount,
   StudentImportRow,
   StudentImportSummary,
@@ -99,14 +99,14 @@ export interface Api {
   couldNotComplete(token: string, id: string, reason: string): Promise<CleaningRequest>
   /** Supervisor/Director cancels an open request; the student is told why. */
   supervisorCancel(token: string, id: string, reason: string): Promise<CleaningRequest>
-  supervisorInsights(token: string, days: ReportDays, blockId?: string): Promise<Insights>
-  supervisorAnalytics(token: string, params: { days?: number; from?: string; to?: string; blockId?: string }): Promise<OperationsAnalytics>
+  supervisorInsights(token: string, range: ReportRange, blockId?: string): Promise<Insights>
+  supervisorAnalytics(token: string, range: ReportRange, blockId?: string): Promise<OperationsAnalytics>
   /** Every request in the block (Director: every block, or one) for the period, oldest first, for the Excel download. */
   /** `range` (from/to dates or a day count) wins over `days`, so the Excel matches the dashboard. */
-  supervisorReport(token: string, days: ReportDays, blockId?: string, range?: { days?: number; from?: string; to?: string }): Promise<CleaningRequest[]>
+  supervisorReport(token: string, range: ReportRange, blockId?: string): Promise<CleaningRequest[]>
 
   /** Superadmin: every block side by side. */
-  directorOverview(token: string, days: ReportDays): Promise<DirectorOverview>
+  directorOverview(token: string, range: ReportRange): Promise<DirectorOverview>
 
   /** Superadmin only: supervisor accounts, students, and bulk imports. */
   supervisors(token: string): Promise<SupervisorAccount[]>

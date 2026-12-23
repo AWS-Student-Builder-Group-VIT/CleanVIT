@@ -255,7 +255,8 @@ export interface AuditLogItem {
 }
 
 /** Report and stats period: today, or the last 7 or 30 days (India time). */
-export type ReportDays = 1 | 7 | 30
+/** The dates a report covers: the last `days` days, or `from`..`to` (YYYY-MM-DD, both included). */
+export type ReportRange = { days: number } | { from: string; to: string }
 
 /** One hostel block on the Superadmin's overview (see the server's /director/overview). */
 export interface BlockOverview {

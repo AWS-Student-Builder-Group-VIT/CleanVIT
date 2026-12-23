@@ -4,7 +4,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { requireRole } from '../../guards/requireRole.js';
 import { DIRECTOR_ROLES } from '../../guards/blockScope.js';
-import { windowStart } from '../supervisor/routes.js';
+import { analyticsQuerySchema, rangeDays, resolveAnalyticsRange } from '../supervisor/routes.js';
 
 const OPEN: RequestStatus[] = ['PENDING', 'ASSIGNED', 'CLEANING_PENDING'];
 const DONE: RequestStatus[] = ['CLEANING_DONE', 'UNCONFIRMED'];
@@ -55,10 +55,8 @@ export function registerDirectorRoutes(app: FastifyInstance, prisma: PrismaClien
     {
       schema: {
         tags: ['Director'],
-        summary: 'All hostel blocks compared, for today or the last 7 or 30 days',
-        querystring: z.object({
-          days: z.coerce.number().int().refine((d) => d === 1 || d === 7 || d === 30).default(7),
-        }),
+        summary: 'All hostel blocks compared, for the last days or a from/to range',
+        querystring: analyticsQuerySchema,
         response: {
           200: z.object({
             days: z.number().int(),
@@ -70,13 +68,12 @@ export function registerDirectorRoutes(app: FastifyInstance, prisma: PrismaClien
     },
     async (request) => {
       requireRole(request, ...DIRECTOR_ROLES);
-      const { days } = request.query;
-      const since = windowStart(days);
+      const range = resolveAnalyticsRange(request.query);
 
       const [blocks, rows, staff, approvals] = await Promise.all([
         prisma.block.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
         prisma.request.findMany({
-          where: { createdAt: { gte: since } },
+          where: { createdAt: { gte: range.from, lte: range.to } },
           select: {
             status: true,
             createdAt: true,
@@ -162,7 +159,7 @@ export function registerDirectorRoutes(app: FastifyInstance, prisma: PrismaClien
       };
 
       return {
-        days,
+        days: rangeDays(range),
         totals: summary(all),
         blocks: blocks.map((b) => ({ blockId: b.id, blockName: b.name, ...summary(byBlock.get(b.id)!) })),
       };
