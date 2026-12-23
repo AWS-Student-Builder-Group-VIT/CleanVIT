@@ -1,3 +1,4 @@
+import { requireOpenBlock } from '../blocks/campus.js';
 import {
   Prisma,
   type PrismaClient,
@@ -168,6 +169,7 @@ export async function createRequest(
       if (!blockId) {
         throw Errors.badRequest('BLOCK_REQUIRED', 'Block is required');
       }
+      await requireOpenBlock(tx, blockId);
 
       const resolvedFloor = floor ?? (actor.roomNumber ? extractFloorFromRoom(actor.roomNumber) : 1);
       const effectiveRoomId = serviceType === 'CORRIDOR_CLEANING' ? null : actor.roomId;

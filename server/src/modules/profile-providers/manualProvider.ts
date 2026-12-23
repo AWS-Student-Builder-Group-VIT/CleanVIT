@@ -19,8 +19,8 @@ export class ManualProfileProvider implements HostelProfileProvider {
       throw Errors.badRequest('INVALID_ROOM', 'Invalid roomId');
     }
 
-    const room = await this.prisma.room.findUnique({
-      where: { id: parsed.data.roomId },
+    const room = await this.prisma.room.findFirst({
+      where: { id: parsed.data.roomId, block: { closedAt: null } },
       select: { id: true },
     });
     if (!room) {

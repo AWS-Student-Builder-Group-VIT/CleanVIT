@@ -19,6 +19,26 @@ const roomSchema = z.object({
 export function registerBlockRoutes(app: FastifyInstance, prisma: PrismaClient): void {
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
+  // Open to everyone: the supervisor sign-in page offers the blocks before anyone is signed in.
+  typedApp.get(
+    '/blocks/names',
+    {
+      schema: {
+        tags: ['Blocks'],
+        summary: 'Names of the open hostel blocks, for the sign-in page',
+        response: { 200: z.object({ items: z.array(z.string()) }) },
+      },
+    },
+    async () => {
+      const rows = await prisma.block.findMany({
+        where: { closedAt: null },
+        orderBy: { name: 'asc' },
+        select: { name: true },
+      });
+      return { items: rows.map((b) => b.name) };
+    },
+  );
+
   typedApp.get(
     '/blocks',
     {
@@ -35,6 +55,7 @@ export function registerBlockRoutes(app: FastifyInstance, prisma: PrismaClient):
     async (request) => {
       requireAuth(request);
       const items = await prisma.block.findMany({
+        where: { closedAt: null },
         orderBy: { name: 'asc' },
         select: { id: true, name: true },
       });
@@ -59,7 +80,7 @@ export function registerBlockRoutes(app: FastifyInstance, prisma: PrismaClient):
     async (request) => {
       requireAuth(request);
       const block = await prisma.block.findUnique({
-        where: { id: request.params.id },
+        where: { id: request.params.id, closedAt: null },
         select: { id: true },
       });
       if (!block) {

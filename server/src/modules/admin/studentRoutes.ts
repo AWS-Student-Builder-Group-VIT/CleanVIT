@@ -1,14 +1,15 @@
 import type { FastifyInstance } from 'fastify';
-import type { PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { DIRECTOR_ROLES } from '../../guards/blockScope.js';
 import { requireRole } from '../../guards/requireRole.js';
 import { blindIndex, decrypt, encrypt } from '../../lib/crypto.js';
-import { Errors } from '../../lib/errors.js';
+import { AppError, Errors } from '../../lib/errors.js';
 import { paginationQuerySchema, toSkipTake } from '../../lib/pagination.js';
 import { generateTemporaryPassword, hashPassword } from '../../lib/password.js';
 import { revokeAllUserSessions } from '../../lib/session.js';
+import { findOpenRoom, requireOpenBlock } from '../blocks/campus.js';
 
 function safeDecrypt(cipher: string | null): string | null {
   if (!cipher) return null;
@@ -19,24 +20,12 @@ function safeDecrypt(cipher: string | null): string | null {
   }
 }
 
-async function resolveOrCreateRoom(prisma: PrismaClient, blockName: string, roomNumber: string) {
-  const bName = blockName.trim().toUpperCase();
-  const rNum = roomNumber.trim().toUpperCase();
-  if (!bName || !rNum) {
-    throw Errors.badRequest('INVALID_LOCATION', 'Block and room number are required');
-  }
-  const block = await prisma.block.upsert({
-    where: { name: bName },
-    create: { name: bName },
-    update: {},
-  });
-  const room = await prisma.room.upsert({
-    where: { blockId_number: { blockId: block.id, number: rNum } },
-    create: { blockId: block.id, number: rNum },
-    update: {},
-    include: { block: { select: { id: true, name: true } } },
-  });
-  return room;
+/** Turns "that email or reg no is taken" from the database into a message the Superadmin can act on. */
+function explainDuplicate(err: unknown): unknown {
+  if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') return err;
+  return JSON.stringify(err.meta?.target ?? '').includes('regNoHash')
+    ? Errors.conflict('REGNO_EXISTS', 'Another student already has this registration number')
+    : Errors.conflict('EMAIL_EXISTS', 'A user with this email already exists');
 }
 
 export function registerSuperadminDirectoryRoutes(
@@ -56,21 +45,29 @@ export function registerSuperadminDirectoryRoutes(
         querystring: paginationQuerySchema.extend({
           q: z.string().trim().max(100).optional(),
           blockId: z.string().uuid().optional(),
+          noRoom: z.enum(['true', 'false']).optional(),
         }),
       },
     },
     async (request) => {
       requireRole(request, ...DIRECTOR_ROLES);
-      const { q, blockId, page, pageSize } = request.query;
+      const { q, blockId, noRoom, page, pageSize } = request.query;
 
       const where = {
         role: 'STUDENT' as const,
-        ...(blockId ? { profile: { room: { blockId } } } : {}),
+        ...(noRoom === 'true'
+          ? { profile: null, isActive: true }
+          : blockId
+            ? { profile: { room: { blockId } } }
+            : {}),
         ...(q
           ? {
               OR: [
                 { name: { contains: q, mode: 'insensitive' as const } },
                 { profile: { room: { number: { contains: q, mode: 'insensitive' as const } } } },
+                // Stored encrypted, so these two only match when typed in full.
+                { emailHash: blindIndex(q.toLowerCase()) },
+                { profile: { regNoHash: blindIndex(q.toUpperCase()) } },
               ],
             }
           : {}),
@@ -137,10 +134,12 @@ export function registerSuperadminDirectoryRoutes(
         throw Errors.conflict('EMAIL_EXISTS', 'A user with this email already exists');
       }
 
-      const room = await resolveOrCreateRoom(prisma, request.body.block, request.body.room);
+      const room = await findOpenRoom(prisma, request.body.block, request.body.room);
       const regNo = request.body.regNo ? request.body.regNo.toUpperCase() : null;
 
-      const created = await prisma.$transaction(async (tx) => {
+      const created = await prisma
+        .$transaction(async (tx) => {
+        await requireOpenBlock(tx, room.block.id);
         const user = await tx.user.create({
           data: {
             role: 'STUDENT',
@@ -169,7 +168,10 @@ export function registerSuperadminDirectoryRoutes(
           },
         });
         return user;
-      });
+      })
+        .catch((err: unknown) => {
+          throw explainDuplicate(err);
+        });
 
       return reply.status(201).send({
         id: created.id,
@@ -211,13 +213,21 @@ export function registerSuperadminDirectoryRoutes(
       if (!user) throw Errors.notFound('Student not found');
 
       let targetRoomId = user.profile?.roomId ?? null;
+      let targetBlockId = user.profile?.room.blockId ?? null;
       if (request.body.block && request.body.room) {
-        const room = await resolveOrCreateRoom(prisma, request.body.block, request.body.room);
+        const room = await findOpenRoom(prisma, request.body.block, request.body.room);
         targetRoomId = room.id;
+        targetBlockId = room.block.id;
       }
+      const moved = targetRoomId !== (user.profile?.roomId ?? null);
 
       const nextEmail = request.body.email?.toLowerCase();
-      await prisma.$transaction(async (tx) => {
+      await prisma
+        .$transaction(async (tx) => {
+        // Moving into a closed block, or turning an account back on inside one, is refused.
+        if (targetBlockId && (moved || (request.body.isActive && !user.isActive))) {
+          await requireOpenBlock(tx, targetBlockId);
+        }
         await tx.user.update({
           where: { id: user.id },
           data: {
@@ -249,8 +259,8 @@ export function registerSuperadminDirectoryRoutes(
             },
             update: {
               roomId: targetRoomId,
-              status: 'VERIFIED',
-              decidedBy: session.userId,
+              // Placing a student approves them; fixing a name or turning them off must not.
+              ...(request.body.room ? { status: 'VERIFIED' as const, decidedBy: session.userId } : {}),
               ...(regNo !== undefined
                 ? {
                     regNoEnc: regNo ? encrypt(regNo) : null,
@@ -262,9 +272,23 @@ export function registerSuperadminDirectoryRoutes(
         }
 
         await tx.auditLog.create({
-          data: { actorId: session.userId, action: 'STUDENT_UPDATE', target: user.id },
+          data: {
+            actorId: session.userId,
+            action:
+              request.body.isActive !== undefined && request.body.isActive !== user.isActive
+                ? request.body.isActive
+                  ? 'USER_ACTIVATE'
+                  : 'USER_DEACTIVATE'
+                : moved
+                  ? 'STUDENT_MOVE'
+                  : 'STUDENT_UPDATE',
+            target: user.id,
+          },
         });
-      });
+      })
+        .catch((err: unknown) => {
+          throw explainDuplicate(err);
+        });
 
       if (request.body.isActive === false) {
         await revokeAllUserSessions(prisma, user.id);
@@ -314,7 +338,7 @@ export function registerSuperadminDirectoryRoutes(
         });
       }
 
-      return { ok: true };
+      return { ok: true, outcome: user._count.requests === 0 ? 'deleted' : 'turned_off' };
     },
   );
 
@@ -368,7 +392,7 @@ export function registerSuperadminDirectoryRoutes(
         }
 
         try {
-          const room = await resolveOrCreateRoom(prisma, block, roomNum);
+          const room = await findOpenRoom(prisma, block, roomNum);
           const emailHash = blindIndex(email);
           const regNoHash = regNo ? blindIndex(regNo) : null;
 
@@ -383,6 +407,7 @@ export function registerSuperadminDirectoryRoutes(
           }
 
           await prisma.$transaction(async (tx) => {
+            await requireOpenBlock(tx, room.block.id);
             const user = existing
               ? await tx.user.update({
                   where: { id: existing.id },
@@ -419,11 +444,13 @@ export function registerSuperadminDirectoryRoutes(
             });
           });
           succeeded++;
-        } catch (err) {
+        } catch (raw) {
+          const err = explainDuplicate(raw);
+          if (!(err instanceof AppError)) request.log.error({ err }, 'student import row failed');
           failed.push({
             row: rowNum,
             email,
-            reason: err instanceof Error ? err.message : 'Failed to import row',
+            reason: err instanceof AppError ? err.message : 'Could not save this row',
           });
         }
       }
@@ -517,7 +544,7 @@ export function registerSuperadminDirectoryRoutes(
 
       const uniqueBlockIds = [...new Set(request.body.blockIds)];
       const blocks = await prisma.block.findMany({
-        where: { id: { in: uniqueBlockIds } },
+        where: { id: { in: uniqueBlockIds }, closedAt: null },
         select: { id: true, name: true },
       });
       if (blocks.length !== uniqueBlockIds.length) {
@@ -577,7 +604,8 @@ export function registerSuperadminDirectoryRoutes(
         body: z.object({
           name: z.string().trim().min(1).max(120).optional(),
           email: z.string().trim().email().optional(),
-          blockIds: z.array(z.string().uuid()).min(1).optional(),
+          /** Empty takes them off every block; the account stays. */
+          blockIds: z.array(z.string().uuid()).optional(),
           isActive: z.boolean().optional(),
         }),
       },
@@ -592,7 +620,7 @@ export function registerSuperadminDirectoryRoutes(
 
       const uniqueBlockIds = request.body.blockIds ? [...new Set(request.body.blockIds)] : undefined;
       if (uniqueBlockIds) {
-        const count = await prisma.block.count({ where: { id: { in: uniqueBlockIds } } });
+        const count = await prisma.block.count({ where: { id: { in: uniqueBlockIds }, closedAt: null } });
         if (count !== uniqueBlockIds.length) {
           throw Errors.badRequest('INVALID_BLOCK', 'One or more blockIds do not exist');
         }
@@ -607,7 +635,7 @@ export function registerSuperadminDirectoryRoutes(
             ...(nextEmail !== undefined
               ? { emailEnc: encrypt(nextEmail), emailHash: blindIndex(nextEmail) }
               : {}),
-            ...(uniqueBlockIds ? { blockId: uniqueBlockIds[0]! } : {}),
+            ...(uniqueBlockIds ? { blockId: uniqueBlockIds[0] ?? null } : {}),
             ...(request.body.isActive !== undefined ? { isActive: request.body.isActive } : {}),
           },
         });
@@ -618,9 +646,21 @@ export function registerSuperadminDirectoryRoutes(
           });
         }
         await tx.auditLog.create({
-          data: { actorId: session.userId, action: 'SUPERVISOR_UPDATE', target: user.id },
+          data: {
+            actorId: session.userId,
+            action:
+              request.body.isActive === undefined
+                ? 'SUPERVISOR_UPDATE'
+                : request.body.isActive
+                  ? 'USER_ACTIVATE'
+                  : 'USER_DEACTIVATE',
+            target: user.id,
+          },
         });
-      });
+      })
+        .catch((err: unknown) => {
+          throw explainDuplicate(err);
+        });
 
       if (request.body.isActive === false) {
         await revokeAllUserSessions(prisma, user.id);
@@ -642,9 +682,21 @@ export function registerSuperadminDirectoryRoutes(
       const session = requireRole(request, ...DIRECTOR_ROLES);
       const user = await prisma.user.findFirst({
         where: { id: request.params.id, role: 'SUPERVISOR' },
-        select: { id: true },
+        select: { id: true, name: true, lastLoginAt: true, _count: { select: { assignedByRequests: true } } },
       });
       if (!user) throw Errors.notFound('Supervisor not found');
+
+      // Never signed in, so nothing in the records points at them: remove the account itself.
+      if (!user.lastLoginAt && user._count.assignedByRequests === 0) {
+        await prisma.$transaction([
+          prisma.session.deleteMany({ where: { userId: user.id } }),
+          prisma.user.delete({ where: { id: user.id } }),
+          prisma.auditLog.create({
+            data: { actorId: session.userId, action: 'SUPERVISOR_DELETE', target: user.id, meta: { name: user.name } },
+          }),
+        ]);
+        return { ok: true, outcome: 'deleted' };
+      }
 
       await revokeAllUserSessions(prisma, user.id);
       await prisma.user.update({
@@ -654,7 +706,7 @@ export function registerSuperadminDirectoryRoutes(
       await prisma.auditLog.create({
         data: { actorId: session.userId, action: 'SUPERVISOR_REMOVE', target: user.id },
       });
-      return { ok: true };
+      return { ok: true, outcome: 'turned_off' };
     },
   );
 }

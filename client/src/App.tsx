@@ -19,10 +19,8 @@ import RequestView from '@/pages/supervisor/RequestView'
 
 // Only staff open these, so their code loads on first visit instead of with the app.
 const DirectorOverview = lazy(() => import('@/pages/director/Overview'))
-const Students = lazy(() => import('@/pages/director/Students'))
-const Supervisors = lazy(() => import('@/pages/director/Supervisors'))
-const Import = lazy(() => import('@/pages/director/Import'))
-const CampusSetup = lazy(() => import('@/pages/admin/Dashboard'))
+const CampusSetup = lazy(() => import('@/pages/campus/CampusSetup'))
+const BlockPage = lazy(() => import('@/pages/campus/BlockPage'))
 
 const lazyPage = (el: ReactNode) => <Suspense fallback={null}>{el}</Suspense>
 
@@ -143,10 +141,12 @@ export default function App() {
         <Route index element={lazyPage(<DirectorOverview />)} />
         {/* Stats is part of the Overview now. */}
         <Route path="stats" element={<Navigate to="/admin" replace />} />
-        <Route path="students" element={lazyPage(<Students />)} />
-        <Route path="supervisors" element={lazyPage(<Supervisors />)} />
-        <Route path="import" element={lazyPage(<Import />)} />
         <Route path="setup" element={lazyPage(<CampusSetup />)} />
+        <Route path="setup/blocks/:id" element={lazyPage(<BlockPage />)} />
+        {/* These three are part of Campus setup now. */}
+        <Route path="students" element={<Navigate to="/admin/setup?tab=students" replace />} />
+        <Route path="supervisors" element={<Navigate to="/admin/setup?tab=supervisors" replace />} />
+        <Route path="import" element={<Navigate to="/admin/setup?tab=import" replace />} />
       </Route>
       <Route path="*" element={<Home0 />} />
     </Routes>

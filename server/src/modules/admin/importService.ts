@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { blindIndex, encrypt } from '../../lib/crypto.js';
+import { newRoom } from '../blocks/campus.js';
 
 export interface RoomImportRow {
   block: string;
@@ -58,7 +59,7 @@ export async function importRooms(
       skipped++;
     } else {
       await prisma.room.create({
-        data: { blockId, number: roomNumber },
+        data: newRoom(blockId, roomNumber),
       });
       created++;
     }

@@ -227,6 +227,11 @@ export interface SuperadminAnalytics {
 export interface AuditLogItem {
   id: string
   actorId: string | null
+  actorName?: string | null
+  /** The person or block it was done to, if known. */
+  targetName?: string | null
+  /** Rows or rooms it covered, for imports and new rooms. */
+  count?: number | null
   action: string
   target: string | null
   at: string
@@ -304,6 +309,54 @@ export interface StudentAccount {
   isActive: boolean
   createdAt: string
 }
+
+/** A block on the Campus setup page, with what is in it. */
+export interface CampusBlock extends Block {
+  closedAt: string | null
+  rooms: number
+  students: number
+  supervisors: number
+  openRequests: number
+  /** Deleting it removes it for good; otherwise it is closed and its history kept. */
+  neverUsed: boolean
+}
+
+export interface Campus {
+  blocks: CampusBlock[]
+  studentsWithoutRoom: number
+}
+
+export interface CampusRoom {
+  id: string
+  number: string
+  floor: number
+  students: number
+  /** Has a student or past requests, so it can't be deleted. */
+  used: boolean
+}
+
+/** How many students can book the same time on these floors. */
+export interface SlotLimit {
+  name: string
+  minFloor: number
+  maxFloor: number
+  maxCapacity: number
+}
+
+export interface NewBlock {
+  name: string
+  floors?: { first: number; last: number; roomsPerFloor: number }
+  supervisorId?: string
+}
+
+export interface RoomImportSummary {
+  created: number
+  skipped: number
+  failed: { row: number; reason: string }[]
+}
+
+/** Deleting someone with history only turns their account off. */
+export type RemoveOutcome = 'deleted' | 'turned_off'
 
 export interface StudentImportSummary {
   succeeded: number

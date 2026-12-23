@@ -71,7 +71,7 @@ export function registerDirectorRoutes(app: FastifyInstance, prisma: PrismaClien
       const range = resolveAnalyticsRange(request.query);
 
       const [blocks, rows, staff, approvals] = await Promise.all([
-        prisma.block.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
+        prisma.block.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, closedAt: true } }),
         prisma.request.findMany({
           where: { createdAt: { gte: range.from, lte: range.to } },
           select: {
@@ -161,7 +161,10 @@ export function registerDirectorRoutes(app: FastifyInstance, prisma: PrismaClien
       return {
         days: rangeDays(range),
         totals: summary(all),
-        blocks: blocks.map((b) => ({ blockId: b.id, blockName: b.name, ...summary(byBlock.get(b.id)!) })),
+        // A closed block only shows for dates when it had requests.
+        blocks: blocks
+          .filter((b) => !b.closedAt || byBlock.get(b.id)!.requests > 0)
+          .map((b) => ({ blockId: b.id, blockName: b.name, ...summary(byBlock.get(b.id)!) })),
       };
     },
   );
