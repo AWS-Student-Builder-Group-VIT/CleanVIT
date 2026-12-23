@@ -198,8 +198,7 @@ export function useDeleteSuperadminStudent() {
 
 export function useSuperadminImportStudents() {
   const token = useToken()
-  const done = useInvalidate('students', 'requests', 'campus')
-  return useMutation({ mutationFn: (rows: StudentImportRow[]) => api.superadminImportStudents(token, rows), onSuccess: done })
+  return useMutation({ mutationFn: (rows: StudentImportRow[]) => api.superadminImportStudents(token, rows) })
 }
 
 export function useSuperadminSupervisors() {
@@ -294,9 +293,16 @@ export function useSaveSlotLimit(blockId: string) {
 
 export function useCampusImportRooms() {
   const token = useToken()
-  const done = useInvalidate('campus')
-  return useMutation({ mutationFn: (rows: { block: string; number: string }[]) => api.campusImportRooms(token, rows), onSuccess: done })
+  return useMutation({
+    mutationFn: ({ rows, addBlocks }: { rows: { block: string; number: string }[]; addBlocks: boolean }) => api.campusImportRooms(token, rows, addBlocks),
+  })
 }
+
+/**
+ * Call once after the last part of an import. Refreshing after every part would use up the
+ * calls the server allows per minute and stop a big file halfway.
+ */
+export const useImportFinished = () => useInvalidate(...CAMPUS, 'students', 'requests')
 
 export function useActivityLog() {
   const token = useToken()

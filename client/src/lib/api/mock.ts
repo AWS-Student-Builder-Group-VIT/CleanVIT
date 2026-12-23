@@ -1208,7 +1208,9 @@ export const mockApi: Api = {
     const db = load()
     directorOnly(db, token)
     const failed: StudentImportSummary['failed'] = []
-    let succeeded = 0
+    let created = 0
+    let updated = 0
+    let unchanged = 0
     rows.forEach((row, i) => {
       const email = row.email.trim().toLowerCase()
       const regNo = row.regNo.trim().toUpperCase() || null
@@ -1216,16 +1218,22 @@ export const mockApi: Api = {
         const existing = db.students.find((s) => s.email === email)
         studentFree(db, undefined, regNo, existing?.id)
         const next = { name: row.name.trim(), ...findRoom(db, row.block, row.room), profileStatus: 'VERIFIED' as const, regNo, isActive: true }
-        if (existing) Object.assign(existing, next)
-        else db.students.push({ id: `stu-${db.nextId++}`, email, ...next })
-        succeeded++
+        if (!existing) {
+          db.students.push({ id: `stu-${db.nextId++}`, email, ...next })
+          created++
+        } else if (Object.entries(next).every(([k, v]) => existing[k as keyof typeof existing] === v)) unchanged++
+        else {
+          Object.assign(existing, next)
+          updated++
+        }
       } catch (err) {
         failed.push({ row: i + 1, email, reason: (err as Error).message })
       }
     })
+    const succeeded = created + updated + unchanged
     log(db, token, 'STUDENTS_BULK_IMPORT', null, succeeded)
     save(db)
-    return { succeeded, failed }
+    return { succeeded, created, updated, unchanged, failed }
   },
   async superadminSupervisors(token) {
     await wait(80)
@@ -1401,7 +1409,10 @@ export const mockApi: Api = {
     log(db, token, 'ROOM_DELETE', blockName(blockId))
     save(db)
   },
-  async campusImportRooms(token, rows) {
+  async campusImportRooms(token, rows, addBlocks) {
+    for (const name of addBlocks ? new Set(rows.map((r) => cleanBlock(r.block)).filter((n) => n && !findBlock(load(), n))) : []) {
+      await this.createBlock(token, { name })
+    }
     await wait()
     const db = load()
     directorOnly(db, token)

@@ -12,13 +12,13 @@ export default function Setup() {
     <Page className="mx-auto flex min-h-dvh max-w-md flex-col px-6 pt-safe pb-safe">
       <div className="mt-12">
         <p className="text-sm font-semibold text-brand-700">{t('Hi {name}', { name: firstName(user.name) })}</p>
-        <h1 className="mt-1 text-[34px] font-extrabold leading-tight tracking-tight">{t('Room not assigned')}</h1>
-        <p className="mt-2 text-muted">{t('Your hostel block and room are allocated by the hostel office.')}</p>
+        <h1 className="mt-1 text-[34px] font-extrabold leading-tight tracking-tight">{t('You are not in the hostel list')}</h1>
+        <p className="mt-2 text-muted">{t('Your block and room are filled in from the hostel list, using the email you signed in with. We could not find your email there.')}</p>
       </div>
 
       <Card className="mt-8">
         <p className="text-sm text-ink">
-          {t('Please contact the hostel office to assign your block and room before requesting cleaning.')}
+          {t('Ask the hostel office to add you. Then open the app again and your details will be here.')}
         </p>
       </Card>
 

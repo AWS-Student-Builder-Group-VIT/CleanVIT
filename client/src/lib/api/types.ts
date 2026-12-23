@@ -142,7 +142,8 @@ export interface Api {
   blockRooms(token: string, blockId: string): Promise<{ rooms: CampusRoom[]; limits: SlotLimit[] }>
   addRooms(token: string, blockId: string, numbers: string[]): Promise<{ created: number; skipped: number }>
   deleteRoom(token: string, id: string): Promise<void>
-  campusImportRooms(token: string, rows: { block: string; number: string }[]): Promise<RoomImportSummary>
+  /** `addBlocks` also adds blocks the file names that don't exist yet. */
+  campusImportRooms(token: string, rows: { block: string; number: string }[], addBlocks: boolean): Promise<RoomImportSummary>
 
   /** Superadmin endpoints */
   superadminUsers(token: string, role?: Role): Promise<ManagedUser[]>

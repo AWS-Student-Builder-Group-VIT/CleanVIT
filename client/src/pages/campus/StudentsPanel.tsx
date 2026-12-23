@@ -1,5 +1,5 @@
 import { Pencil, Plus, Power, Search, Trash2 } from 'lucide-react'
-import { useDeferredValue, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { blockCode } from '@/lib/blocks'
 import { t } from '@/lib/i18n'
@@ -24,7 +24,15 @@ export default function StudentsPanel({ block, startWithoutRoom }: { block?: Blo
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState(startWithoutRoom ? NO_ROOM : '')
   const [page, setPage] = useState(1)
-  const search = useDeferredValue(q.trim())
+  const [search, setSearch] = useState('')
+  // Search once the typing stops, not on every letter.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setSearch(q.trim())
+      setPage(1)
+    }, 300)
+    return () => clearTimeout(id)
+  }, [q])
   const blockId = block?.id ?? (filter !== NO_ROOM ? filter : '')
   const { data, isLoading, error } = useSuperadminStudents({ q: search || undefined, blockId: blockId || undefined, noRoom: !block && filter === NO_ROOM, page, pageSize: PAGE })
   const blocks = useBlocks().data ?? []
@@ -71,10 +79,7 @@ export default function StudentsPanel({ block, startWithoutRoom }: { block?: Blo
             aria-label={t('Search students')}
             placeholder={t('Name, room, full email or reg no')}
             value={q}
-            onChange={(e) => {
-              setQ(e.target.value)
-              setPage(1)
-            }}
+            onChange={(e) => setQ(e.target.value)}
           />
         </div>
         {!block && (
@@ -98,6 +103,9 @@ export default function StudentsPanel({ block, startWithoutRoom }: { block?: Blo
         )}
       </div>
 
+      {!!data?.total && (
+        <p className="mt-3 text-sm text-muted">{data.total === 1 ? t('1 student') : t('{n} students', { n: data.total.toLocaleString('en-IN') })}</p>
+      )}
       {isLoading ? (
         <Spinner />
       ) : error ? (
@@ -105,7 +113,7 @@ export default function StudentsPanel({ block, startWithoutRoom }: { block?: Blo
       ) : items.length === 0 ? (
         <p className="mt-4 rounded-3xl bg-white p-8 text-center text-sm text-muted ring-1 ring-line">{t('No students found.')}</p>
       ) : (
-        <ul className="mt-4 space-y-2.5">
+        <ul className="mt-2 space-y-2.5">
           {items.map((s) => (
             <li key={s.id} className={cn('flex flex-wrap items-center gap-3 rounded-3xl bg-white p-4 ring-1 ring-line', !s.isActive && 'opacity-70')}>
               <div className="grid h-12 min-w-12 max-w-28 shrink-0 place-items-center rounded-2xl bg-brand-50 px-2 text-sm font-extrabold text-brand-800">

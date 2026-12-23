@@ -6,6 +6,7 @@ import { DIRECTOR_ROLES } from '../../guards/blockScope.js';
 import { requireRole } from '../../guards/requireRole.js';
 import { Errors } from '../../lib/errors.js';
 import { cleanBlockName, cleanRoomNumber, newRoom, requireOpenBlock } from '../blocks/campus.js';
+import { IMPORT_BODY_LIMIT } from './bulkImport.js';
 import { DEFAULT_MAX_CAPACITY, extractFloorFromRoom, getFloorGroupRange } from '../requests/allocation.js';
 
 const idParams = z.object({ id: z.string().uuid() });
@@ -465,11 +466,13 @@ export function registerCampusRoutes(app: FastifyInstance, prisma: PrismaClient)
   typedApp.post(
     '/superadmin/rooms/import',
     {
+      bodyLimit: IMPORT_BODY_LIMIT,
       schema: {
         tags: ['Superadmin'],
-        summary: 'Add rooms from a file, for blocks that already exist. Says which rows failed and why.',
+        summary: 'Add rooms from a file. New blocks are added only when asked. Says which rows failed and why.',
         body: z.object({
           rows: z.array(z.object({ block: z.string().default(''), number: z.string().default('') })).min(1).max(5000),
+          addBlocks: z.boolean().default(false),
         }),
         response: {
           200: z.object({
@@ -482,6 +485,16 @@ export function registerCampusRoutes(app: FastifyInstance, prisma: PrismaClient)
     },
     async (request) => {
       const session = requireRole(request, ...DIRECTOR_ROLES);
+      if (request.body.addBlocks) {
+        const taken = new Set((await prisma.block.findMany({ select: { name: true } })).map((b) => cleanBlockName(b.name)));
+        const names = new Set(request.body.rows.map((r) => blockName.safeParse(r.block)).flatMap((r) => (r.success ? [r.data] : [])));
+        const added = [...names].filter((name) => !taken.has(name));
+        await prisma.block.createMany({ data: added.map((name) => ({ name })), skipDuplicates: true });
+        for (const name of added) {
+          const { id } = await prisma.block.findUniqueOrThrow({ where: { name }, select: { id: true } });
+          await prisma.auditLog.create({ data: { actorId: session.userId, action: 'BLOCK_CREATE', target: id, meta: { name, rooms: 0 } } });
+        }
+      }
       const blocks = await prisma.block.findMany({ where: { closedAt: null }, select: { id: true, name: true } });
       const byName = new Map(blocks.map((b) => [cleanBlockName(b.name), b.id]));
       const failed: { row: number; reason: string }[] = [];
