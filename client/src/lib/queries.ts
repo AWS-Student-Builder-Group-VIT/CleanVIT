@@ -51,7 +51,7 @@ export function useStaffBlock(): string | undefined {
   return undefined
 }
 
-/** All requests in the supervisor's block (the Director: the picked block, or all); pages filter by tab. */
+/** All requests in the supervisor's block, or all their blocks; the page filters by tab. */
 export function useBlockRequests() {
   const token = useToken()
   const blockId = useStaffBlock()

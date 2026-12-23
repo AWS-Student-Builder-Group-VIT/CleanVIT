@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { useStaff } from '@/lib/auth'
+import { useSupervisor } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
 import { useCouldNotComplete, useNow, useRequest, useSupervisorCancel } from '@/lib/queries'
 import { shortId, waitingLabel } from '@/lib/utils'
@@ -19,10 +19,8 @@ import { Button, Card, ErrorNote, Page, Sheet, Spinner, StatusPill, Textarea } f
 
 export default function RequestView() {
   const id = useParams().id ?? ''
-  const session = useStaff()
+  const { token } = useSupervisor()
   const qc = useQueryClient()
-  const token = session.token
-  const listPath = session.isDirector ? '/admin/requests' : '/supervisor'
   const { data: r, isLoading, error } = useRequest(id)
   const [assigning, setAssigning] = useState(false)
   const notDone = useCouldNotComplete()
@@ -46,7 +44,7 @@ export default function RequestView() {
     <Page className="min-w-0 px-5 pb-10 pt-safe md:px-10">
       <header className="flex items-center gap-3 pb-6 pt-6 md:pt-10">
         <Link
-          to={`${listPath}?tab=${tabOf(r?.status ?? 'PENDING').toLowerCase()}`}
+          to={`/supervisor?tab=${tabOf(r?.status ?? 'PENDING').toLowerCase()}`}
           aria-label={t('Back')}
           className="grid size-11 place-items-center rounded-full bg-white ring-1 ring-line"
         >
@@ -107,12 +105,12 @@ export default function RequestView() {
             <Card>
               <Timeline request={r} />
             </Card>
-            {!session.isDirector && r.status === 'PENDING' && (
+            {r.status === 'PENDING' && (
               <Button size="lg" className="h-14 w-full" onClick={() => setAssigning(true)}>
                 {slotEnded(r, now) ? t('Ask student to request again') : t('Mark as assigned')}
               </Button>
             )}
-            {!session.isDirector && (r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING') && (
+            {(r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING') && (
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-2">
                   <Button
@@ -128,7 +126,7 @@ export default function RequestView() {
                 </div>
               </div>
             )}
-            {!session.isDirector && (r.status === 'PENDING' || r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING') && (
+            {(r.status === 'PENDING' || r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING') && (
               <Button size="lg" variant="ghost" className="w-full text-muted" onClick={() => setCancelOpen(true)}>
                 {t('Cancel this request')}
               </Button>

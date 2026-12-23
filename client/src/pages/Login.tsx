@@ -376,7 +376,7 @@ export default function Login() {
                 </span>
                 <div>
                   <h2 className="font-bold">{t('Superadmin sign-in')}</h2>
-                  <p className="text-sm text-muted">{t('Every hostel block: requests, approvals, supervisors and reports.')}</p>
+                  <p className="text-sm text-muted">{t('Every hostel block: stats, students, supervisors and reports.')}</p>
                 </div>
               </div>
               <label className="block text-sm font-semibold" htmlFor="director-username">
