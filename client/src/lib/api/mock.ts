@@ -1571,6 +1571,7 @@ function computeMockAnalytics(rows: Db['requests'], from: string, to: string, da
   let pending = 0
   let inProgress = 0
   let unassigned = 0
+  let waitingLong = 0
   let cancelled = 0
   let failed = 0
   let assignedEligible = 0
@@ -1601,7 +1602,10 @@ function computeMockAnalytics(rows: Db['requests'], from: string, to: string, da
     const wName = r.workerName ?? r.assignedCleanerName ?? null
     const wEmp = r.workerEmpId ?? null
     const hasWorker = Boolean(r.assignedAt || wName || wEmp)
-    if (isPend && !hasWorker) unassigned++
+    if (isPend && !hasWorker) {
+      unassigned++
+      if (Date.now() - Date.parse(r.createdAt) > 3 * 3_600_000) waitingLong++
+    }
     if (!isCancel && hasWorker) assignedEligible++
     if (r.assignedAt) responseMins.push(Math.max(0, (Date.parse(r.assignedAt) - Date.parse(r.createdAt)) / 60000))
     if (isDone && r.doneAt) resolutionMins.push(Math.max(0, (Date.parse(r.doneAt) - Date.parse(r.createdAt)) / 60000))
@@ -1740,7 +1744,9 @@ function computeMockAnalytics(rows: Db['requests'], from: string, to: string, da
       avgDailyRequests: round1(total / Math.max(1, days)),
       avgDailyCompletions: round1(completed / Math.max(1, days)),
     },
-    bottlenecks: [],
+    bottlenecks: waitingLong
+      ? [{ kind: 'LONG_UNASSIGNED', severity: 'warning', title: `${waitingLong} request(s) waiting >3h without assignment`, detail: 'Unassigned requests are delaying response SLA.' }]
+      : [],
     byRoom,
     byWorker,
     assignmentHistory: history,

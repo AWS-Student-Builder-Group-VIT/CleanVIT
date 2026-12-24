@@ -1,19 +1,15 @@
-import { AlertTriangle, ArrowDownUp, FileSpreadsheet } from 'lucide-react'
+import { AlertTriangle, FileSpreadsheet } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { setDirectorBlock } from '@/lib/directorBlock'
 import { dateLocale, t } from '@/lib/i18n'
 import { REPORT_ROW_LIMIT, useDirectorOverview, useDownloadReport, useInsights, useOperationsAnalytics, useStaffBlock } from '@/lib/queries'
 import type { BlockOverview, Insights, OperationsAnalytics } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, sharePercents } from '@/lib/utils'
 import { BlockPicker } from '@/components/BlockPicker'
+import { CHART, Donut, Legend, ShareBar, Trend, type Slice, type TrendPoint } from '@/components/charts'
 import { RangePicker, defaultRange, toRange, type RangeChoice } from '@/components/RangePicker'
 import { Button, Card, ErrorNote, Page, Sheet, Spinner } from '@/components/ui'
-
-type SortKey = 'blockName' | 'requests' | 'doneRate' | 'avgAssignMinutes' | 'open'
-
-/** A block needs a look when under 70% of finished requests were cleaned. */
-const needsLook = (b: BlockOverview) => b.doneRate !== null && b.doneRate < 70
 
 const fmtMin = (m: number | null) => (m === null ? '–' : m < 60 ? t('{n} min', { n: Math.round(m) }) : t('{n} h', { n: Math.round(m / 6) / 10 }))
 
@@ -37,7 +33,7 @@ export default function Overview() {
       <header className="flex flex-wrap items-center gap-3 pt-6 md:pt-10">
         <div className="min-w-0 flex-1">
           <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{t('Overview')}</h1>
-          <p className="text-sm text-muted">{t('How every block is doing. Tap a block to see its stats.')}</p>
+          <p className="text-sm text-muted">{t('How cleaning is going, at a glance.')}</p>
         </div>
         <Button size="sm" variant="secondary" className="w-auto" onClick={() => setExcelOpen(true)}>
           <FileSpreadsheet className="size-4" aria-hidden />
@@ -102,293 +98,160 @@ function ExcelForm({ start, scope, blockId, onDone }: { start: RangeChoice; scop
 
 type Totals = Omit<BlockOverview, 'blockId' | 'blockName'>
 
+/** Every request is in exactly one of these four, so they always make a whole. */
+const statusSlices = (b: Totals): Slice[] => [
+  { label: t('Cleaned'), value: b.done, color: CHART.cleaned },
+  { label: t('Still open'), value: b.open, color: CHART.open },
+  { label: t('Not cleaned'), value: b.failed, color: CHART.failed },
+  { label: t('Cancelled'), value: Math.max(0, b.requests - b.done - b.open - b.failed), color: CHART.cancelled },
+]
+
+const KINDS: [category: string, color: string][] = [
+  ['Room Cleaning', '#ff9900'],
+  ['Dustbin Cleaning', '#2a78d6'],
+  ['Corridor Cleaning', '#1baf7a'],
+  ['Washroom', '#4a3aa7'],
+]
+
+const kindSlices = (ops: OperationsAnalytics): Slice[] => {
+  const known = KINDS.map(([category, color]) => ({ label: t(category), value: ops.categories.find((c) => c.category === category)?.count ?? 0, color }))
+  const other = ops.categories.filter((c) => !KINDS.some(([k]) => k === c.category)).reduce((n, c) => n + c.count, 0)
+  return [...known, { label: t('Other'), value: other, color: CHART.cancelled }].filter((s) => s.value > 0)
+}
+
+const timeSlices = (byHour: number[]): Slice[] => {
+  const between = (from: number, to: number) => byHour.slice(from, to).reduce((a, b) => a + b, 0)
+  return [
+    { label: t('Morning'), note: t('5 am to 12 pm'), value: between(5, 12), color: '#84b9f3' },
+    { label: t('Afternoon'), note: t('12 to 5 pm'), value: between(12, 17), color: '#519ced' },
+    { label: t('Evening'), note: t('5 to 9 pm'), value: between(17, 21), color: '#2370cd' },
+    { label: t('Night'), note: t('9 pm to 5 am'), value: between(21, 24) + between(0, 5), color: '#0e3d7e' },
+  ]
+}
+
 function Body({ tot, blocks, insights, ops }: { tot: Totals; blocks: BlockOverview[] | null; insights: Insights; ops: OperationsAnalytics }) {
-  const { totals } = insights
+  const status = statusSlices(tot)
+  const late = ops.bottlenecks.some((b) => b.kind === 'LONG_UNASSIGNED')
+  const { unassigned } = ops.overview
+  const trend = insights.perDay.length > 1
   return (
-    <div className="mt-6 space-y-6">
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Tile label={t('Requests')} value={tot.requests} />
-        <Tile label={t('Cleaned')} value={tot.doneRate === null ? '–' : `${tot.doneRate}%`} sub={t('{done} of {n} finished', { done: tot.done, n: tot.done + tot.failed })} />
-        <Tile label={t('Still open')} value={tot.open} sub={t('{n} with no housekeeper yet', { n: ops.overview.unassigned })} />
-        <Tile label={t('Wait to assign')} value={fmtMin(tot.avgAssignMinutes)} sub={tot.medianAssignMinutes === null ? undefined : t('average · usually {time}', { time: fmtMin(tot.medianAssignMinutes) })} />
+    <div className="mt-6 space-y-4">
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <h2 className="text-lg font-bold">{tot.requests === 1 ? t('1 request') : t('{n} requests', { n: tot.requests })}</h2>
+          <Donut className="mt-4" slices={status} center={`${sharePercents(status.map((s) => s.value))[0]}%`} centerLabel={t('cleaned')} />
+        </Card>
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-1">
+          <Tile
+            label={t('Waiting for a housekeeper')}
+            value={unassigned}
+            alert={late ? t('Some have waited over 3 hours') : undefined}
+            sub={unassigned ? undefined : t('Nobody is waiting')}
+          />
+          <Tile label={t('Usual wait to assign')} value={fmtMin(tot.medianAssignMinutes)} sub={t('Half are faster than this')} />
+        </div>
       </div>
 
-      {ops.bottlenecks.length > 0 && (
-        <Card className="bg-amber-50 ring-amber-200">
-          <h2 className="flex items-center gap-2 font-bold text-amber-900">
-            <AlertTriangle className="size-4" aria-hidden />
-            {t('Needs attention')}
-          </h2>
-          <ul className="mt-2 space-y-1.5 text-sm text-amber-900">
-            {ops.bottlenecks.map((b, i) => (
-              <li key={i}>
-                <span className="font-semibold">{b.title}</span>: {b.detail}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      {blocks && <BlockTable blocks={blocks} />}
+      {trend && <TrendCard perDay={insights.perDay} />}
+      {blocks && <Blocks blocks={blocks} />}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        {insights.perDay.length > 1 && <PerDay perDay={insights.perDay} />}
         <Card>
-          <h2 className="font-bold">{t('Busy hours')}</h2>
-          <p className="text-sm text-muted">{t('When students send requests')}</p>
-          <Columns
-            className="mt-4"
-            bars={insights.byHour.map((n, h) => ({ key: String(h), value: n, label: hourLabel(h), tip: t('{hour}: {n} requests', { hour: hourLabel(h), n }) }))}
-            labelEvery={4}
-            caption={t('Busy hours')}
-          />
+          <h2 className="text-lg font-bold">{t('What students ask for')}</h2>
+          <Donut className="mt-4" slices={kindSlices(ops)} />
         </Card>
         <Card>
-          <h2 className="font-bold">{t('How requests ended')}</h2>
-          <BarList
-            className="mt-3"
-            rows={[
-              { label: t('Cleaned and confirmed'), value: totals.done },
-              { label: t('Closed without confirming'), value: totals.unconfirmed },
-              { label: t('Could not be done'), value: totals.couldNotComplete },
-              { label: t('Closed unhandled'), value: totals.expired },
-              { label: t('Cancelled by student'), value: totals.cancelled - (totals.cancelledByStaff ?? 0) },
-              { label: t('Cancelled by supervisor'), value: totals.cancelledByStaff ?? 0 },
-            ]}
-          />
-        </Card>
-        <Card>
-          <h2 className="font-bold">{t('Housekeeper workload')}</h2>
-          <p className="text-sm text-muted">{t('Times each one was sent, and how many got cleaned')}</p>
-          {ops.byWorker.some((w) => w.assigned > 0) ? (
-            <BarList
-              className="mt-3"
-              rows={ops.byWorker
-                .filter((w) => w.assigned > 0)
-                .slice(0, 8)
-                .map((w) => ({ key: w.workerKey, label: t('{name} ({done} cleaned)', { name: w.workerName, done: w.completed }), value: w.assigned }))}
-            />
-          ) : (
-            <p className="mt-3 text-sm text-muted">{t('No housekeepers sent in this time.')}</p>
-          )}
-        </Card>
-        <Card className="lg:col-span-2">
-          <h2 className="font-bold">{t('What students asked for')}</h2>
-          <p className="text-sm text-muted">{t('Requests of each kind')}</p>
-          <BarList className="mt-3" rows={ops.categories.map((c) => ({ label: c.category, value: c.count }))} />
+          <h2 className="text-lg font-bold">{t('When students ask')}</h2>
+          <Donut className="mt-4" slices={timeSlices(insights.byHour)} />
         </Card>
       </div>
+      <p className="text-sm text-muted">{t('Rooms, housekeepers and hour-by-hour numbers are in the Excel file.')}</p>
     </div>
   )
 }
 
-/** Every block side by side. Tap one to see only its numbers. */
-function BlockTable({ blocks }: { blocks: BlockOverview[] }) {
-  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'blockName', desc: false })
+/** Every block as one bar of shares, the least cleaned first. Tap one to see only its numbers. */
+function Blocks({ blocks }: { blocks: BlockOverview[] }) {
+  const cleaned = (b: BlockOverview) => sharePercents(statusSlices(b).map((s) => s.value))[0]!
+  const busy = blocks.filter((b) => b.requests > 0).sort((a, b) => cleaned(a) - cleaned(b) || b.requests - a.requests)
+  const quiet = blocks.filter((b) => b.requests === 0)
   const openBlock = (id: string) => {
     setDirectorBlock(id)
     window.scrollTo({ top: 0 })
   }
-  const rows = [...(blocks)].sort((a, b) => {
-    const x = a[sort.key]
-    const y = b[sort.key]
-    // Blocks with no number yet go last either way.
-    if (x === null) return 1
-    if (y === null) return -1
-    const cmp = typeof x === 'string' ? x.localeCompare(y as string) : (x as number) - (y as number)
-    return sort.desc ? -cmp : cmp
-  })
-  const sortBy = (key: SortKey) => setSort((s) => ({ key, desc: s.key === key ? !s.desc : key !== 'blockName' && key !== 'avgAssignMinutes' }))
-  const th = (key: SortKey, label: string, className?: string) => (
-    <th scope="col" className={cn('px-3 py-3 font-semibold', className)} aria-sort={sort.key === key ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
-      <button type="button" onClick={() => sortBy(key)} className="inline-flex items-center gap-1 hover:text-ink">
-        {label}
-        <ArrowDownUp className={cn('size-3', sort.key === key ? 'text-brand-600' : 'opacity-40')} aria-hidden />
-      </button>
-    </th>
-  )
-
-  return (
-    <div>
-      <Card className="overflow-hidden p-0">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-left text-sm">
-            <caption className="sr-only">{t('Every hostel block compared')}</caption>
-            <thead className="border-b border-line text-xs text-muted">
-              <tr>
-                {th('blockName', t('Block'), 'pl-5')}
-                {th('requests', t('Requests'))}
-                {th('doneRate', t('Cleaned'))}
-                <th scope="col" className="px-3 py-3 font-semibold">{t('Not cleaned')}</th>
-                {th('open', t('Still open'))}
-                {th('avgAssignMinutes', t('Wait to assign'))}
-                <th scope="col" className="px-3 py-3 pr-5 font-semibold">{t('Staff')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((b) => (
-                <tr key={b.blockId} onClick={() => openBlock(b.blockId)} className="cursor-pointer border-b border-line/60 last:border-0 hover:bg-brand-50/50">
-                  <th scope="row" className="py-3 pl-5 pr-3 font-bold">
-                    <button type="button" onClick={(e) => (e.stopPropagation(), openBlock(b.blockId))} className="flex items-center gap-2 whitespace-nowrap text-left hover:text-brand-700">
-                      {b.blockName}
-                      {needsLook(b) && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
-                          <AlertTriangle className="size-3" aria-hidden />
-                          {t('Check')}
-                        </span>
-                      )}
-                    </button>
-                  </th>
-                  <td className="px-3 py-3 tabular-nums">{b.requests}</td>
-                  <td className="px-3 py-3">
-                    {b.doneRate === null ? (
-                      <span className="text-muted">–</span>
-                    ) : (
-                      <div className="flex items-center gap-2" title={t('{done} of {n} finished', { done: b.done, n: b.done + b.failed })}>
-                        <div className="h-2 w-20 overflow-hidden rounded-full bg-sand" aria-hidden>
-                          <div className="h-full rounded-full bg-brand-500" style={{ width: `${b.doneRate}%` }} />
-                        </div>
-                        <span className="tabular-nums font-semibold">{b.doneRate}%</span>
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-3 py-3 tabular-nums">{b.failed}</td>
-                  <td className="px-3 py-3 tabular-nums">{b.open}</td>
-                  <td className="px-3 py-3 tabular-nums">{fmtMin(b.avgAssignMinutes)}</td>
-                  <td className="px-3 py-3 pr-5 text-muted">
-                    {t('{s} sup', { s: b.supervisors })}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-      <p className="mt-3 text-xs text-muted">
-        {t('Cleaned = rooms cleaned out of requests that finished (cleaned, or closed without cleaning). "Check" marks a block under 70%.')}
-      </p>
-    </div>
-  )
-}
-
-/** One bar a day, or one a week when there are too many days to read. */
-function PerDay({ perDay }: { perDay: Insights['perDay'] }) {
-  const weekly = perDay.length > 62
-  const step = weekly ? 7 : 1
-  const bars = []
-  for (let i = 0; i < perDay.length; i += step) {
-    const part = perDay.slice(i, i + step)
-    const first = part[0]!.date
-    const last = part.at(-1)!.date
-    const n = part.reduce((sum, d) => sum + d.requests, 0)
-    const done = part.reduce((sum, d) => sum + d.done, 0)
-    const day = first === last ? dayLabel(first) : `${dayLabel(first)} – ${dayLabel(last)}`
-    bars.push({ key: first, value: n, label: dayLabel(first), tip: t('{day}: {n} requests, {done} cleaned', { day, n, done }) })
-  }
-  const title = weekly ? t('Requests per week') : t('Requests per day')
   return (
     <Card>
-      <h2 className="font-bold">{title}</h2>
-      <p className="text-sm text-muted">{t('By the day the student asked')}</p>
-      <Columns className="mt-4" bars={bars} labelEvery={Math.max(1, Math.ceil(bars.length / 6))} caption={title} />
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <div>
+          <h2 className="text-lg font-bold">{t('Blocks compared')}</h2>
+          <p className="text-sm text-muted">{t('Least cleaned first. Tap a block to see only its numbers.')}</p>
+        </div>
+        <Legend slices={statusSlices(busy[0]!)} />
+      </div>
+      <ul className="mt-3 -mx-2">
+        {busy.map((b) => {
+          const slices = statusSlices(b)
+          const shares = sharePercents(slices.map((s) => s.value))
+          return (
+            <li key={b.blockId}>
+              <button type="button" onClick={() => openBlock(b.blockId)} className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-brand-50">
+                <span className="w-24 shrink-0 sm:w-32">
+                  <span className="block truncate text-sm font-bold">{b.blockName}</span>
+                  <span className="block text-xs text-muted">{b.requests === 1 ? t('1 request') : t('{n} requests', { n: b.requests })}</span>
+                </span>
+                <ShareBar slices={slices} label={slices.map((s, i) => `${s.label} ${shares[i]}%`).join(', ')} />
+                <span className="w-11 shrink-0 text-right text-sm font-bold tabular-nums">{shares[0]}%</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {quiet.length > 0 && <p className="mt-2 text-sm text-muted">{t('No requests: {blocks}', { blocks: quiet.map((b) => b.blockName).join(', ') })}</p>}
     </Card>
   )
 }
 
-function Tile({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
+/** One point a day, or one a week when there are too many days to read. */
+function TrendCard({ perDay }: { perDay: Insights['perDay'] }) {
+  const weekly = perDay.length > 62
+  const step = weekly ? 7 : 1
+  const points: TrendPoint[] = []
+  for (let i = 0; i < perDay.length; i += step) {
+    const part = perDay.slice(i, i + step)
+    const first = dayLabel(part[0]!.date)
+    const last = dayLabel(part.at(-1)!.date)
+    points.push({
+      label: first,
+      title: first === last ? first : `${first} – ${last}`,
+      requests: part.reduce((n, d) => n + d.requests, 0),
+      cleaned: part.reduce((n, d) => n + d.done, 0),
+    })
+  }
+  const title = weekly ? t('Requests per week') : t('Requests per day')
   return (
-    <div className="rounded-3xl bg-white p-4 ring-1 ring-line">
-      <div className="flex items-center gap-1 text-2xl font-extrabold tabular-nums">
-        {value}
-      </div>
-      <div className="text-sm font-semibold text-muted">{label}</div>
-      {sub && <div className="mt-1 text-xs text-muted">{sub}</div>}
-    </div>
+    <Card>
+      <h2 className="text-lg font-bold">{title}</h2>
+      <p className="mb-3 text-sm text-muted">{t('By the day the student asked')}</p>
+      <Trend points={points} caption={title} />
+    </Card>
   )
 }
 
-/** Horizontal bars with the label and number in text ink beside each bar. */
-function BarList({ rows, className }: { rows: { key?: string; label: string; value: number }[]; className?: string }) {
-  const max = Math.max(1, ...rows.map((r) => r.value))
+function Tile({ label, value, sub, alert }: { label: string; value: string | number; sub?: string; alert?: string }) {
   return (
-    <ul className={cn('space-y-2', className)}>
-      {rows.map((r) => (
-        <li key={r.key ?? r.label} className="text-sm">
-          <div className="flex justify-between gap-2">
-            <span>{r.label}</span>
-            <span className="font-semibold tabular-nums">{r.value}</span>
-          </div>
-          <div className="mt-1 h-2 rounded-full bg-sand">
-            <div className="h-2 rounded-full bg-brand-500" style={{ width: `${(r.value / max) * 100}%` }} />
-          </div>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-/** Vertical bars on one axis. Hover or tap a bar to see its number; a hidden table reads the same data. */
-function Columns({
-  bars,
-  labelEvery,
-  caption,
-  className,
-}: {
-  bars: { key: string; value: number; label: string; tip: string }[]
-  labelEvery: number
-  caption: string
-  className?: string
-}) {
-  const [active, setActive] = useState<number | null>(null)
-  const max = Math.max(1, ...bars.map((b) => b.value))
-  const shown = active === null ? null : bars[active]
-  return (
-    <div className={className}>
-      <div className="h-5 text-sm font-semibold" aria-live="polite">
-        {shown ? shown.tip : <span className="font-normal text-muted">{t('Tap a bar to see the number')}</span>}
-      </div>
-      <div className="relative mt-2 flex h-36 items-end gap-0.5 border-b border-line" onMouseLeave={() => setActive(null)} aria-hidden>
-        {bars.map((b, i) => (
-          <button
-            key={b.key}
-            type="button"
-            tabIndex={-1}
-            onMouseEnter={() => setActive(i)}
-            onClick={() => setActive(i)}
-            className="group flex h-full min-w-0 flex-1 items-end"
-          >
-            <span
-              className={cn('block w-full rounded-t bg-brand-500 transition-opacity', active !== null && active !== i && 'opacity-40')}
-              style={{ height: b.value ? `${Math.max(4, (b.value / max) * 100)}%` : '0' }}
-            />
-          </button>
-        ))}
-      </div>
-      <div className="mt-1 flex gap-0.5 text-[10px] text-muted" aria-hidden>
-        {bars.map((b, i) => (
-          <span key={b.key} className="min-w-0 flex-1 overflow-visible whitespace-nowrap text-center">
-            {i % labelEvery === 0 ? b.label : ''}
-          </span>
-        ))}
-      </div>
-      <table className="sr-only">
-        <caption>{caption}</caption>
-        <tbody>
-          {bars.map((b) => (
-            <tr key={b.key}>
-              <th scope="row">{b.label}</th>
-              <td>{b.value}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Card className={cn('flex min-w-0 flex-col justify-center', alert && 'bg-amber-50 ring-amber-200')}>
+      <div className="text-sm font-semibold break-words text-muted">{label}</div>
+      <div className="mt-1 whitespace-nowrap text-3xl font-extrabold tracking-tight sm:text-4xl">{value}</div>
+      {alert ? (
+        <div className="mt-2 flex items-start gap-1.5 text-sm font-semibold text-amber-900">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span className="min-w-0 break-words">{alert}</span>
+        </div>
+      ) : (
+        sub && <div className="mt-2 text-sm text-muted">{sub}</div>
+      )}
+    </Card>
   )
 }
 
 const dayLabel = (date: string) => new Date(date + 'T12:00:00').toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })
-
-function hourLabel(h: number) {
-  const d = new Date(2026, 0, 1, h)
-  return d.toLocaleTimeString(dateLocale(), { hour: 'numeric' })
-}

@@ -31,7 +31,7 @@ export interface ReportInput {
   blockTotals?: Omit<BlockOverview, 'blockId' | 'blockName'>
 }
 
-/** 7-sheet analytical workbook derived from the same backend source as the dashboard. */
+/** Analytical workbook derived from the same backend source as the dashboard. */
 export function reportSheets({ scope, insights, analytics, requests, blocks, blockTotals }: ReportInput): Sheet[] {
   const { totals } = insights
   const from = analytics?.range.from ?? insights.perDay[0]?.date ?? localDate(1 - insights.days)
@@ -55,13 +55,21 @@ export function reportSheets({ scope, insights, analytics, requests, blocks, blo
       [t('Unassigned'), analytics?.overview.unassigned ?? 0],
       [t('Cancelled'), analytics?.overview.cancelled ?? totals.cancelled],
       [t('Not cleaned / Failed'), notCleaned],
-      // Same sum as the Overview page: cleaned out of the requests that finished.
-      [t('Cleaned %'), cleanedCount + notCleaned ? Math.round((cleanedCount / (cleanedCount + notCleaned)) * 100) : null],
+      // The first is the Overview's number; the second leaves out open and cancelled requests.
+      [t('Cleaned % of all requests'), totals.requests ? Math.round((cleanedCount / totals.requests) * 100) : null],
+      [t('Cleaned % of finished requests'), cleanedCount + notCleaned ? Math.round((cleanedCount / (cleanedCount + notCleaned)) * 100) : null],
       [t('Assignment Rate (%)'), analytics?.overview.assignmentRate ?? null],
       [t('Reassignment Rate (%)'), analytics?.overview.reassignmentRate ?? null],
       [t('Average Response Time (min)'), analytics?.overview.avgResponseMinutes ?? insights.minutesToAssign.average],
       [t('Median Response Time (min)'), analytics?.overview.medianResponseMinutes ?? insights.minutesToAssign.median],
       [t('Average Resolution Time (min)'), analytics?.overview.avgResolutionMinutes ?? null],
+      // How each finished request ended, in full. The Overview groups these.
+      [t('Cleaned and confirmed'), totals.done],
+      [t('Closed without confirming'), totals.unconfirmed],
+      [t('Could not be done'), totals.couldNotComplete],
+      [t('Closed unhandled'), totals.expired],
+      [t('Cancelled by student'), totals.cancelled - (totals.cancelledByStaff ?? 0)],
+      [t('Cancelled by supervisor'), totals.cancelledByStaff ?? 0],
     ],
   }
 
@@ -136,6 +144,7 @@ export function reportSheets({ scope, insights, analytics, requests, blocks, blo
       b.done,
       b.failed,
       b.open,
+      b.requests ? Math.round((b.done / b.requests) * 100) : null,
       b.doneRate,
       b.avgAssignMinutes,
       b.medianAssignMinutes,
@@ -152,7 +161,8 @@ export function reportSheets({ scope, insights, analytics, requests, blocks, blo
         { header: t('Cleaned'), width: 10 },
         { header: t('Not cleaned'), width: 12 },
         { header: t('Still open'), width: 11 },
-        { header: t('Cleaned %'), width: 11 },
+        { header: t('Cleaned % of all requests'), width: 14, wrap: true },
+        { header: t('Cleaned % of finished requests'), width: 14, wrap: true },
         { header: t('Supervisor: average minutes to assign'), width: 18, wrap: true },
         { header: t('Supervisor: typical minutes to assign (median)'), width: 18, wrap: true },
         { header: t('Supervisor: slowest assign (minutes)'), width: 18, wrap: true },
@@ -237,6 +247,26 @@ export function reportSheets({ scope, insights, analytics, requests, blocks, blo
       ],
       rows: analytics.time.perDay.map((d) => [d.date, d.requests, d.completed]),
     })
+
+    sheets.push({
+      name: 'Busy Hours',
+      columns: [
+        { header: 'Hour', width: 16 },
+        { header: 'Requests', width: 12 },
+      ],
+      rows: insights.byHour.map((n, h) => [`${String(h).padStart(2, '0')}:00-${String(h).padStart(2, '0')}:59`, n]),
+    })
+
+    if (analytics.bottlenecks.length) {
+      sheets.push({
+        name: 'Things to Check',
+        columns: [
+          { header: 'What', width: 48 },
+          { header: 'Why it matters', width: 64, wrap: true },
+        ],
+        rows: analytics.bottlenecks.map((b) => [b.title, b.detail]),
+      })
+    }
 
     sheets.push({
       name: 'Assignment History',
