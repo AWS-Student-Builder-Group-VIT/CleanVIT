@@ -271,9 +271,6 @@ export default function NewRequest() {
                   {blockName(blocks.data, user.blockId)} · {user.roomNo}
                 </div>
               </div>
-              <Link to="/student/profile" className="text-sm font-semibold text-brand-700 underline-offset-4 hover:underline">
-                {t('Change')}
-              </Link>
             </div>
           ) : (
             <div className="rounded-3xl bg-white p-4 ring-1 ring-line">
