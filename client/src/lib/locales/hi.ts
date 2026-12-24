@@ -800,7 +800,7 @@ export const hi: Record<string, string> = {
   "{used} of {limit} cleanings · {left} left": "{limit} में से {used} सफ़ाई · {left} बाकी",
   "About 3 a week": "हफ़्ते में लगभग 3",
   "Your dust bunnies are getting comfy.": "धूल ने आपके कमरे में डेरा जमा लिया है।",
-  "It's been over 15 days. Time to serve them an eviction notice.": "15 दिन से ज़्यादा हो गए। अब उसे बाहर करने का समय है।",
+  "It's been over 10 days. Time to serve them an eviction notice.": "10 दिन से ज़्यादा हो गए। अब उसे बाहर करने का समय है।",
   "No requests yet. Give your room its first glow-up.": "अभी तक कोई अनुरोध नहीं। अपने कमरे को पहली बार चमकाएँ।",
   "Request Cleaning": "सफ़ाई का अनुरोध करें",
   "1 room has more students than beds. It is marked in red.": "1 कमरे में बेड से ज़्यादा छात्र हैं। उसे लाल रंग में दिखाया गया है।",

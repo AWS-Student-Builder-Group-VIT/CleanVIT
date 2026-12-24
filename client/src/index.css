@@ -7,6 +7,17 @@
 @import "@astryxdesign/theme-neutral/theme.css";
 
 @theme {
+  --animate-nudge-in: nudge-in 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  --animate-nudge-glow: nudge-glow 2s ease-out 0.6s infinite;
+  @keyframes nudge-in {
+    from { opacity: 0; transform: scale(0.85); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  @keyframes nudge-glow {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-brand-500) 70%, transparent); }
+    70%, 100% { box-shadow: 0 0 0 12px transparent; }
+  }
+
   --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
 
   /* AWS Student Builder Group palette. Amber is the brand colour: put navy (ink)

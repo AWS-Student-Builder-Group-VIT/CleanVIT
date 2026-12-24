@@ -174,6 +174,9 @@ function load(): Db {
   db.blocks ??= SEED_BLOCKS.map((b) => ({ ...b, closedAt: null }))
   db.rooms ??= seedRooms(db.students)
   db.beds ??= seedBeds(db.rooms)
+  // Demo data saved before this demo student existed doesn't have them yet.
+  const fresh = SEED_STUDENTS.find((s) => s.id === 'stu-aarav')!
+  if (!db.students.some((s) => s.id === fresh.id || s.email === fresh.email)) db.students.push({ ...fresh })
   knownBlocks = db.blocks
   return db
 }

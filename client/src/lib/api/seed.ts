@@ -80,6 +80,7 @@ export const SEED_STUDENTS: Student[] = [
   { id: 'stu-dev', name: 'Dev Sharma', email: 'dev.sharma2023@vitstudent.ac.in', blockId: 'B', roomNo: '512', profileStatus: 'VERIFIED' },
   { id: 'stu-nikhil', name: 'Nikhil Iyer', email: 'nikhil.iyer2022@vitstudent.ac.in', blockId: 'C', roomNo: '1104', profileStatus: 'VERIFIED' },
   // New students waiting for the warden to approve their room (Approvals page).
+  { id: 'stu-aarav', name: 'Aarav Sharma', email: 'aarav.sharma2025@vitstudent.ac.in', blockId: 'Q', roomNo: '305', profileStatus: 'VERIFIED' },
   { id: 'stu-aman', name: 'Aman Verma', email: 'aman.verma2025@vitstudent.ac.in', blockId: 'A', roomNo: '221', profileStatus: 'PENDING_APPROVAL' },
   { id: 'stu-rohan', name: 'Rohan Das', email: 'rohan.das2025@vitstudent.ac.in', blockId: 'C', roomNo: '903', profileStatus: 'PENDING_APPROVAL' },
 ]
