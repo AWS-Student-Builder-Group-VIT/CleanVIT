@@ -492,14 +492,14 @@ export const mockApi: Api = {
     }
   },
 
-  async createRequest(token, { serviceType = 'ROOM_CLEANING', floor: inputFloor, slotDate, slotStart, slotEnd, backupSlotDate, backupSlotStart, backupSlotEnd, areas, note, freeTimes, parentRequestId }) {
+  async createRequest(token, { serviceType = 'ROOM_CLEANING', slotDate, slotStart, slotEnd, backupSlotDate, backupSlotStart, backupSlotEnd, areas, note, freeTimes, parentRequestId }) {
     await wait()
     const db = load()
     const who = whoami(db, token)
     if (who.role !== 'student') throw new ApiError('Only students can request cleaning.', 403)
     const s = who.user
     if (!s.blockId || !s.roomNo) throw new ApiError('Add your block and room first.')
-    const floor = inputFloor ?? extractFloor(s.roomNo)
+    const floor = extractFloor(s.roomNo)
     const range = getFloorGroup(floor)
     const cfg = db.floorGroups.find((g) => g.blockId === s.blockId && floor >= g.minFloor && floor <= g.maxFloor && g.isActive)
     const maxCapacity = cfg?.maxCapacity ?? 5
