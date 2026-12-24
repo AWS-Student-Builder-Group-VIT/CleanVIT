@@ -144,26 +144,26 @@ export async function createRequest(
 ): Promise<Request> {
   const serviceType: ServiceType = payload.serviceType ?? 'ROOM_CLEANING';
 
-  if (serviceType !== 'CORRIDOR_CLEANING' && !actor.roomId) {
-    throw Errors.badRequest('ROOM_REQUIRED', 'Room is required for room and dustbin cleaning');
+  if (!actor.roomId) {
+    throw Errors.badRequest('ROOM_REQUIRED', 'Set your room before requesting cleaning');
   }
 
   try {
     return await prisma.$transaction(async (tx) => {
       await validateSlot(tx, payload);
       let blockId = actor.blockId;
-      // Room and dustbin cleaning are on the student's own floor: never trust a floor the app
-      // sends for them (it would let a student use up another floor group's slots).
-      let floor = serviceType === 'CORRIDOR_CLEANING' ? payload.floor : undefined;
+      // Every service is on the student's own floor: never trust a floor the app sends
+      // (it would let a student use up another floor group's slots).
+      let floor: number | undefined;
 
-      if (actor.roomId && (!blockId || floor === undefined)) {
+      if (actor.roomId) {
         const room = await tx.room.findUnique({
           where: { id: actor.roomId },
           select: { blockId: true, floor: true, number: true },
         });
         if (!room) throw Errors.notFound('Room not found');
         blockId = blockId ?? room.blockId;
-        floor = floor ?? room.floor ?? extractFloorFromRoom(room.number);
+        floor = room.floor ?? extractFloorFromRoom(room.number);
       }
 
       if (!blockId) {
@@ -171,7 +171,7 @@ export async function createRequest(
       }
       await requireOpenBlock(tx, blockId);
 
-      const resolvedFloor = floor ?? (actor.roomNumber ? extractFloorFromRoom(actor.roomNumber) : 1);
+      const resolvedFloor = floor ?? 1;
       const effectiveRoomId = serviceType === 'CORRIDOR_CLEANING' ? null : actor.roomId;
 
       // One open request per student, whatever the service (room, dustbin or corridor).

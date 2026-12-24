@@ -84,7 +84,6 @@ export default function NewRequest() {
   const repeatDustbin = DUSTBIN_WINGS.find((w) => repeat?.areas.includes(dustbinArea(w))) ?? null
 
   const [serviceType, setServiceType] = useState<ServiceType>(repeat?.serviceType ?? 'ROOM_CLEANING')
-  const [corridorFloor, setCorridorFloor] = useState<number>(() => (user.roomNo ? extractFloor(user.roomNo) : 1))
   const [washroom, setWashroom] = useState(!!repeatWing)
   const [wing, setWing] = useState<Wing | null>(repeatWing)
   const [dustbinWing, setDustbinWing] = useState<DustbinWing | null>(repeatDustbin)
@@ -96,19 +95,18 @@ export default function NewRequest() {
   const [error, setError] = useState('')
 
   const roomFloor = user.roomNo ? extractFloor(user.roomNo) : null
-  const activeFloor = serviceType === 'CORRIDOR_CLEANING' ? corridorFloor : roomFloor
 
   const { data: availability } = useQuery({
-    queryKey: ['slot-availability', user.blockId, activeFloor, slotDate],
-    queryFn: () => api.slotAvailability(session?.token ?? '', user.blockId!, activeFloor!, slotDate),
-    enabled: !!user.blockId && !!session?.token && activeFloor !== null,
+    queryKey: ['slot-availability', user.blockId, roomFloor, slotDate],
+    queryFn: () => api.slotAvailability(session?.token ?? '', user.blockId!, roomFloor!, slotDate),
+    enabled: !!user.blockId && !!session?.token && roomFloor !== null,
   })
 
   const backupDate = nextDay(slotDate)
   const { data: backupAvailability } = useQuery({
-    queryKey: ['slot-availability', user.blockId, activeFloor, backupDate],
-    queryFn: () => api.slotAvailability(session?.token ?? '', user.blockId!, activeFloor!, backupDate),
-    enabled: !!user.blockId && !!session?.token && activeFloor !== null && !!selectedSlot,
+    queryKey: ['slot-availability', user.blockId, roomFloor, backupDate],
+    queryFn: () => api.slotAvailability(session?.token ?? '', user.blockId!, roomFloor!, backupDate),
+    enabled: !!user.blockId && !!session?.token && roomFloor !== null && !!selectedSlot,
   })
 
   const timetableQuery = useQuery({
@@ -154,7 +152,7 @@ export default function NewRequest() {
 
   const areas =
     serviceType === 'CORRIDOR_CLEANING'
-      ? [`Corridor Floor ${corridorFloor}`]
+      ? [`Corridor Floor ${roomFloor}`]
       : serviceType === 'DUSTBIN_CLEANING'
         ? dustbinWing ? [dustbinArea(dustbinWing)] : []
         : washroom ? (wing ? [washroomArea(wing)] : []) : [FULL_ROOM]
@@ -163,7 +161,7 @@ export default function NewRequest() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (serviceType !== 'CORRIDOR_CLEANING' && (!user.roomNo || activeFloor === null)) {
+    if (!user.roomNo || roomFloor === null) {
       return setError('Set your block and room number in your profile first.')
     }
     if (serviceType === 'ROOM_CLEANING' && washroom && !wing) return setError(t('Pick which washroom: Wing A or Wing B.'))
@@ -173,7 +171,7 @@ export default function NewRequest() {
     create.mutate(
       {
         serviceType,
-        floor: activeFloor ?? corridorFloor,
+        floor: roomFloor,
         slotDate,
         slotStart: selectedSlot.startTime,
         slotEnd: selectedSlot.endTime,
@@ -266,7 +264,7 @@ export default function NewRequest() {
             <div className="flex items-center gap-3 rounded-3xl bg-brand-50 p-4 text-brand-900">
               <DoorOpen className="size-6 text-brand-600" aria-hidden />
               <div className="flex-1">
-                <div className="text-xs font-semibold text-brand-700">{t('Room')} · Floor {activeFloor}</div>
+                <div className="text-xs font-semibold text-brand-700">{t('Room')} · Floor {roomFloor}</div>
                 <div className="text-lg font-bold">
                   {blockName(blocks.data, user.blockId)} · {user.roomNo}
                 </div>
@@ -280,13 +278,12 @@ export default function NewRequest() {
               <input
                 id="corridor-floor"
                 type="number"
-                min={0}
-                max={20}
-                value={corridorFloor}
-                onChange={(e) => setCorridorFloor(Number(e.target.value))}
+                value={roomFloor ?? ''}
+                readOnly
+                disabled
                 className="mt-2 w-full rounded-xl border border-line px-3 py-2 text-sm font-semibold"
               />
-              <p className="mt-1.5 text-xs text-muted">Corridor cleaning does not require a room number.</p>
+              <p className="mt-1.5 text-xs text-muted">Locked to your room’s floor.</p>
             </div>
           )}
 
@@ -340,7 +337,7 @@ export default function NewRequest() {
           <fieldset className="space-y-3">
             <div className="flex items-center justify-between">
               <legend className="text-sm font-semibold">
-                Time slot · {availability?.floorGroupName ?? `Floor ${activeFloor}`}
+                Time slot · {availability?.floorGroupName ?? `Floor ${roomFloor}`}
               </legend>
               <div className="flex gap-1.5">
                 {[0, 1].map((offset) => {
