@@ -800,4 +800,11 @@ export const ta: Record<string, string> = {
   "How cleaning is going, at a glance.": "சுத்தம் எப்படி நடக்கிறது, ஒரே பார்வையில்.",
   "Cleaned % of all requests": "எல்லா கோரிக்கைகளில் சுத்தமானவை %",
   "Cleaned % of finished requests": "முடிந்த கோரிக்கைகளில் சுத்தமானவை %",
+  "Room Glow-Up Tracker": "அறை பளபளப்பு கணக்கு",
+  "{used} of {limit} cleanings · {left} left": "{limit} இல் {used} சுத்தம் · {left} மீதம்",
+  "About 3 a week": "வாரத்திற்கு சுமார் 3",
+  "Your dust bunnies are getting comfy.": "உங்கள் அறையில் தூசி குடியேறிவிட்டது.",
+  "It's been over 15 days. Time to serve them an eviction notice.": "15 நாட்களுக்கு மேல் ஆகிவிட்டது. அதை வெளியேற்ற வேண்டிய நேரம்.",
+  "No requests yet. Give your room its first glow-up.": "இன்னும் கோரிக்கை இல்லை. உங்கள் அறையை முதன்முறை பளபளப்பாக்குங்கள்.",
+  "Request Cleaning": "சுத்தம் கோருங்கள்",
 }

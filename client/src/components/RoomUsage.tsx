@@ -3,22 +3,25 @@ import type { RoomUsage } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 /** "Room cleanings this year: 12 of 156", with a bar. The limit is about 3 a week. */
-export function RoomUsageBar({ usage, className }: { usage: RoomUsage; className?: string }) {
+export function RoomUsageBar({ usage, className, dashboard }: { usage: RoomUsage; className?: string; dashboard?: boolean }) {
   const left = Math.max(0, usage.limit - usage.used)
   const pct = Math.min(100, Math.round((usage.used / usage.limit) * 100))
   const reached = left === 0
+  const title = dashboard ? t('Room Glow-Up Tracker') : t('Room cleanings this year')
   return (
     <div className={cn('text-sm', className)}>
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="font-semibold">{t('Room cleanings this year')}</span>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <span className="font-semibold">{title}</span>
         <span className={cn('font-bold tabular-nums', reached ? 'text-red-700' : 'text-ink')}>
-          {t('{used} of {limit}', { used: usage.used, limit: usage.limit })}
+          {dashboard
+            ? t('{used} of {limit} cleanings · {left} left', { used: usage.used, limit: usage.limit, left })
+            : t('{used} of {limit}', { used: usage.used, limit: usage.limit })}
         </span>
       </div>
       <div
         className="mt-1.5 h-2 overflow-hidden rounded-full bg-stone-200"
         role="progressbar"
-        aria-label={t('Room cleanings this year')}
+        aria-label={title}
         aria-valuemin={0}
         aria-valuemax={usage.limit}
         aria-valuenow={usage.used}
@@ -28,7 +31,7 @@ export function RoomUsageBar({ usage, className }: { usage: RoomUsage; className
       <p className={cn('mt-1 text-xs', reached ? 'font-semibold text-red-700' : 'text-muted')}>
         {reached
           ? t('This room has used all its room cleanings for {year}.', { year: usage.year })
-          : t('{left} left · about 3 a week', { left })}
+          : dashboard ? t('About 3 a week') : t('{left} left · about 3 a week', { left })}
       </p>
     </div>
   )

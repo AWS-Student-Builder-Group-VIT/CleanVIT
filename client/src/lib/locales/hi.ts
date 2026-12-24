@@ -800,4 +800,11 @@ export const hi: Record<string, string> = {
   "How cleaning is going, at a glance.": "सफ़ाई कैसी चल रही है, एक नज़र में।",
   "Cleaned % of all requests": "सभी अनुरोधों में साफ़ हुए %",
   "Cleaned % of finished requests": "पूरे हुए अनुरोधों में साफ़ हुए %",
+  "Room Glow-Up Tracker": "रूम ग्लो-अप ट्रैकर",
+  "{used} of {limit} cleanings · {left} left": "{limit} में से {used} सफ़ाई · {left} बाकी",
+  "About 3 a week": "हफ़्ते में लगभग 3",
+  "Your dust bunnies are getting comfy.": "धूल ने आपके कमरे में डेरा जमा लिया है।",
+  "It's been over 15 days. Time to serve them an eviction notice.": "15 दिन से ज़्यादा हो गए। अब उसे बाहर करने का समय है।",
+  "No requests yet. Give your room its first glow-up.": "अभी तक कोई अनुरोध नहीं। अपने कमरे को पहली बार चमकाएँ।",
+  "Request Cleaning": "सफ़ाई का अनुरोध करें",
 }
