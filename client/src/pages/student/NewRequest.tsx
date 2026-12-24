@@ -414,7 +414,7 @@ export default function NewRequest() {
                     {recommended && <span className="mt-1 w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">{t('Recommended')}</span>}
                     {classConflict && <span className="mt-1 w-fit rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">{t('Class overlap')}</span>}
                     <span className={cn('mt-1 text-[11px] font-semibold', s.isFull ? 'text-red-600' : 'text-emerald-700')}>
-                      {s.isFull ? 'FULL (5/5)' : `${s.occupied}/${s.maxCapacity} occupied`}
+                      {s.isFull ? `FULL (${s.occupied}/${s.maxCapacity})` : `${s.occupied}/${s.maxCapacity} occupied`}
                     </span>
                   </button>
                 )

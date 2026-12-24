@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { blockCode, blockUsername } from '@/lib/blocks'
 import { t } from '@/lib/i18n'
+import { nameProblem } from '@/lib/limits'
 import {
   useBlocks,
   useCreateSuperadminSupervisor,
@@ -211,6 +212,8 @@ function SupervisorForm({ supervisor, block, taken, onDone, onCreated }: { super
     const username = form.username.trim()
     const email = form.email.trim().toLowerCase()
     if (!name) return setError(t('Fill in the name.'))
+    const problem = name !== supervisor?.name && nameProblem(name)
+    if (problem) return setError(problem)
     if (!supervisor && !form.blockIds.length) return setError(t('Pick at least one block.'))
     if (!supervisor && !/^[A-Za-z0-9._-]{3,30}$/.test(username)) return setError(t('Username: 3-30 letters or numbers, no spaces.'))
     setError('')
@@ -231,7 +234,7 @@ function SupervisorForm({ supervisor, block, taken, onDone, onCreated }: { super
   return (
     <form onSubmit={submit} className="space-y-3">
       <Field label={t('Name')}>
-        <Input className="font-normal" value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="Ravi Shankar" />
+        <Input className="font-normal" maxLength={60} value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="Ravi Shankar" />
       </Field>
       <Field label={t('Username')} hint={supervisor ? undefined : t('They sign in with this. It cannot be changed later.')}>
         <Input className="font-normal disabled:bg-sand disabled:text-muted" autoCapitalize="none" disabled={!!supervisor} value={form.username} onChange={(e) => set({ username: e.target.value })} placeholder="supK" />

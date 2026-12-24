@@ -23,6 +23,7 @@ import {
   type Supervisor,
   type TimeSlotConfig,
   type RoomUsage,
+  type StaffMember,
 } from '@/lib/types'
 import { isVitEmail, localDate, VIT_EMAIL_DOMAIN } from '@/lib/utils'
 import {
@@ -35,7 +36,9 @@ import {
   SEED_SUPERADMIN,
   SEED_SUPERVISORS,
 } from './seed'
+import { floorOf, roomChecker } from '@/lib/blocks'
 import { t } from '@/lib/i18n'
+import { bedsProblem } from '@/lib/limits'
 import { ApiError, type Api } from './types'
 import { parseVtopTimetable, WEEKDAYS } from '../timetable/vtopTimetable'
 
@@ -51,6 +54,8 @@ interface Db {
   blocks: (Block & { closedAt: string | null })[]
   /** Room numbers in each block. */
   rooms: Record<string, string[]>
+  /** Beds by "blockId|room"; missing means not filled in yet. */
+  beds: Record<string, number>
   students: (Student & { regNo?: string | null; isActive?: boolean })[]
   supervisors: SupAccount[]
   roomChanges: { id: string; userId: string; toBlockId: string; toRoom: string; createdAt: string }[]
@@ -88,6 +93,7 @@ function seed(): Db {
   return {
     blocks: SEED_BLOCKS.map((b) => ({ ...b, closedAt: null })),
     rooms: seedRooms(SEED_STUDENTS),
+    beds: seedBeds(seedRooms(SEED_STUDENTS)),
     students: SEED_STUDENTS.map((x) => ({ ...x })),
     supervisors: SEED_SUPERVISORS.map((x) => ({ ...x, isActive: true, mustChangePassword: false })),
     roomChanges: [{ id: 'rc-1', userId: 'stu-kabir', toBlockId: 'C', toRoom: '1108', createdAt: minsAgo(240) }],
@@ -150,6 +156,15 @@ function seedRooms(students: Student[]): Record<string, string[]> {
   return Object.fromEntries(SEED_BLOCKS.map((b) => [b.id, [...new Set([...numbers, ...students.filter((s) => s.blockId === b.id && s.roomNo).map((s) => s.roomNo!)])]]))
 }
 
+/** T has 2, 3 and 4 bed rooms, the others 2 to 8; Q is not filled in yet. */
+const seedBeds = (rooms: Record<string, string[]>): Record<string, number> =>
+  Object.fromEntries(
+    Object.entries(rooms).flatMap(([block, numbers]) => {
+      const types = block === 'T' ? [2, 3, 4] : [2, 3, 4, 6, 8]
+      return block === 'Q' ? [] : numbers.map((n, i) => [`${block}|${n}`, types[i % types.length]!] as const)
+    }),
+  )
+
 /** Names of all blocks, closed ones too, for labels. Kept in step with the saved demo data. */
 let knownBlocks: Block[] = SEED_BLOCKS
 
@@ -158,6 +173,7 @@ function load(): Db {
   // Demo data saved before blocks could be changed has no block or room list yet.
   db.blocks ??= SEED_BLOCKS.map((b) => ({ ...b, closedAt: null }))
   db.rooms ??= seedRooms(db.students)
+  db.beds ??= seedBeds(db.rooms)
   knownBlocks = db.blocks
   return db
 }
@@ -825,8 +841,11 @@ export const mockApi: Api = {
     }
     r.status = 'ASSIGNED'
     r.assignedAt = new Date().toISOString()
-    r.workerName = worker?.name.trim() || null
-    r.workerEmpId = worker?.empId.trim() || null
+    const listed = worker?.id ? db.cleaners.find((c) => c.id === worker.id && c.isActive && (!c.blockId || c.blockId === r.blockId)) : null
+    if (worker?.id && !listed) throw new ApiError('Selected cleaner is not active', 400, 'INVALID_CLEANER')
+    r.workerName = listed?.name ?? (worker?.name.trim() || null)
+    r.workerEmpId = listed?.username ?? (worker?.empId.trim() || null)
+    r.assignedCleanerId = listed?.id ?? null
     save(db)
     return withCount(db, r)
   },
@@ -1164,7 +1183,10 @@ export const mockApi: Api = {
     const email = input.email.trim().toLowerCase()
     const regNo = input.regNo?.trim().toUpperCase() || null
     studentFree(db, email, regNo)
-    const student: Db['students'][number] = { id: `stu-${db.nextId++}`, name: input.name.trim(), email, ...findRoom(db, input.block, input.room), profileStatus: 'VERIFIED', regNo, isActive: true, detailsConfirmed: false }
+    vitEmail(email)
+    const home = findRoom(db, input.block, input.room)
+    needBed(db, home)
+    const student: Db['students'][number] = { id: `stu-${db.nextId++}`, name: input.name.trim(), email, ...home, profileStatus: 'VERIFIED', regNo, isActive: true, detailsConfirmed: false }
     db.students.push(student)
     log(db, token, 'STUDENT_CREATE', student.name)
     save(db)
@@ -1181,6 +1203,11 @@ export const mockApi: Api = {
     studentFree(db, email, regNo, id)
     const home = input.block && input.room ? findRoom(db, input.block, input.room) : null
     if (input.isActive && !home && s.blockId && blockById(db, s.blockId).closedAt) throw new ApiError('This block is closed.', 409, 'BLOCK_CLOSED')
+    if (email && email !== s.email) vitEmail(email)
+    if (regNo && !home && !s.roomNo) throw new ApiError('Pick a block and room too. The registration number is saved with them.', 400, 'ROOM_REQUIRED')
+    const place = home ?? { blockId: s.blockId, roomNo: s.roomNo }
+    const moved = place.blockId !== s.blockId || place.roomNo !== s.roomNo
+    if ((input.isActive ?? s.isActive !== false) && (moved || s.isActive === false)) needBed(db, place, id)
     if (input.name) s.name = input.name.trim()
     if (email) s.email = email
     if (regNo) s.regNo = regNo
@@ -1217,7 +1244,9 @@ export const mockApi: Api = {
       try {
         const existing = db.students.find((s) => s.email === email)
         studentFree(db, undefined, regNo, existing?.id)
-        const next = { name: row.name.trim(), ...findRoom(db, row.block, row.room), profileStatus: 'VERIFIED' as const, regNo, isActive: true }
+        const home = findRoom(db, row.block, row.room)
+        if (existing?.isActive === false || existing?.blockId !== home.blockId || existing.roomNo !== home.roomNo) needBed(db, home, existing?.id)
+        const next = { name: row.name.trim(), ...home, profileStatus: 'VERIFIED' as const, regNo, isActive: true }
         if (!existing) {
           db.students.push({ id: `stu-${db.nextId++}`, email, ...next, detailsConfirmed: false })
           created++
@@ -1373,7 +1402,8 @@ export const mockApi: Api = {
         return {
           id: `${blockId}|${number}`,
           number,
-          floor: roomFloor(number),
+          floor: floorOf(number),
+          beds: db.beds[`${blockId}|${number}`] ?? null,
           students: people.filter((s) => s.isActive !== false).length,
           used: people.length > 0 || db.requests.some((r) => r.blockId === blockId && r.roomNo === number),
         }
@@ -1385,17 +1415,59 @@ export const mockApi: Api = {
     }
     return { rooms, limits: limits.sort((a, b) => a.minFloor - b.minFloor) }
   },
-  async addRooms(token, blockId, numbers) {
+  async addRooms(token, blockId, numbers, beds) {
     await wait()
     const db = load()
     directorOnly(db, token)
     if (blockById(db, blockId).closedAt) throw new ApiError('This block is closed.', 409, 'BLOCK_CLOSED')
     const have = (db.rooms[blockId] ??= [])
+    const wrong = numbers.map(roomChecker(have)).find(Boolean)
+    if (wrong) throw new ApiError(wrong, 400, 'ROOM_OUT_OF_RANGE')
     const fresh = [...new Set(numbers.map(cleanRoom))].filter((n) => !have.includes(n))
     have.push(...fresh)
+    if (beds) for (const n of fresh) db.beds[`${blockId}|${n}`] = beds
     if (fresh.length) log(db, token, 'ROOMS_ADD', blockName(blockId), fresh.length)
     save(db)
     return { created: fresh.length, skipped: numbers.length - fresh.length }
+  },
+  async setBeds(token, blockId, numbers, beds) {
+    await wait()
+    const db = load()
+    directorOnly(db, token)
+    const have = new Set(db.rooms[blockId] ?? [])
+    const found = numbers.filter((n) => have.has(n))
+    if (!found.length) throw new ApiError('None of these rooms are in this block.', 400, 'ROOM_NOT_FOUND')
+    for (const n of found) db.beds[`${blockId}|${n}`] = beds
+    log(db, token, 'ROOMS_BEDS', blockName(blockId), found.length)
+    save(db)
+    return { updated: found.length, missing: numbers.filter((n) => !have.has(n)) }
+  },
+  async staff(token) {
+    await wait(80)
+    const db = load()
+    directorOnly(db, token)
+    return db.cleaners.map(staffRow).sort((a, b) => a.name.localeCompare(b.name))
+  },
+  async saveStaff(token, id, input) {
+    await wait()
+    const db = load()
+    directorOnly(db, token)
+    const empId = input.empId?.toUpperCase()
+    if (empId && [...db.supervisors, ...db.cleaners, SEED_SUPERADMIN].some((x) => x.id !== id && x.username.toUpperCase() === empId)) {
+      throw new ApiError('Someone already has this employee ID.', 409, 'EMP_ID_EXISTS')
+    }
+    let person = db.cleaners.find((c) => c.id === id)
+    if (!person) {
+      person = { id: `cln-${db.nextId++}`, name: '', username: '', blockId: null, password: tempPassword(), isActive: true }
+      db.cleaners.push(person)
+    }
+    if (input.name) person.name = input.name
+    if (empId) person.username = empId
+    if (input.blockId !== undefined) person.blockId = input.blockId
+    if (input.isActive !== undefined) person.isActive = input.isActive
+    log(db, token, !id ? 'STAFF_CREATE' : input.isActive === undefined ? 'STAFF_UPDATE' : input.isActive ? 'USER_ACTIVATE' : 'USER_DEACTIVATE', person.name)
+    save(db)
+    return staffRow(person)
   },
   async deleteRoom(token, id) {
     await wait()
@@ -1417,19 +1489,28 @@ export const mockApi: Api = {
     const db = load()
     directorOnly(db, token)
     const failed: { row: number; reason: string }[] = []
+    const problems = new Map(db.blocks.map((b) => [b.id, roomChecker([...(db.rooms[b.id] ?? [])])]))
     let created = 0
+    let updated = 0
     rows.forEach((r, i) => {
       const block = findBlock(db, r.block)
       const number = cleanRoom(r.number)
       if (!block) return failed.push({ row: i + 1, reason: `There is no open block ${cleanBlock(r.block)}` })
       if (!number) return failed.push({ row: i + 1, reason: 'Missing or invalid room number' })
-      if (db.rooms[block.id]!.includes(number)) return
-      db.rooms[block.id]!.push(number)
-      created++
+      if (r.beds && bedsProblem(r.beds)) return failed.push({ row: i + 1, reason: bedsProblem(r.beds)! })
+      const wrong = problems.get(block.id)!(number)
+      if (wrong) return failed.push({ row: i + 1, reason: wrong })
+      const key = `${block.id}|${number}`
+      const isNew = !db.rooms[block.id]!.includes(number)
+      if (isNew) {
+        db.rooms[block.id]!.push(number)
+        created++
+      } else if (r.beds && db.beds[key] !== Number(r.beds)) updated++
+      if (r.beds) db.beds[key] = Number(r.beds)
     })
     log(db, token, 'ROOMS_IMPORT', null, created)
     save(db)
-    return { created, skipped: rows.length - created - failed.length, failed }
+    return { created, updated, skipped: rows.length - created - updated - failed.length, failed }
   },
 
   // The demo has no server to send notifications from.
@@ -1474,6 +1555,19 @@ function findRoom(db: Db, block: string, room: string) {
   return { blockId: b.id, roomNo: number }
 }
 
+/** Refuses if every bed is taken by someone else, like the server. */
+function needBed(db: Db, { blockId, roomNo }: { blockId: string | null; roomNo: string | null }, exceptId?: string) {
+  const beds = db.beds[`${blockId}|${roomNo}`]
+  const living = db.students.filter((s) => s.id !== exceptId && s.isActive !== false && s.blockId === blockId && s.roomNo === roomNo).length
+  if (roomNo && beds && living >= beds) throw new ApiError(`Room ${roomNo} is full (${living} of ${beds} beds taken)`, 409, 'ROOM_FULL')
+}
+
+function vitEmail(email: string) {
+  if (!email.endsWith(`@${VIT_EMAIL_DOMAIN}`)) throw new ApiError(`Students sign in with a VIT email (@${VIT_EMAIL_DOMAIN})`, 400, 'INVALID_VALUE')
+}
+
+const staffRow = (c: Db['cleaners'][number]): StaffMember => ({ id: c.id, name: c.name, empId: c.username, blockId: c.blockId, blockName: c.blockId ? blockName(c.blockId) : null, isActive: c.isActive })
+
 function blockById(db: Db, id: string) {
   const b = db.blocks.find((x) => x.id === id)
   if (!b) throw new ApiError('Block not found.', 404)
@@ -1481,7 +1575,7 @@ function blockById(db: Db, id: string) {
 }
 
 function nameFree(db: Db, name: string, exceptId?: string) {
-  if (!/^[A-Z0-9][A-Z0-9 &-]{0,19}$/.test(name)) throw new ApiError('Block name: up to 20 letters or numbers.', 400)
+  if (!/^[A-Z0-9][A-Z0-9 &-]{0,9}$/.test(name)) throw new ApiError('Block name: up to 10 letters or numbers.', 400)
   const taken = db.blocks.find((b) => b.id !== exceptId && cleanBlock(b.name) === name)
   if (taken?.closedAt) throw new ApiError('A closed block has this name. Reopen it instead.', 409, 'BLOCK_EXISTS_CLOSED')
   if (taken) throw new ApiError('A block with this name already exists.', 409, 'BLOCK_EXISTS')
@@ -1522,9 +1616,14 @@ const supervisorRow = (s: SupAccount): SupervisorAccount => ({
 function campusRow(db: Db, b: Db['blocks'][number]): CampusBlock {
   const people = db.students.filter((s) => s.blockId === b.id)
   const requests = db.requests.filter((r) => r.blockId === b.id)
+  const rooms = db.rooms[b.id] ?? []
+  const living = new Map<string, number>()
+  for (const s of people) if (s.roomNo && s.isActive !== false) living.set(s.roomNo, (living.get(s.roomNo) ?? 0) + 1)
   return {
     ...b,
-    rooms: db.rooms[b.id]?.length ?? 0,
+    rooms: rooms.length,
+    roomsWithoutBeds: rooms.filter((n) => !db.beds[`${b.id}|${n}`]).length,
+    overfullRooms: [...living].filter(([n, count]) => count > (db.beds[`${b.id}|${n}`] ?? Infinity)).length,
     students: people.filter((s) => s.isActive !== false).length,
     supervisors: db.supervisors.filter((s) => s.isActive && blockIdsOf(s).includes(b.id)).length,
     openRequests: requests.filter((r) => isOpen(r.status)).length,
@@ -1537,8 +1636,6 @@ function log(db: Db, token: string, action: string, targetName: string | null, c
   const actor = whoami(db, token).user
   db.auditLogs.unshift({ id: `aud-${Date.now()}-${db.auditLogs.length}`, actorId: actor.id, actorName: actor.name, action, target: null, targetName, count, at: new Date().toISOString() })
 }
-
-const roomFloor = (number: string) => (number.startsWith('G') ? 0 : extractFloor(number))
 
 /** Requests a staff member may see: a supervisor their own block; the Director all, or one block. */
 function inScope(who: Who, blockId?: string) {

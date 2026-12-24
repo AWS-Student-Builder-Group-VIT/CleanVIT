@@ -26,6 +26,7 @@ import type {
   Student,
   StudentTimetable,
   TimetableEntryInput,
+  StaffMember,
   SuperadminAnalytics,
   TimeSlotConfig,
   RoomUsage,
@@ -568,6 +569,11 @@ export const httpApi: Api = {
     return (await call<{ outcome: RemoveOutcome }>(`/superadmin/supervisors/${id}`, { method: 'DELETE' })).outcome
   },
 
+  async staff() {
+    return (await call<{ items: StaffMember[] }>('/superadmin/staff')).items
+  },
+  saveStaff: (_token, id, input) => call(id ? `/superadmin/staff/${id}` : '/superadmin/staff', { method: id ? 'PATCH' : 'POST', body: input }),
+
   async campus() {
     const data = await call<Campus>('/superadmin/campus')
     return { ...data, blocks: data.blocks.map((b) => ({ ...b, name: blockLabel(b.name) })) }
@@ -586,7 +592,8 @@ export const httpApi: Api = {
     await call(`/superadmin/blocks/${id}/reopen`, { method: 'POST' })
   },
   blockRooms: (_token, blockId) => call(`/superadmin/blocks/${blockId}/rooms`),
-  addRooms: (_token, blockId, numbers) => call(`/superadmin/blocks/${blockId}/rooms`, { method: 'POST', body: { numbers } }),
+  addRooms: (_token, blockId, numbers, beds) => call(`/superadmin/blocks/${blockId}/rooms`, { method: 'POST', body: { numbers, beds } }),
+  setBeds: (_token, blockId, numbers, beds) => call(`/superadmin/blocks/${blockId}/beds`, { method: 'PUT', body: { numbers, beds } }),
   async deleteRoom(_token, id) {
     await call(`/superadmin/rooms/${id}`, { method: 'DELETE' })
   },
@@ -596,7 +603,7 @@ export const httpApi: Api = {
     toRequest(
       await call<ApiRequest>(`/supervisor/requests/${id}/assign`, {
         method: 'POST',
-        body: worker ? { workerName: worker.name.trim(), workerEmpId: worker.empId.trim() } : {},
+        body: worker?.id ? { cleanerId: worker.id } : worker ? { workerName: worker.name.trim(), workerEmpId: worker.empId.trim() } : {},
       }),
     ),
   reassignRequest: async (_token, id, cleanerId, note) =>

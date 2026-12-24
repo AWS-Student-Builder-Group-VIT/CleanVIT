@@ -27,9 +27,9 @@ export const SEED_SUPERVISORS = SEED_BLOCKS.map((b) => ({
 }))
 
 export const SEED_CLEANERS = [
-  { id: 'cln-ramesh', username: 'cleanRamesh', name: 'Ramesh Kumar', blockId: 'A', password: DEMO_SUPERVISOR_PASSWORD },
-  { id: 'cln-suresh', username: 'cleanSuresh', name: 'Suresh Babu', blockId: 'A', password: DEMO_SUPERVISOR_PASSWORD },
-  { id: 'cln-manoj', username: 'cleanManoj', name: 'Manoj Yadav', blockId: 'B', password: DEMO_SUPERVISOR_PASSWORD },
+  { id: 'cln-ramesh', username: 'HK-0421', name: 'Ramesh Kumar', blockId: 'A', password: DEMO_SUPERVISOR_PASSWORD },
+  { id: 'cln-suresh', username: 'HK-0533', name: 'Suresh Babu', blockId: 'A', password: DEMO_SUPERVISOR_PASSWORD },
+  { id: 'cln-manoj', username: 'HK-0600', name: 'Manoj Yadav', blockId: 'B', password: DEMO_SUPERVISOR_PASSWORD },
 ]
 
 export const SEED_SUPERADMIN = {

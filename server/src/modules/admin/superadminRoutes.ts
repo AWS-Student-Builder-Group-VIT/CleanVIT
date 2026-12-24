@@ -4,6 +4,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { getEnv } from '../../config/env.js';
 import { requireRole } from '../../guards/requireRole.js';
+import { requireBedToTurnOn } from '../blocks/campus.js';
 import { Errors } from '../../lib/errors.js';
 import { generateTemporaryPassword, hashPassword } from '../../lib/password.js';
 import { revokeAllUserSessions } from '../../lib/session.js';
@@ -174,10 +175,13 @@ export function registerSuperadminRoutes(app: FastifyInstance, prisma: PrismaCli
         throw Errors.badRequest('CANNOT_DEACTIVATE_SELF', 'Cannot deactivate your own account');
       }
 
-      const updated = await prisma.user.update({
-        where: { id: request.params.id },
-        data: { isActive: request.body.isActive },
-        select: { id: true, isActive: true },
+      const updated = await prisma.$transaction(async (tx) => {
+        if (request.body.isActive) await requireBedToTurnOn(tx, request.params.id);
+        return tx.user.update({
+          where: { id: request.params.id },
+          data: { isActive: request.body.isActive },
+          select: { id: true, isActive: true },
+        });
       });
 
       if (!updated.isActive) {
@@ -241,7 +245,7 @@ export function registerSuperadminRoutes(app: FastifyInstance, prisma: PrismaCli
           name: z.string().trim().min(1).max(60),
           minFloor: z.number().int().min(0).max(30),
           maxFloor: z.number().int().min(0).max(30),
-          maxCapacity: z.number().int().min(1).max(50).default(5),
+          maxCapacity: z.number().int().min(1).max(20).default(5),
           isActive: z.boolean().default(true),
         }),
         response: {

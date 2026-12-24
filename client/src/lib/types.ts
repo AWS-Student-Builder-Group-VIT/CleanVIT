@@ -141,6 +141,8 @@ export interface Feedback {
 
 /** A housekeeper the supervisor sends (they have no app account). */
 export interface Worker {
+  /** Set when they were picked from the cleaning staff list. */
+  id?: string
   name: string
   empId: string
 }
@@ -289,6 +291,24 @@ export interface RoomChange {
   createdAt: string
 }
 
+/** Someone on the cleaning staff list. */
+export interface StaffMember {
+  id: string
+  name: string
+  empId: string | null
+  /** Null: every block. */
+  blockId: string | null
+  blockName: string | null
+  isActive: boolean
+}
+
+export interface StaffInput {
+  name?: string
+  empId?: string
+  blockId?: string | null
+  isActive?: boolean
+}
+
 export interface SupervisorAccount {
   id: string
   username: string | null
@@ -318,6 +338,10 @@ export interface StudentAccount {
 export interface CampusBlock extends Block {
   closedAt: string | null
   rooms: number
+  /** Rooms with no bed count yet, so no limit. */
+  roomsWithoutBeds: number
+  /** Rooms with more students than beds. */
+  overfullRooms: number
   students: number
   supervisors: number
   openRequests: number
@@ -334,6 +358,8 @@ export interface CampusRoom {
   id: string
   number: string
   floor: number
+  /** Null until someone fills it in. */
+  beds: number | null
   students: number
   /** Has a student or past requests, so it can't be deleted. */
   used: boolean
@@ -353,8 +379,16 @@ export interface NewBlock {
   supervisorId?: string
 }
 
+export interface RoomImportRow {
+  block: string
+  number: string
+  beds?: string
+}
+
 export interface RoomImportSummary {
   created: number
+  /** Rooms already there whose beds changed. */
+  updated: number
   skipped: number
   failed: { row: number; reason: string }[]
 }
