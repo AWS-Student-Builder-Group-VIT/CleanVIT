@@ -13,7 +13,9 @@ import { AutoCloseNote, BeInRoomNote } from '@/components/FreeTime'
 import { formatFreeTime, formatFreeTimes, localDate, shortId } from '@/lib/utils'
 import { StatusTracker, Timeline } from '@/components/StatusTracker'
 import { WorkerCard } from '@/components/AssignSheet'
-import { Button, Card, ErrorNote, Page, Sheet, Spinner, StatusPill, Textarea } from '@/components/ui'
+import { Button, Card, Chip, ErrorNote, Page, Sheet, Spinner, StatusPill, Textarea } from '@/components/ui'
+
+const CANCEL_REASONS = ["I'm not in the room", 'Need to reschedule to another slot', 'Booked by mistake', 'Room already got cleaned']
 
 export default function RequestDetail() {
   const id = useParams().id ?? ''
@@ -204,6 +206,13 @@ export default function RequestDetail() {
         <label htmlFor="cancel-reason" className="mt-5 block text-sm font-semibold">
           {t('Why are you cancelling?')}
         </label>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {CANCEL_REASONS.map((q) => (
+            <Chip key={q} selected={cancelReason === t(q)} onClick={() => setCancelReason(t(q))}>
+              {t(q)}
+            </Chip>
+          ))}
+        </div>
         <Textarea
           id="cancel-reason"
           rows={2}

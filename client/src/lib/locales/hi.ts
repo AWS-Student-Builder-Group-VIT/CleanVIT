@@ -788,5 +788,8 @@ export const hi: Record<string, string> = {
   "Yes, these are correct": "हाँ, यह सही है",
   "Something is wrong": "कुछ ग़लत है",
   "Your details have changed. Open the app again to see them.": "आपकी जानकारी बदल गई है। देखने के लिए ऐप दोबारा खोलें।",
+  "I'm not in the room": "मैं कमरे में नहीं हूँ",
+  "Need to reschedule to another slot": "दूसरे स्लॉट में बदलना है",
+  "Booked by mistake": "ग़लती से बुक हो गया",
+  "Room already got cleaned": "कमरा पहले ही साफ़ हो चुका है",
 }
-

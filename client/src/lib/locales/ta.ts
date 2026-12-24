@@ -788,5 +788,8 @@ export const ta: Record<string, string> = {
   "Yes, these are correct": "ஆம், இவை சரி",
   "Something is wrong": "ஏதோ தவறு",
   "Your details have changed. Open the app again to see them.": "உங்கள் விவரங்கள் மாறியுள்ளன. பார்க்க ஆப்பை மீண்டும் திறக்கவும்.",
+  "I'm not in the room": "நான் அறையில் இல்லை",
+  "Need to reschedule to another slot": "வேறு நேரத்திற்கு மாற்ற வேண்டும்",
+  "Booked by mistake": "தவறுதலாகப் பதிவு செய்தேன்",
+  "Room already got cleaned": "அறை ஏற்கனவே சுத்தம் செய்யப்பட்டது",
 }
-
