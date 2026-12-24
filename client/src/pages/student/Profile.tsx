@@ -7,7 +7,6 @@ import { useAuth, useStudent } from '@/lib/auth'
 import { useInstallPrompt } from '@/lib/install'
 import { t } from '@/lib/i18n'
 import { useBlocks } from '@/lib/queries'
-import { Partners } from '@/components/Partners'
 import { Button, Card, Page } from '@/components/ui'
 import { blockName } from './Home'
 import TimetableManager from './TimetableManager'
@@ -126,7 +125,6 @@ export default function Profile() {
         </div>
       )}
 
-      <Partners className="mt-10 pb-4" />
     </Page>
   )
 }
