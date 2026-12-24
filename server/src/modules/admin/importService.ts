@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { blindIndex, encrypt } from '../../lib/crypto.js';
-import { newRoom } from '../blocks/campus.js';
+import { cleanRoomNumber, newRoom, requireBed, roomChecker } from '../blocks/campus.js';
+import { nameProblem, regNoProblem } from '../../lib/limits.js';
 
 export interface RoomImportRow {
   block: string;
@@ -29,25 +30,31 @@ export async function importRooms(
   let created = 0;
   let skipped = 0;
 
-  const blockCache = new Map<string, string>();
+  const blockCache = new Map<string, { id: string; problem: (number: string) => string | null }>();
 
   for (const row of rows) {
     const blockName = row.block.trim();
-    const roomNumber = row.number.trim();
+    const roomNumber = cleanRoomNumber(row.number);
     if (!blockName || !roomNumber) {
       skipped++;
       continue;
     }
 
-    let blockId = blockCache.get(blockName);
-    if (!blockId) {
+    let known = blockCache.get(blockName);
+    if (!known) {
       const block = await prisma.block.upsert({
         where: { name: blockName },
         create: { name: blockName },
         update: {},
+        include: { rooms: { select: { number: true } } },
       });
-      blockId = block.id;
-      blockCache.set(blockName, blockId);
+      known = { id: block.id, problem: roomChecker(blockName, block.rooms.map((r) => r.number)) };
+      blockCache.set(blockName, known);
+    }
+    const blockId = known.id;
+    if (known.problem(roomNumber)) {
+      skipped++;
+      continue;
     }
 
     const existing = await prisma.room.findUnique({
@@ -119,8 +126,14 @@ export async function importStudents(
         include: { profile: true },
       });
 
-      if (!existing) {
+      if (
+        (existing?.name !== name && nameProblem(name)) ||
+        (existing?.profile?.regNoHash !== regNoHash && regNoProblem(regNo))
+      ) {
+        skipped++;
+      } else if (!existing) {
         await prisma.$transaction(async (tx) => {
+          await requireBed(tx, room.id);
           const user = await tx.user.create({
             data: {
               role: 'STUDENT',
@@ -156,6 +169,7 @@ export async function importStudents(
           skipped++;
         } else {
           await prisma.$transaction(async (tx) => {
+            if (existing.isActive && existing.profile?.roomId !== room.id) await requireBed(tx, room.id, existing.id);
             await tx.user.update({
               where: { id: existing.id },
               data: { name },

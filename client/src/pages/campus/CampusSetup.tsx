@@ -11,12 +11,14 @@ import { Button, Card, ErrorNote, Input, Page, Spinner } from '@/components/ui'
 import ActivityPanel from './ActivityPanel'
 import ImportPanel from './ImportPanel'
 import { Field, FormSheet, roomsAndStudents, selectClass } from './parts'
+import StaffPanel from './StaffPanel'
 import StudentsPanel from './StudentsPanel'
 import SupervisorsPanel from './SupervisorsPanel'
 
 const TABS = [
   { id: 'blocks', label: 'Blocks' },
   { id: 'supervisors', label: 'Supervisors' },
+  { id: 'staff', label: 'Cleaning staff' },
   { id: 'students', label: 'Students' },
   { id: 'import', label: 'Import' },
   { id: 'activity', label: 'Activity' },
@@ -68,6 +70,7 @@ export default function CampusSetup() {
         <div className="mt-5">
           {tab === 'blocks' && (isLoading ? <Spinner /> : error ? <ErrorNote message={error.message} /> : data && <Blocks campus={data} />)}
           {tab === 'supervisors' && <SupervisorsPanel />}
+          {tab === 'staff' && <StaffPanel />}
           {tab === 'students' && <StudentsPanel key={params.get('show') ?? ''} startWithoutRoom={params.get('show') === 'no-room'} />}
           {tab === 'import' && <ImportPanel />}
           {tab === 'activity' && <ActivityPanel />}
@@ -141,7 +144,9 @@ function Blocks({ campus }: { campus: Campus }) {
 function Attention({ blocks, studentsWithoutRoom }: { blocks: CampusBlock[]; studentsWithoutRoom: number }) {
   const noSupervisor = blocks.filter((b) => !b.supervisors)
   const noRooms = blocks.filter((b) => !b.rooms)
-  if (!noSupervisor.length && !noRooms.length && !studentsWithoutRoom) return null
+  const noBeds = blocks.filter((b) => b.roomsWithoutBeds)
+  const overfull = blocks.filter((b) => b.overfullRooms)
+  if (!noSupervisor.length && !noRooms.length && !noBeds.length && !overfull.length && !studentsWithoutRoom) return null
   const line = (label: string, list: CampusBlock[]) =>
     list.length > 0 && (
       <li>
@@ -164,6 +169,8 @@ function Attention({ blocks, studentsWithoutRoom }: { blocks: CampusBlock[]; stu
         <ul className="mt-1 space-y-1">
           {line(t('No supervisor:'), noSupervisor)}
           {line(t('No rooms:'), noRooms)}
+          {line(t('More students than beds:'), overfull)}
+          {line(t('Beds not filled in, so no limit:'), noBeds)}
           {studentsWithoutRoom > 0 && (
             <li>
               <Link to="/admin/setup?tab=students&show=no-room" className="font-semibold underline underline-offset-2">
@@ -213,7 +220,7 @@ function AddBlock({ open, onClose }: { open: boolean; onClose: () => void }) {
     <FormSheet open={open} title={t('Add block')} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         <Field label={t('Block name')} hint={t('Just the letter or name, like K or Annex.')}>
-          <Input autoFocus maxLength={20} value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="K" />
+          <Input autoFocus maxLength={10} value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="K" />
         </Field>
         <label className="flex items-center gap-3 text-sm font-semibold">
           <input type="checkbox" checked={form.withRooms} onChange={(e) => set({ withRooms: e.target.checked })} className="size-5 accent-brand-500" />
@@ -235,6 +242,7 @@ function AddBlock({ open, onClose }: { open: boolean; onClose: () => void }) {
             <p className="mt-2 text-xs text-muted">
               {floorsOk ? t('{n} rooms, {from} to {to}. Use 0 for the ground floor.', { n: (last - first + 1) * perFloor, from: label(first, 1), to: label(last, perFloor) }) : t('Floors go from 0 (ground) to 30, with 1 to 99 rooms on each.')}
             </p>
+            <p className="mt-1 text-xs font-semibold text-amber-800">{t('This fixes which rooms the block can ever have. If floors differ, untick this and type them on the next page.')}</p>
           </div>
         )}
         <Field label={t('Supervisor (optional)')} hint={t('You can also add a new supervisor on the next page.')}>

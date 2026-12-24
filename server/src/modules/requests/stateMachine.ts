@@ -366,14 +366,19 @@ export async function transition(
         }
       }
 
+      let picked: { name: string; username: string | null } | null = null;
       if ((action === 'assign' || action === 'reassign') && payload.cleanerId) {
         const cleaner = await tx.user.findUnique({
           where: { id: payload.cleanerId },
-          select: { id: true, name: true, role: true, isActive: true },
+          select: { id: true, name: true, username: true, blockId: true, role: true, isActive: true },
         });
         if (!cleaner || cleaner.role !== 'CLEANER' || !cleaner.isActive) {
           throw Errors.badRequest('INVALID_CLEANER', 'Selected cleaner is not active');
         }
+        if (cleaner.blockId && existing.blockId && cleaner.blockId !== existing.blockId) {
+          throw Errors.badRequest('INVALID_CLEANER', 'This housekeeper works in another block');
+        }
+        picked = cleaner;
       }
 
       // Nobody can be sent for a slot that has already ended; the student has to request again.
@@ -392,10 +397,13 @@ export async function transition(
       if (action === 'assign' || action === 'reassign') {
         updateData.assignedAt = now;
         updateData.assignedNote = payload.note ?? existing.assignedNote ?? null;
-        if (payload.workerName) updateData.workerName = payload.workerName;
-        if (payload.workerEmpId) updateData.workerEmpId = payload.workerEmpId;
-        if (payload.cleanerId) {
-          updateData.assignedCleanerId = payload.cleanerId;
+        // Someone picked from the staff list brings their own name and employee ID (kept as the
+        // username). A typed name replaces whoever was picked before.
+        const workerName = picked?.name ?? payload.workerName;
+        if (workerName) {
+          updateData.workerName = workerName;
+          updateData.workerEmpId = picked ? picked.username : (payload.workerEmpId ?? null);
+          updateData.assignedCleanerId = payload.cleanerId ?? null;
         }
         if (actor.type === 'SUPERVISOR') {
           updateData.assignedById = actor.userId;
@@ -486,19 +494,10 @@ export async function transition(
           where: { requestId, status: 'ACTIVE' },
           data: { status: action === 'reassign' ? 'REASSIGNED' : 'CANCELLED', endedAt: now },
         });
-        const cleanerRecord = payload.cleanerId
-          ? await tx.user.findUnique({
-              where: { id: payload.cleanerId },
-              select: { name: true },
-            })
-          : null;
-        const resolvedName =
-          payload.workerName?.trim() ||
-          cleanerRecord?.name ||
-          existing.workerName ||
-          'Assigned Housekeeper';
-        const resolvedEmpId = payload.workerEmpId?.trim() || existing.workerEmpId || null;
-        const resolvedCleanerId = payload.cleanerId ?? existing.assignedCleanerId ?? null;
+        const named = picked?.name ?? payload.workerName?.trim();
+        const resolvedName = named || existing.workerName || 'Assigned Housekeeper';
+        const resolvedEmpId = (picked ? picked.username : named ? payload.workerEmpId?.trim() : existing.workerEmpId) || null;
+        const resolvedCleanerId = named ? (payload.cleanerId ?? null) : (existing.assignedCleanerId ?? null);
         const workerKey = resolvedEmpId || resolvedName || resolvedCleanerId || 'unknown';
 
         await tx.assignmentHistory.create({

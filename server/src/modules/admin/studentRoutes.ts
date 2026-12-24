@@ -2,14 +2,16 @@ import type { FastifyInstance } from 'fastify';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { getEnv } from '../../config/env.js';
 import { DIRECTOR_ROLES } from '../../guards/blockScope.js';
 import { requireRole } from '../../guards/requireRole.js';
 import { blindIndex, decrypt, encrypt } from '../../lib/crypto.js';
 import { Errors } from '../../lib/errors.js';
+import { check, nameProblem, regNoProblem } from '../../lib/limits.js';
 import { paginationQuerySchema, toSkipTake } from '../../lib/pagination.js';
 import { generateTemporaryPassword, hashPassword } from '../../lib/password.js';
 import { revokeAllUserSessions } from '../../lib/session.js';
-import { findOpenRoom, requireOpenBlock } from '../blocks/campus.js';
+import { findOpenRoom, requireBed, requireOpenBlock } from '../blocks/campus.js';
 import { bulkImportStudents, IMPORT_BODY_LIMIT } from './bulkImport.js';
 
 function safeDecrypt(cipher: string | null): string | null {
@@ -28,6 +30,12 @@ function explainDuplicate(err: unknown): unknown {
     ? Errors.conflict('REGNO_EXISTS', 'Another student already has this registration number')
     : Errors.conflict('EMAIL_EXISTS', 'A user with this email already exists');
 }
+
+/** Students sign in with their VIT email, so any other address would lock them out. */
+const studentEmailProblem = (email: string) => {
+  const domains = getEnv().ALLOWED_EMAIL_DOMAINS;
+  return domains.includes(email.split('@')[1] ?? '') ? null : `Students sign in with a VIT email (${domains.map((d) => `@${d}`).join(' or ')})`;
+};
 
 export function registerSuperadminDirectoryRoutes(
   app: FastifyInstance,
@@ -129,6 +137,9 @@ export function registerSuperadminDirectoryRoutes(
       const session = requireRole(request, ...DIRECTOR_ROLES);
       const email = request.body.email.toLowerCase();
       const emailHash = blindIndex(email);
+      check(nameProblem, request.body.name);
+      check(studentEmailProblem, email);
+      check(regNoProblem, request.body.regNo?.toUpperCase());
 
       const existing = await prisma.user.findUnique({ where: { emailHash }, select: { id: true } });
       if (existing) {
@@ -141,6 +152,7 @@ export function registerSuperadminDirectoryRoutes(
       const created = await prisma
         .$transaction(async (tx) => {
         await requireOpenBlock(tx, room.block.id);
+        await requireBed(tx, room.id);
         const user = await tx.user.create({
           data: {
             role: 'STUDENT',
@@ -212,6 +224,9 @@ export function registerSuperadminDirectoryRoutes(
         include: { profile: { include: { room: { include: { block: true } } } } },
       });
       if (!user) throw Errors.notFound('Student not found');
+      check(nameProblem, request.body.name, user.name);
+      check(studentEmailProblem, request.body.email?.toLowerCase(), safeDecrypt(user.emailEnc));
+      check(regNoProblem, request.body.regNo?.toUpperCase(), safeDecrypt(user.profile?.regNoEnc ?? null));
 
       let targetRoomId = user.profile?.roomId ?? null;
       let targetBlockId = user.profile?.room.blockId ?? null;
@@ -221,6 +236,10 @@ export function registerSuperadminDirectoryRoutes(
         targetBlockId = room.block.id;
       }
       const moved = targetRoomId !== (user.profile?.roomId ?? null);
+      // The registration number is saved with the room, so without one it would quietly be lost.
+      if (request.body.regNo && !targetRoomId) {
+        throw Errors.badRequest('ROOM_REQUIRED', 'Pick a block and room too. The registration number is saved with them.');
+      }
 
       const nextEmail = request.body.email?.toLowerCase();
       await prisma
@@ -229,6 +248,9 @@ export function registerSuperadminDirectoryRoutes(
         if (targetBlockId && (moved || (request.body.isActive && !user.isActive))) {
           await requireOpenBlock(tx, targetBlockId);
         }
+        // Only someone new to the room needs a free bed.
+        const staysOn = request.body.isActive ?? user.isActive;
+        if (targetRoomId && staysOn && (moved || !user.isActive)) await requireBed(tx, targetRoomId, user.id);
         await tx.user.update({
           where: { id: user.id },
           data: {
@@ -432,6 +454,7 @@ export function registerSuperadminDirectoryRoutes(
     },
     async (request, reply) => {
       const session = requireRole(request, ...DIRECTOR_ROLES);
+      check(nameProblem, request.body.name);
       const username = request.body.username;
       const existingUsername = await prisma.user.findUnique({ where: { username }, select: { id: true } });
       if (existingUsername) {
@@ -519,9 +542,10 @@ export function registerSuperadminDirectoryRoutes(
       const session = requireRole(request, ...DIRECTOR_ROLES);
       const user = await prisma.user.findFirst({
         where: { id: request.params.id, role: 'SUPERVISOR' },
-        select: { id: true },
+        select: { id: true, name: true },
       });
       if (!user) throw Errors.notFound('Supervisor not found');
+      check(nameProblem, request.body.name, user.name);
 
       const uniqueBlockIds = request.body.blockIds ? [...new Set(request.body.blockIds)] : undefined;
       if (uniqueBlockIds) {

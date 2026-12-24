@@ -4,6 +4,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { requireRole } from '../../guards/requireRole.js';
 import { DIRECTOR_ROLES } from '../../guards/blockScope.js';
+import { requireBedToTurnOn } from '../blocks/campus.js';
 import { Errors } from '../../lib/errors.js';
 import { paginationQuerySchema, toSkipTake } from '../../lib/pagination.js';
 import { generateTemporaryPassword, hashPassword } from '../../lib/password.js';
@@ -332,10 +333,13 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
         throw Errors.forbidden('FORBIDDEN', 'Only the Superadmin can change this account');
       }
 
-      const updated = await prisma.user.update({
-        where: { id: user.id },
-        data: { isActive: request.body.isActive },
-        select: { id: true, isActive: true },
+      const updated = await prisma.$transaction(async (tx) => {
+        if (request.body.isActive) await requireBedToTurnOn(tx, user.id);
+        return tx.user.update({
+          where: { id: user.id },
+          data: { isActive: request.body.isActive },
+          select: { id: true, isActive: true },
+        });
       });
 
       if (!request.body.isActive) {

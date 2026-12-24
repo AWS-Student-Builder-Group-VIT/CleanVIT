@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { useDirectorBlock } from '@/lib/directorBlock'
-import type { NewBlock, NewRequestInput, ReportRange, SlotLimit, StudentImportRow, Worker } from '@/lib/types'
+import type { NewBlock, NewRequestInput, ReportRange, SlotLimit, StudentImportRow, Worker, RoomImportRow, StaffInput } from '@/lib/types'
 
 const LIVE = 15_000 // refresh lists every 15 s so new requests show up without reloading
 
@@ -276,7 +276,31 @@ export function useReopenBlock() {
 export function useAddRooms(blockId: string) {
   const token = useToken()
   const done = useInvalidate('campus')
-  return useMutation({ mutationFn: (numbers: string[]) => api.addRooms(token, blockId, numbers), onSuccess: done })
+  return useMutation({ mutationFn: ({ numbers, beds }: { numbers: string[]; beds?: number }) => api.addRooms(token, blockId, numbers, beds), onSuccess: done })
+}
+
+export function useSetBeds(blockId: string) {
+  const token = useToken()
+  const done = useInvalidate('campus')
+  return useMutation({ mutationFn: ({ numbers, beds }: { numbers: string[]; beds: number }) => api.setBeds(token, blockId, numbers, beds), onSuccess: done })
+}
+
+/** The cleaning staff list, for the Superadmin to edit. */
+export function useStaff() {
+  const token = useToken()
+  return useQuery({ queryKey: ['staff', 'cleaning'], queryFn: () => api.staff(token) })
+}
+
+export function useSaveStaff() {
+  const token = useToken()
+  const done = useInvalidate('staff', 'campus')
+  return useMutation({ mutationFn: ({ id, input }: { id?: string; input: StaffInput }) => api.saveStaff(token, id, input), onSuccess: done })
+}
+
+/** Who a supervisor can send to this block. */
+export function useBlockStaff(blockId: string) {
+  const token = useToken()
+  return useQuery({ queryKey: ['staff', 'pick', blockId], queryFn: () => api.supervisorCleaners(token, blockId) })
 }
 
 export function useDeleteRoom() {
@@ -294,7 +318,7 @@ export function useSaveSlotLimit(blockId: string) {
 export function useCampusImportRooms() {
   const token = useToken()
   return useMutation({
-    mutationFn: ({ rows, addBlocks }: { rows: { block: string; number: string }[]; addBlocks: boolean }) => api.campusImportRooms(token, rows, addBlocks),
+    mutationFn: ({ rows, addBlocks }: { rows: RoomImportRow[]; addBlocks: boolean }) => api.campusImportRooms(token, rows, addBlocks),
   })
 }
 

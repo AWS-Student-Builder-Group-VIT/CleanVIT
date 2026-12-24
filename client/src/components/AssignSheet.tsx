@@ -1,11 +1,12 @@
-import { BadgeCheck, Clock, DoorOpen, UserRound } from 'lucide-react'
+import { BadgeCheck, Check, Clock, DoorOpen, Search, UserRound } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { t } from '@/lib/i18n'
-import { useAssignRequest, useNow, useSupervisorCancel } from '@/lib/queries'
-import { formatFreeTimes } from '@/lib/utils'
+import { empIdProblem, nameProblem } from '@/lib/limits'
+import { useAssignRequest, useBlockStaff, useNow, useSupervisorCancel } from '@/lib/queries'
+import { cn, formatFreeTimes } from '@/lib/utils'
 import type { CleaningRequest, Worker } from '@/lib/types'
-import { Button, ErrorNote, Input, Sheet } from '@/components/ui'
+import { Button, ErrorNote, Input, Sheet, Spinner } from '@/components/ui'
 
 const REAPPLY_REASON = 'Your booked time has passed. Please request again and pick a new free slot.'
 const RECENT_MAX = 6
@@ -42,7 +43,7 @@ function slotLabel(r: CleaningRequest) {
     : formatFreeTimes(r.freeTimes)
 }
 
-/** "Mark assigned": say which housekeeper goes to this room, by name and employee ID. */
+/** "Mark assigned": pick who goes to this room from the staff list, or type someone who isn't on it. */
 export function AssignSheet({ request, onClose }: { request: CleaningRequest | null; onClose: () => void }) {
   return (
     <Sheet open={!!request} onClose={onClose}>
@@ -57,6 +58,14 @@ function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: (
   const cancel = useSupervisorCancel()
   const [name, setName] = useState('')
   const [empId, setEmpId] = useState('')
+  const staff = useBlockStaff(request.blockId)
+  const people = staff.data ?? []
+  const [pickedId, setPickedId] = useState('')
+  const [other, setOther] = useState(false)
+  const [q, setQ] = useState('')
+  // With nobody on the list (or no list to show), typing is the only way.
+  const typing = other || (!staff.isLoading && people.length === 0)
+  const shown = people.filter((p) => `${p.name} ${p.username ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
   const [error, setError] = useState('')
   const [recent] = useState<Worker[]>(() => loadRecent(request.blockId))
   const now = useNow(60_000)
@@ -77,17 +86,22 @@ function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: (
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    const worker = {
-      name: name.trim().replace(/\s+/g, ' '),
-      empId: empId.trim().toUpperCase(),
-    }
+    const picked = people.find((p) => p.id === pickedId)
+    if (!typing && !picked) return setError(t('Pick who is going.'))
+    const worker: Worker = !typing && picked
+      ? { id: picked.id, name: picked.name, empId: picked.username ?? '' }
+      : { name: name.trim().replace(/\s+/g, ' '), empId: empId.trim().toUpperCase() }
     if (!worker.name) return setError(t("Enter the housekeeper's name."))
-    if (!worker.empId) return setError(t("Enter the housekeeper's employee ID."))
+    if (!worker.id) {
+      if (!worker.empId) return setError(t("Enter the housekeeper's employee ID."))
+      const problem = nameProblem(worker.name) ?? empIdProblem(worker.empId)
+      if (problem) return setError(problem)
+    }
     assign.mutate(
       { id: request.id, worker },
       {
         onSuccess: () => {
-          saveRecent(request.blockId, worker)
+          if (!worker.id) saveRecent(request.blockId, worker)
           toast.success(
             t('{name} assigned to room {room}', {
               name: worker.name,
@@ -145,6 +159,46 @@ function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: (
         </div>
       </div>
 
+      {staff.isLoading && <Spinner />}
+      {!typing && people.length > 0 && (
+        <fieldset className="mt-5">
+          <legend className="mb-2 text-sm font-semibold">{t('Who is going?')}</legend>
+          {people.length > 5 && (
+            <div className="relative mb-2">
+              <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
+              <Input type="search" className="pl-11" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search name or employee ID')} aria-label={t('Search name or employee ID')} />
+            </div>
+          )}
+          <ul className="max-h-64 divide-y divide-line overflow-y-auto rounded-2xl ring-1 ring-line">
+            {shown.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  aria-pressed={p.id === pickedId}
+                  onClick={() => (setError(''), setPickedId(p.id))}
+                  className={cn('flex w-full items-center gap-3 px-4 py-3 text-left', p.id === pickedId ? 'bg-brand-50' : 'hover:bg-sand')}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{p.name}</span>
+                    <span className="block text-sm text-muted">
+                      {[p.username, p.activeCount > 0 && (p.activeCount === 1 ? t('1 room right now') : t('{n} rooms right now', { n: p.activeCount }))].filter(Boolean).join(' · ')}
+                    </span>
+                  </span>
+                  {p.id === pickedId && <Check className="size-5 shrink-0 text-brand-700" aria-hidden />}
+                </button>
+              </li>
+            ))}
+            {shown.length === 0 && <li className="px-4 py-3 text-sm text-muted">{t('Nobody found.')}</li>}
+          </ul>
+        </fieldset>
+      )}
+      {people.length > 0 && (
+        <button type="button" onClick={() => (setError(''), setOther(!other))} className="mt-3 h-10 text-sm font-semibold text-brand-700 underline underline-offset-2">
+          {other ? t('Back to the staff list') : t('Someone else, not on the list')}
+        </button>
+      )}
+
+      {typing && (<>
       {recent.length > 0 && (
         <div className="mt-5">
           <p className="mb-2 text-sm font-semibold">{t('Recent housekeepers')}</p>
@@ -183,7 +237,7 @@ function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: (
         id="worker-name"
         className="mt-2"
         autoComplete="off"
-        maxLength={80}
+        maxLength={60}
         placeholder="Ramesh Kumar"
         value={name}
         onChange={(e) => (setError(''), setName(e.target.value))}
@@ -197,11 +251,12 @@ function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: (
         className="mt-2"
         autoComplete="off"
         autoCapitalize="characters"
-        maxLength={40}
+        maxLength={15}
         placeholder="HK-0421"
         value={empId}
         onChange={(e) => (setError(''), setEmpId(e.target.value))}
       />
+      </>)}
 
       {error && (
         <div className="mt-4">

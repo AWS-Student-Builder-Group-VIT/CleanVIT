@@ -36,7 +36,30 @@ const toStudent = (r: Record<string, string>): StudentImportRow => ({
   room: pick(r, 'room', 'roomno', 'roomnumber'),
 })
 
-const toRoom = (r: Record<string, string>) => ({ block: pick(r, 'block', 'hostelblock', 'hostel'), number: pick(r, 'room', 'roomno', 'roomnumber', 'number') })
+const toRoom = (r: Record<string, string>) => ({
+  block: pick(r, 'block', 'hostelblock', 'hostel'),
+  number: pick(r, 'room', 'roomno', 'roomnumber', 'number'),
+  beds: pick(r, 'beds', 'bed', 'noofbeds', 'capacity', 'sharing'),
+})
+
+/**
+ * A new block's first rooms decide which rooms it can have, so a block is never split between two
+ * calls: the second half would be refused.
+ */
+function wholeBlocks<T extends { data: { block: string } }>(rows: T[], codeOf: (name: string) => string): T[][] {
+  const byBlock = new Map<string, T[]>()
+  for (const r of rows) {
+    const code = codeOf(r.data.block)
+    byBlock.set(code, [...(byBlock.get(code) ?? []), r])
+  }
+  const parts: T[][] = []
+  for (const group of byBlock.values()) {
+    const last = parts.at(-1)
+    if (last && last.length + group.length <= CHUNK) last.push(...group)
+    else parts.push([...group])
+  }
+  return parts
+}
 
 /** `row` is the row in the person's own file, counting the headings as row 1. */
 type Row<T> = { row: number; data: T }
@@ -59,7 +82,7 @@ function sort<T extends object>(rows: T[]): { ready: Row<T>[]; incomplete: Failu
   const ready: Row<T>[] = []
   const incomplete: Failure[] = []
   rows.forEach((data, i) => {
-    if (Object.values(data).every(Boolean)) ready.push({ row: i + 2, data })
+    if (Object.entries(data).every(([column, value]) => value || column === 'beds')) ready.push({ row: i + 2, data })
     else incomplete.push({ row: i + 2, reason: t('A column is empty') })
   })
   return { ready, incomplete }
@@ -70,8 +93,8 @@ export default function ImportPanel() {
   return (
     <>
       <p className="max-w-3xl text-sm text-muted">{t('In Excel use File > Save As > CSV, then pick the file here. Running the same file again is safe: nothing is added twice.')}</p>
-      <div className="mt-4 grid max-w-5xl gap-5 lg:grid-cols-2">
-        <Importer title={t('Rooms')} help={t('Columns: Block, Room. Add rooms before students.')} example={'Block,Room\nA,101\nA,102\nB,1104'} kind="rooms" />
+      <div className="mt-4 grid max-w-5xl grid-cols-1 gap-5 lg:grid-cols-2">
+        <Importer title={t('Rooms')} help={t('Columns: Block, Room, Beds. Beds can be left empty. A new block needs all its rooms in one file: later, rooms outside its floors are refused.')} example={'Block,Room,Beds\nT,501,3\nT,502,2\nN,1104,8'} kind="rooms" />
         <Importer
           title={t('Students')}
           help={t('Columns: Reg No, Email, Name, Block, Room. The room must already exist. They are approved straight away, so they can request cleaning on first sign-in.')}
@@ -136,13 +159,14 @@ function Importer({ title, help, example, kind }: { title: string; help: string;
     const total: Result = { added: 0, updated: 0, skipped: 0, failed: [...parsed.incomplete, ...parsed.twice] }
     try {
       if (kind === 'rooms') {
-        for (let i = 0; i < parsed.rooms.length; i += CHUNK) {
-          const part = parsed.rooms.slice(i, i + CHUNK)
+        let sent = 0
+        for (const part of wholeBlocks(parsed.rooms, code)) {
           const res = await withRetry(() => rooms.mutateAsync({ rows: part.map((r) => r.data), addBlocks }))
           total.added += res.created
+          total.updated += res.updated
           total.skipped += res.skipped
           total.failed.push(...res.failed.map((f) => ({ row: part[f.row - 1]!.row, reason: f.reason })))
-          setDone(i + part.length)
+          setDone((sent += part.length))
         }
       } else {
         for (let i = 0; i < parsed.students.length; i += CHUNK) {
@@ -214,7 +238,7 @@ function Importer({ title, help, example, kind }: { title: string; help: string;
           <p className="flex items-center gap-2 font-semibold">
             <CheckCircle2 className="size-4 shrink-0" aria-hidden />
             {kind === 'rooms'
-              ? t('{n} added, {skipped} already there, {failed} failed', { n: count(result.added), skipped: count(result.skipped), failed: count(result.failed.length) })
+              ? t('{n} added, {updated} bed counts changed, {skipped} already there, {failed} failed', { n: count(result.added), updated: count(result.updated), skipped: count(result.skipped), failed: count(result.failed.length) })
               : t('{created} added, {updated} updated, {same} already correct, {failed} failed', { created: count(result.added), updated: count(result.updated), same: count(result.skipped), failed: count(result.failed.length) })}
           </p>
           {result.failed.length > 0 && (

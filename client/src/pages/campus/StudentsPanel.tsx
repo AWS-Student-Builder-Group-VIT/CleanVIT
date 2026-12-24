@@ -1,8 +1,9 @@
 import { Pencil, Plus, Power, Search, Trash2 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
-import { blockCode } from '@/lib/blocks'
+import { blockCode, roomChecker } from '@/lib/blocks'
 import { t } from '@/lib/i18n'
+import { nameProblem, regNoProblem } from '@/lib/limits'
 import {
   useBlockRooms,
   useBlocks,
@@ -171,6 +172,18 @@ function StudentForm({ student, blocks, startBlock, onDone }: { student: Student
   const rooms = useBlockRooms(form.blockId).data?.rooms ?? []
   const set = (part: Partial<typeof form>) => setForm((f) => ({ ...f, ...part }))
 
+  // Says as they type whether the room exists and has a bed free.
+  const typed = form.room.trim().toUpperCase()
+  const found = rooms.find((r) => r.number === typed)
+  const livesHere = !!student?.isActive && student.blockId === form.blockId && student.roomNumber === typed
+  const roomNote = !typed || !rooms.length
+    ? null
+    : !found
+      ? { bad: true, text: roomChecker(rooms.map((r) => r.number))(typed) ?? t('Room {room} has not been added to this block.', { room: typed }) }
+      : found.beds === null
+        ? null
+        : { bad: found.students >= found.beds && !livesHere && student?.isActive !== false, text: t('{n} of {beds} beds taken', { n: found.students, beds: found.beds }) }
+
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const name = form.name.trim()
@@ -180,9 +193,15 @@ function StudentForm({ student, blocks, startBlock, onDone }: { student: Student
     const block = blocks.find((b) => b.id === form.blockId)?.name
     const moved = !student || form.blockId !== (student.blockId ?? '') || room !== (student.roomNumber ?? '')
     if (!name || !email) return setError(t('Fill in the name and email.'))
+    const problem = (name !== student?.name && nameProblem(name)) || (regNo && regNo !== student?.regNo && regNoProblem(regNo))
+    if (problem) return setError(problem)
     // The hostel list identifies students by registration number.
     if (!regNo && (!student || student.regNo)) return setError(t('Fill in the registration number.'))
     if (moved && (!block || !room)) return setError(t('Pick a block and room.'))
+    // The registration number is kept with the room, so it can't be saved without one.
+    if (student && !student.roomNumber && regNo && !room) return setError(t('Pick a block and room too. The registration number is saved with them.'))
+    // The reason is already showing under the room box.
+    if (moved && roomNote?.bad) return setError('')
     setError('')
     const place = moved && block ? { block, room } : null
     const done = { onSuccess: () => { toast.success(student ? t('Student updated') : t('Student added')); onDone() }, onError: (err: Error) => setError(err.message) }
@@ -193,13 +212,13 @@ function StudentForm({ student, blocks, startBlock, onDone }: { student: Student
   return (
     <form onSubmit={submit} className="space-y-3">
       <Field label={t('Name')}>
-        <Input className="font-normal" value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="Rahul Kumar" />
+        <Input className="font-normal" maxLength={60} value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="Rahul Kumar" />
       </Field>
       <Field label={t('VIT email')}>
         <Input className="font-normal" type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} placeholder="rahul.kumar2023@vitstudent.ac.in" />
       </Field>
       <Field label={t('Registration number')}>
-        <Input className="font-normal" value={form.regNo} onChange={(e) => set({ regNo: e.target.value })} placeholder="23BCE1001" />
+        <Input className="font-normal" maxLength={9} autoCapitalize="characters" value={form.regNo} onChange={(e) => set({ regNo: e.target.value })} placeholder="23BCE1001" />
       </Field>
       <div className="grid grid-cols-2 gap-2">
         <Field label={t('Block')}>
@@ -221,6 +240,7 @@ function StudentForm({ student, blocks, startBlock, onDone }: { student: Student
           </datalist>
         </Field>
       </div>
+      {roomNote && <p className={cn('text-sm', roomNote.bad ? 'font-semibold text-red-700' : 'text-muted')}>{roomNote.bad && found ? t('Room {room} is full: {taken}', { room: typed, taken: roomNote.text }) : roomNote.text}</p>}
       {error && <ErrorNote message={error} />}
       <Button type="submit" className="w-full" loading={create.isPending || update.isPending}>
         {student ? t('Save changes') : t('Add student')}

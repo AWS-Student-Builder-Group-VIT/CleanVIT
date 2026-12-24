@@ -4,12 +4,12 @@ import { t } from '@/lib/i18n'
 
 const LOGO = '/partners/asbg-vit.png'
 
-/** "In partnership with" strip: the AWS Student Builder Group at VIT logo with its name beside it. */
+/** "Built by" strip: the AWS Student Builder Group at VIT logo with its name beside it. */
 export function Partners({ size = 'md', className }: { size?: 'sm' | 'md'; className?: string }) {
   const [missing, setMissing] = useState(false)
   return (
     <div className={cn('flex flex-col items-center gap-2', className)}>
-      <p className="text-[11px] font-semibold text-muted">{t('In partnership with')}</p>
+      <p className="text-[11px] font-semibold text-muted">{t('Built by')}</p>
       <div className={cn('flex items-center', size === 'sm' ? 'gap-2' : 'gap-3')}>
         {!missing && (
           <img

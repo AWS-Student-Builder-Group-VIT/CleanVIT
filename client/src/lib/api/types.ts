@@ -6,7 +6,10 @@ import type {
   CampusRoom,
   NewBlock,
   RemoveOutcome,
+  RoomImportRow,
   RoomImportSummary,
+  StaffInput,
+  StaffMember,
   Student,
   SlotLimit,
   CleanerWorkload,
@@ -133,6 +136,10 @@ export interface Api {
   superadminUpdateSupervisor(token: string, id: string, input: { name?: string; email?: string; blockIds?: string[]; isActive?: boolean }): Promise<SupervisorAccount>
   superadminDeleteSupervisor(token: string, id: string): Promise<RemoveOutcome>
 
+  /** The cleaning staff list supervisors pick from. No `id` adds someone. */
+  staff(token: string): Promise<StaffMember[]>
+  saveStaff(token: string, id: string | undefined, input: StaffInput): Promise<StaffMember>
+
   /** Campus setup: blocks and rooms. */
   campus(token: string): Promise<Campus>
   createBlock(token: string, input: NewBlock): Promise<{ id: string; name: string; rooms: number }>
@@ -141,10 +148,12 @@ export interface Api {
   deleteBlock(token: string, id: string): Promise<'deleted' | 'closed'>
   reopenBlock(token: string, id: string): Promise<void>
   blockRooms(token: string, blockId: string): Promise<{ rooms: CampusRoom[]; limits: SlotLimit[] }>
-  addRooms(token: string, blockId: string, numbers: string[]): Promise<{ created: number; skipped: number }>
+  addRooms(token: string, blockId: string, numbers: string[], beds?: number): Promise<{ created: number; skipped: number }>
+  /** `missing`: rooms typed that this block does not have. */
+  setBeds(token: string, blockId: string, numbers: string[], beds: number): Promise<{ updated: number; missing: string[] }>
   deleteRoom(token: string, id: string): Promise<void>
   /** `addBlocks` also adds blocks the file names that don't exist yet. */
-  campusImportRooms(token: string, rows: { block: string; number: string }[], addBlocks: boolean): Promise<RoomImportSummary>
+  campusImportRooms(token: string, rows: RoomImportRow[], addBlocks: boolean): Promise<RoomImportSummary>
 
   /** Superadmin endpoints */
   superadminUsers(token: string, role?: Role): Promise<ManagedUser[]>

@@ -125,7 +125,7 @@ describe('Campus setup', () => {
     // Nothing new can be put in it.
     expect((await send('PATCH', `/superadmin/students/${student.id}`, { block: 'A', room: '101' })).statusCode).toBe(400);
     expect((await send('POST', `/superadmin/blocks/${block.id}/rooms`, { numbers: ['102'] })).statusCode).toBe(409);
-    const sup = await send('POST', '/superadmin/supervisors', { name: 'S', username: 'supX', blockIds: [block.id] });
+    const sup = await send('POST', '/superadmin/supervisors', { name: 'Sam', username: 'supX', blockIds: [block.id] });
     expect(sup.statusCode).toBe(400);
     const again = await send('POST', '/superadmin/blocks', { name: 'A' });
     expect(again.json().error.code).toBe('BLOCK_EXISTS_CLOSED');
@@ -152,18 +152,19 @@ describe('Campus setup', () => {
   it('adds rooms once, and deletes only rooms that were never used', async () => {
     const { block, room } = await createBlockAndRoom(prisma, 'A', '101');
     await createStudent(prisma, { email: 's@vitstudent.ac.in', roomId: room.id });
+    await prisma.room.createMany({ data: ['201', '209', 'G01', 'G09'].map((number) => ({ blockId: block.id, number })) });
     const added = await send('POST', `/superadmin/blocks/${block.id}/rooms`, { numbers: ['101', '205', '205', 'g04'] });
     expect(added.json()).toEqual({ created: 2, skipped: 2 });
 
     const { rooms, limits } = (await send('GET', `/superadmin/blocks/${block.id}/rooms`)).json();
-    expect(rooms.map((r: { number: string }) => r.number)).toEqual(['G04', '101', '205']);
+    expect(rooms.map((r: { number: string }) => r.number)).toEqual(['G01', 'G04', 'G09', '101', '201', '205', '209']);
     expect(limits.map((l: { name: string }) => l.name)).toEqual(['Floors 0-1', 'Floors 2-4']);
     const byNumber = (n: string) => rooms.find((r: { number: string }) => r.number === n);
     expect(byNumber('101')).toMatchObject({ students: 1, used: true });
 
     expect((await send('DELETE', `/superadmin/rooms/${byNumber('101').id}`)).json().error.code).toBe('ROOM_IN_USE');
     expect((await send('DELETE', `/superadmin/rooms/${byNumber('205').id}`)).statusCode).toBe(200);
-    expect(await prisma.room.count()).toBe(2);
+    expect(await prisma.room.count()).toBe(6);
   });
 
   it('never creates a block or room from a typing mistake', async () => {
@@ -187,6 +188,8 @@ describe('Campus setup', () => {
       [3, 'Another student already has this registration number'],
     ]);
 
+    const { block } = await createBlockAndRoom(prisma, 'A', '401');
+    await prisma.room.create({ data: { blockId: block.id, number: '420' } });
     const rooms = await send('POST', '/superadmin/rooms/import', {
       rows: [{ block: 'A', number: '418' }, { block: 'A-block', number: '101' }, { block: 'ZZ', number: '1' }, { block: 'A', number: '' }],
     });
@@ -256,6 +259,10 @@ describe('Campus setup', () => {
       ['POST', `/superadmin/blocks/${block.id}/reopen`],
       ['GET', `/superadmin/blocks/${block.id}/rooms`],
       ['POST', `/superadmin/blocks/${block.id}/rooms`, { numbers: ['1'] }],
+      ['PUT', `/superadmin/blocks/${block.id}/beds`, { numbers: ['101'], beds: 2 }],
+      ['GET', '/superadmin/staff'],
+      ['POST', '/superadmin/staff', { name: 'Ramesh', empId: 'HK-1', blockId: null }],
+      ['PATCH', `/superadmin/staff/${block.id}`, { name: 'Ramesh' }],
       ['DELETE', `/superadmin/rooms/${room.id}`],
       ['POST', '/superadmin/rooms/import', { rows: [{ block: 'A', number: '1' }] }],
     ];

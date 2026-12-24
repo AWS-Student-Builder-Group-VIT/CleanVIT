@@ -5,10 +5,13 @@ import { setupTestEnv } from './helpers/testEnv.js';
 import { authHeadersForUser, createBlockAndRoom, createStaff, createStudent, resetDb } from './helpers/factories.js';
 import { buildApp } from '../src/app.js';
 
+/** 1 -> A, 27 -> AA: names can't have numbers in them. */
+const letters = (n: number): string => (n ? letters(Math.floor((n - 1) / 26)) + String.fromCharCode(65 + ((n - 1) % 26)) : '');
+
 const row = (n: number, extra: object = {}) => ({
   regNo: `99BCE${String(n).padStart(4, '0')}`,
   email: `bulk${n}@vitstudent.ac.in`,
-  name: `Student ${n}`,
+  name: `Student ${letters(n)}`,
   block: 'T',
   room: String(1701 + (n % 40)),
   ...extra,
@@ -39,7 +42,7 @@ describe('Superadmin bulk student import', () => {
     headers = await authHeadersForUser(prisma, (await createStaff(prisma, { role: 'SUPERADMIN', username: 'bulkdir' })).id);
     const rooms = Array.from({ length: 40 }, (_, i) => ({ block: 'T', number: String(1701 + i) }));
     const res = await sendRooms([...rooms, { block: 'T-block', number: '1801' }], true);
-    expect(res).toEqual({ created: 41, skipped: 0, failed: [] });
+    expect(res).toEqual({ created: 41, updated: 0, skipped: 0, failed: [] });
   });
 
   const sendRooms = async (rows: object[], addBlocks?: boolean) =>
@@ -50,7 +53,7 @@ describe('Superadmin bulk student import', () => {
     expect((await sendRooms(rows)).failed).toHaveLength(2);
     expect(await prisma.block.count()).toBe(1);
     await prisma.block.create({ data: { name: 'V', closedAt: new Date() } });
-    expect(await sendRooms(rows, true)).toEqual({ created: 1, skipped: 0, failed: [{ row: 2, reason: 'There is no open block V' }] });
+    expect(await sendRooms(rows, true)).toEqual({ created: 1, updated: 0, skipped: 0, failed: [{ row: 2, reason: 'There is no open block V' }] });
     const res = await send([row(1, { block: 'V', room: '101' }), row(2, { room: '1999' }), row(3, { block: 'U block', room: '101' })]);
     expect(res.succeeded).toBe(1);
     expect(res.failed.map((f: { reason: string }) => f.reason)).toEqual(['There is no open block V', 'There is no room 1999 in block T']);

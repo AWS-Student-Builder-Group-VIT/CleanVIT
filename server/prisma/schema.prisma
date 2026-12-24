@@ -98,6 +98,8 @@ model Room {
   block              Block               @relation(fields: [blockId], references: [id])
   number             String
   floor              Int                 @default(1)
+  /// How many students it can hold. Empty: not filled in yet, so no limit.
+  beds               Int?
   floorGroupId       String?
   floorGroup         FloorGroup?         @relation(fields: [floorGroupId], references: [id])
   requests           Request[]

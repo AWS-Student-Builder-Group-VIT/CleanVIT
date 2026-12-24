@@ -3,7 +3,7 @@ import { useActivityLog } from '@/lib/queries'
 import type { AuditLogItem } from '@/lib/types'
 import { ErrorNote, Spinner } from '@/components/ui'
 
-const isBlock = (action: string) => /^(BLOCK_|ROOMS_ADD|ROOM_DELETE)/.test(action)
+const isBlock = (action: string) => /^(BLOCK_|ROOMS_ADD|ROOMS_BEDS|ROOM_DELETE)/.test(action)
 
 /** One line of the log in plain words. {name} is the person or block; {n} how many rows or rooms. */
 function sentence(item: AuditLogItem): string {
@@ -29,6 +29,9 @@ function sentence(item: AuditLogItem): string {
     case 'SUPERVISOR_UPDATE': return t('Changed the details of {name}', { name })
     case 'SUPERVISOR_DELETE': return t('Deleted {name}', { name })
     case 'SUPERVISOR_PASSWORD_RESET': return t('Made a new password for {name}', { name })
+    case 'ROOMS_BEDS': return t('Set the beds of {n} rooms in {name}', { name, n })
+    case 'STAFF_CREATE': return t('Added {name} to the cleaning staff', { name })
+    case 'STAFF_UPDATE': return t('Changed the details of {name}', { name })
     case 'USER_ACTIVATE':
     case 'ACTIVATE_USER': return t('{name} turned on', { name })
     case 'USER_DEACTIVATE':

@@ -4,6 +4,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { requireRole } from '../../guards/requireRole.js';
 import { actingBlockId, DIRECTOR_ROLES, getSupervisorBlockId, isDirector, staffBlockWhere } from '../../guards/blockScope.js';
+import { empIdProblem, nameProblem } from '../../lib/limits.js';
 import { Errors } from '../../lib/errors.js';
 import { toSkipTake } from '../../lib/pagination.js';
 import type { Notifier } from '../notifications/notifier.js';
@@ -32,10 +33,20 @@ const supervisorListQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
-/** The housekeeper sent: name and employee ID (they have no account in the app). */
+const typed = (problem: (v: string) => string | null) =>
+  z
+    .string()
+    .trim()
+    .superRefine((v, ctx) => {
+      const message = problem(v);
+      if (message) ctx.addIssue({ code: 'custom', message });
+    })
+    .optional();
+
+/** The housekeeper sent, typed in by hand because they aren't on the staff list (`cleanerId`). */
 const workerFields = {
-  workerName: z.string().trim().min(1).max(80).optional(),
-  workerEmpId: z.string().trim().min(1).max(40).optional(),
+  workerName: typed(nameProblem),
+  workerEmpId: typed(empIdProblem),
 };
 
 const assignBodySchema = z.preprocess(
@@ -788,7 +799,7 @@ export function registerSupervisorRoutes(
             isActive: true,
             ...(scopedBlockId ? { OR: [{ blockId: scopedBlockId }, { blockId: null }] } : {}),
           },
-          select: { id: true, name: true },
+          select: { id: true, name: true, username: true },
         }),
         scopedBlockId
           ? prisma.room.findMany({
@@ -823,9 +834,10 @@ export function registerSupervisorRoutes(
         range,
         {
           knownWorkers: cleaners.map((c) => ({
-            workerKey: c.id,
+            // Same key as their assignments, so each person is one line in the report.
+            workerKey: c.username ?? c.name,
             workerName: c.name,
-            workerEmpId: null,
+            workerEmpId: c.username,
           })),
           knownRooms: rooms.map((rm) => ({
             blockName: rm.block.name,
