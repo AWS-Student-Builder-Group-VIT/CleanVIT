@@ -11,6 +11,7 @@ import { activeFreeTime, firstName, formatDay, formatFreeTime, formatTime, greet
 import { AutoCloseNote, BeInRoomNote } from '@/components/FreeTime'
 import { NotifyCard } from '@/components/NotifyCard'
 import { StatusTracker } from '@/components/StatusTracker'
+import { CleanNudge } from '@/components/CleanNudge'
 import { RoomUsageBar } from '@/components/RoomUsage'
 import { Button, Card, Page, Sheet, Spinner, StatusPill } from '@/components/ui'
 
@@ -114,7 +115,7 @@ export default function Home() {
 
       {roomUsage && (
         <Card className="mb-4">
-          <RoomUsageBar usage={roomUsage} />
+          <RoomUsageBar usage={roomUsage} dashboard />
         </Card>
       )}
 
@@ -204,6 +205,8 @@ export default function Home() {
           </div>
         </section>
       )}
+
+      {data && !active && !needsCheck && user.profileStatus !== 'PENDING_APPROVAL' && <CleanNudge lastAt={data[0]?.createdAt} />}
 
       <Sheet open={asking} onClose={() => setAsking(false)}>
         <h2 className="text-2xl font-extrabold">{t('Is your room clean?')}</h2>
