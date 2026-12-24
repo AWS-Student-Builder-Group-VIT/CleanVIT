@@ -125,3 +125,9 @@ export const COMMON_SUPERVISOR_ID = 'supervisor'
 export const OPEN_SUPERVISOR_KEY = 'cleanvit-open-supervisor'
 /** Last block a supervisor picked on this device (not sensitive), to preselect it next time. */
 export const LAST_BLOCK_KEY = 'cleanvit-last-block'
+
+/** Each value as a whole percent of them all. Plain rounding, so equal shares always read the same. */
+export function sharePercents(values: number[]): number[] {
+  const total = values.reduce((a, b) => a + b, 0)
+  return values.map((v) => (total ? Math.round((v / total) * 100) : 0))
+}
