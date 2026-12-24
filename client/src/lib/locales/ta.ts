@@ -792,4 +792,8 @@ export const ta: Record<string, string> = {
   "Need to reschedule to another slot": "வேறு நேரத்திற்கு மாற்ற வேண்டும்",
   "Booked by mistake": "தவறுதலாகப் பதிவு செய்தேன்",
   "Room already got cleaned": "அறை ஏற்கனவே சுத்தம் செய்யப்பட்டது",
+  "Cleaned well": "நன்றாகச் சுத்தம் செய்யப்பட்டது",
+  "Missed a spot": "ஒரு இடம் விடுபட்டது",
+  "Staff arrived late": "பணியாளர் தாமதமாக வந்தார்",
+  "Needs better cleaning": "இன்னும் நன்றாகச் சுத்தம் செய்ய வேண்டும்",
 }

@@ -6,9 +6,11 @@ import { t } from '@/lib/i18n'
 import { useFeedback, usePostFeedback } from '@/lib/queries'
 import type { Role } from '@/lib/types'
 import { cn, formatDay, formatTime } from '@/lib/utils'
-import { Button, Spinner } from './ui'
+import { Button, Chip, Spinner } from './ui'
 
 const LINK_PATTERN = /\b(?:[a-z][a-z\d+.-]{1,20}:\/\/\S+|www\.\S+|(?<![@\w])(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z]{2,}(?:\/[^\s]*)?)/i
+
+const QUICK_FEEDBACK = ['Cleaned well', 'Missed a spot', 'Staff arrived late', 'Needs better cleaning']
 
 /** Messages between the student and the block supervisor about one request. */
 export function FeedbackThread({ requestId, viewer }: { requestId: string; viewer: Role }) {
@@ -63,6 +65,15 @@ export function FeedbackThread({ requestId, viewer }: { requestId: string; viewe
         </ul>
       ) : (
         <p className="mb-4 text-sm text-muted">{viewer === 'student' ? t('No messages yet. Anything you write here goes to your supervisor.') : t('No messages yet. Anything you write here goes to the student.')}</p>
+      )}
+      {viewer === 'student' && (
+        <div className="mb-3 flex flex-wrap gap-2">
+          {QUICK_FEEDBACK.map((q) => (
+            <Chip key={q} selected={text === t(q)} onClick={() => { setText(t(q)); setLinkError(false) }}>
+              {t(q)}
+            </Chip>
+          ))}
+        </div>
       )}
       <form onSubmit={send} className="flex items-end gap-2">
         <label htmlFor={`fb-${requestId}`} className="sr-only">

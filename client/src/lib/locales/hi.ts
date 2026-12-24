@@ -792,4 +792,8 @@ export const hi: Record<string, string> = {
   "Need to reschedule to another slot": "दूसरे स्लॉट में बदलना है",
   "Booked by mistake": "ग़लती से बुक हो गया",
   "Room already got cleaned": "कमरा पहले ही साफ़ हो चुका है",
+  "Cleaned well": "अच्छी सफ़ाई हुई",
+  "Missed a spot": "कुछ जगह छूट गई",
+  "Staff arrived late": "स्टाफ़ देर से आया",
+  "Needs better cleaning": "और अच्छी सफ़ाई चाहिए",
 }
