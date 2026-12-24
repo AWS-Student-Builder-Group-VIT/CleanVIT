@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, DoorOpen, Layers, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowLeft, Bath, DoorOpen, Layers, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -9,7 +9,7 @@ import { useAuth, useStudent } from '@/lib/auth'
 import { t } from '@/lib/i18n'
 import { useBlocks, useCreateRequest, useMyRequests, useNow, useRoomUsage } from '@/lib/queries'
 import { RoomUsageBar } from '@/components/RoomUsage'
-import { Button, Chip, ErrorNote, Page, Textarea } from '@/components/ui'
+import { Button, ErrorNote, Page, Textarea } from '@/components/ui'
 import { cn, formatDay, localDate, shortId } from '@/lib/utils'
 import { isOpen, SERVICE_TYPE_LABEL, type CleaningRequest, type ServiceType } from '@/lib/types'
 import { blockName } from './Home'
@@ -85,7 +85,6 @@ export default function NewRequest() {
 
   const [serviceType, setServiceType] = useState<ServiceType>(repeat?.serviceType ?? 'ROOM_CLEANING')
   const [corridorFloor, setCorridorFloor] = useState<number>(() => (user.roomNo ? extractFloor(user.roomNo) : 1))
-  const [fullRoom, setFullRoom] = useState(repeat ? !repeatWing && repeat.areas.includes(FULL_ROOM) : true)
   const [washroom, setWashroom] = useState(!!repeatWing)
   const [wing, setWing] = useState<Wing | null>(repeatWing)
   const [dustbinWing, setDustbinWing] = useState<DustbinWing | null>(repeatDustbin)
@@ -158,7 +157,7 @@ export default function NewRequest() {
       ? [`Corridor Floor ${corridorFloor}`]
       : serviceType === 'DUSTBIN_CLEANING'
         ? dustbinWing ? [dustbinArea(dustbinWing)] : []
-        : [...(fullRoom ? [FULL_ROOM] : []), ...(washroom && wing ? [washroomArea(wing)] : [])]
+        : washroom ? (wing ? [washroomArea(wing)] : []) : [FULL_ROOM]
 
   const open = mine.data?.find((r) => isOpen(r.status))
 
@@ -167,10 +166,7 @@ export default function NewRequest() {
     if (serviceType !== 'CORRIDOR_CLEANING' && (!user.roomNo || activeFloor === null)) {
       return setError('Set your block and room number in your profile first.')
     }
-    if (serviceType === 'ROOM_CLEANING') {
-      if (washroom && !wing) return setError(t('Pick which washroom: Wing A or Wing B.'))
-      if (areas.length === 0) return setError(t('Pick at least one thing to clean.'))
-    }
+    if (serviceType === 'ROOM_CLEANING' && washroom && !wing) return setError(t('Pick which washroom: Wing A or Wing B.'))
     if (serviceType === 'DUSTBIN_CLEANING' && !dustbinWing) return setError(t('Pick which dustbin: Wing A or Wing B.'))
     if (!selectedSlot) return setError(t('Pick an available 15-minute time slot.'))
 
@@ -229,32 +225,39 @@ export default function NewRequest() {
           {/* Service Selector Cards */}
           <fieldset>
             <legend className="mb-2.5 text-sm font-semibold">Select cleaning service</legend>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-4 gap-2">
               {(
                 [
-                  ['ROOM_CLEANING', 'Room', Sparkles],
-                  ['DUSTBIN_CLEANING', 'Dustbin', Trash2],
-                  ['CORRIDOR_CLEANING', 'Corridor', Layers],
+                  ['ROOM_CLEANING', 'Room', Sparkles, false],
+                  ['ROOM_CLEANING', 'Washroom', Bath, true],
+                  ['DUSTBIN_CLEANING', 'Dustbin', Trash2, false],
+                  ['CORRIDOR_CLEANING', 'Corridor', Layers, false],
                 ] as const
-              ).map(([type, label, Icon]) => (
+              ).map(([type, label, Icon, isWashroom]) => {
+                // Washroom is saved as room cleaning with a washroom area.
+                const selected = serviceType === type && (type !== 'ROOM_CLEANING' || washroom === isWashroom)
+                return (
                 <button
-                  key={type}
+                  key={label}
                   type="button"
+                  aria-pressed={selected}
                   onClick={() => {
                     setError('')
                     setServiceType(type)
+                    if (type === 'ROOM_CLEANING') setWashroom(isWashroom)
                   }}
                   className={cn(
-                    'flex flex-col items-center gap-1.5 rounded-2xl border p-3 text-xs font-bold transition',
-                    serviceType === type
+                    'flex flex-col items-center gap-1.5 rounded-2xl border px-1 py-3 text-xs font-bold transition',
+                    selected
                       ? 'border-brand-500 bg-brand-50 text-brand-700 ring-1 ring-brand-500'
                       : 'border-line bg-white text-ink hover:border-brand-300',
                   )}
                 >
                   <Icon className="size-5" />
-                  {label}
+                  {t(label)}
                 </button>
-              ))}
+                )
+              })}
             </div>
           </fieldset>
 
@@ -290,41 +293,28 @@ export default function NewRequest() {
             </div>
           )}
 
-          {serviceType === 'ROOM_CLEANING' && (
-            <fieldset>
-              <legend className="mb-3 text-sm font-semibold">{t('What needs cleaning?')}</legend>
-              <div className="flex flex-wrap gap-2">
-                <Chip selected={fullRoom} onClick={() => { setError(''); setFullRoom(true); setWashroom(false) }}>
-                  {t(FULL_ROOM)}
-                </Chip>
-                <Chip selected={washroom} onClick={() => { setError(''); setWashroom(true); setFullRoom(false) }}>
-                  {t('Washroom')}
-                </Chip>
+          {serviceType === 'ROOM_CLEANING' && washroom && (
+            <div>
+              <p id="wing-label" className="mb-2 text-sm font-semibold">
+                {t('Which washroom on your floor?')}
+              </p>
+              <div role="group" aria-labelledby="wing-label" className="grid grid-cols-2 gap-2">
+                {WINGS.map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    aria-pressed={wing === w}
+                    onClick={() => (setError(''), setWing(w))}
+                    className={cn(
+                      'h-12 rounded-2xl text-sm font-bold transition active:scale-95',
+                      wing === w ? 'bg-brand-500 text-ink' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
+                    )}
+                  >
+                    {t(`Wing ${w}`)}
+                  </button>
+                ))}
               </div>
-              {washroom && (
-                <div className="mt-4">
-                  <p id="wing-label" className="mb-2 text-sm font-semibold">
-                    {t('Which washroom on your floor?')}
-                  </p>
-                  <div role="group" aria-labelledby="wing-label" className="grid grid-cols-2 gap-2">
-                    {WINGS.map((w) => (
-                      <button
-                        key={w}
-                        type="button"
-                        aria-pressed={wing === w}
-                        onClick={() => (setError(''), setWing(w))}
-                        className={cn(
-                          'h-12 rounded-2xl text-sm font-bold transition active:scale-95',
-                          wing === w ? 'bg-brand-500 text-ink' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
-                        )}
-                      >
-                        {t(`Wing ${w}`)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </fieldset>
+            </div>
           )}
 
           {serviceType === 'DUSTBIN_CLEANING' && (
