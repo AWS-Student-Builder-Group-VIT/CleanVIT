@@ -6,7 +6,7 @@ import { api } from '@/lib/api'
 import { DEMO_SUPERVISOR_PASSWORD, SEED_BLOCKS, SEED_STUDENTS, SEED_SUPERADMIN } from '@/lib/api/seed'
 import { useAuth } from '@/lib/auth'
 import { blockUsername } from '@/lib/blocks'
-import { demoLogin } from '@/lib/demo'
+import { demoLogin, DEMO_NEW_STUDENT } from '@/lib/demo'
 import { t } from '@/lib/i18n'
 import { useBlockNames } from '@/lib/queries'
 import { cn, COMMON_SUPERVISOR_ID, isVitEmail, LAST_BLOCK_KEY, OPEN_SUPERVISOR_KEY, VIT_EMAIL_DOMAIN } from '@/lib/utils'
@@ -137,7 +137,7 @@ export default function Login() {
   }
 
   // Demo mode only: one tap signs in as a seeded account, with the sample requests ready.
-  const demoSignIn = async (who: 'student' | 'supervisor' | 'superadmin') => {
+  const demoSignIn = async (who: 'student' | 'newStudent' | 'supervisor' | 'superadmin') => {
     setBusy(true)
     setError('')
     try {
@@ -269,8 +269,9 @@ export default function Login() {
               {api.mode === 'mock' && (
                 <div className="mt-4 rounded-3xl border border-brand-100 bg-white/70 p-3">
                   <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-brand-700">{t('Try the demo · no sign-in')}</p>
-                  <div className="grid grid-cols-2 gap-2 [&>*:last-child]:col-span-2">
+                  <div className="grid grid-cols-2 gap-2">
                     <DemoButton icon={<GraduationCap className="size-4" aria-hidden />} title={t('Student')} sub={`${SEED_STUDENTS[0].name.split(' ')[0]} · A-${SEED_STUDENTS[0].roomNo}`} disabled={busy} onClick={() => demoSignIn('student')} />
+                    <DemoButton icon={<GraduationCap className="size-4" aria-hidden />} title={t('Student')} sub={`${DEMO_NEW_STUDENT.name.split(' ')[0]} · ${DEMO_NEW_STUDENT.blockId}-${DEMO_NEW_STUDENT.roomNo}`} disabled={busy} onClick={() => demoSignIn('newStudent')} />
                     <DemoButton icon={<ClipboardList className="size-4" aria-hidden />} title={t('Supervisor')} sub={t('{block}-block', { block: 'A' })} disabled={busy} onClick={() => demoSignIn('supervisor')} />
                     <DemoButton icon={<Shield className="size-4" aria-hidden />} title={t('Superadmin')} sub={t('All hostels')} disabled={busy} onClick={() => demoSignIn('superadmin')} />
                   </div>
