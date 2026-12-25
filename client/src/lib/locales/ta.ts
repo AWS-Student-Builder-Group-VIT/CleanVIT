@@ -859,4 +859,5 @@ export const ta: Record<string, string> = {
   "It is the first or last room on its floor, so you cannot add it back.": "இது தளத்தின் முதல் அல்லது கடைசி அறை, எனவே மீண்டும் சேர்க்க முடியாது.",
   "Columns: Block, Room, Beds. Beds can be left empty. A new block needs all its rooms in one file: later, rooms outside its floors are refused.": "நெடுவரிசைகள்: Block, Room, Beds. Beds காலியாக இருக்கலாம். புதிய பிளாக்கின் எல்லா அறைகளும் ஒரே கோப்பில் தேவை: பின்னர் அதன் தளங்களுக்கு வெளியே உள்ள அறைகள் ஏற்கப்படாது.",
   "{n} added, {updated} bed counts changed, {skipped} already there, {failed} failed": "{n} சேர்க்கப்பட்டன, {updated} படுக்கை எண்ணிக்கை மாறியது, {skipped} ஏற்கனவே உள்ளன, {failed} தோல்வி",
+  'You can cancel only until 2 hours before your slot.': 'உங்கள் நேரத்துக்கு 2 மணி நேரம் முன்பு வரை மட்டுமே ரத்து செய்ய முடியும்.',
 }

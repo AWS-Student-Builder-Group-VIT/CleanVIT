@@ -131,3 +131,7 @@ export function sharePercents(values: number[]): number[] {
   const total = values.reduce((a, b) => a + b, 0)
   return values.map((v) => (total ? Math.round((v / total) * 100) : 0))
 }
+
+/** Students can cancel only until 2 hours before the slot starts (India time), as the server does. */
+export const canStudentCancel = (r: { slotDate?: string | null; slotStart?: string | null }, now = Date.now()) =>
+  !r.slotDate || !r.slotStart || new Date(`${r.slotDate.slice(0, 10)}T${r.slotStart}:00+05:30`).getTime() - now >= 2 * 60 * 60 * 1000
