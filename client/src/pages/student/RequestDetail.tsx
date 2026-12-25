@@ -6,11 +6,11 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
-import { useCancelRequest, useConfirmRequest, useDayCheck, useRequest, useSkipToday } from '@/lib/queries'
+import { useCancelRequest, useConfirmRequest, useDayCheck, useNow, useRequest, useSkipToday } from '@/lib/queries'
 import { SERVICE_TYPE_LABEL } from '@/lib/types'
 import { FeedbackThread } from '@/components/FeedbackThread'
 import { AutoCloseNote, BeInRoomNote } from '@/components/FreeTime'
-import { formatFreeTime, formatFreeTimes, localDate, shortId } from '@/lib/utils'
+import { canStudentCancel, formatFreeTime, formatFreeTimes, localDate, shortId } from '@/lib/utils'
 import { StatusTracker, Timeline } from '@/components/StatusTracker'
 import { WorkerCard } from '@/components/AssignSheet'
 import { Button, Card, Chip, ErrorNote, Page, Sheet, Spinner, StatusPill, Textarea } from '@/components/ui'
@@ -20,6 +20,7 @@ const CANCEL_REASONS = ["I'm not in the room", 'Need to reschedule to another sl
 export default function RequestDetail() {
   const id = useParams().id ?? ''
   const { session } = useAuth()
+  const now = useNow()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const { data: r, isLoading, error } = useRequest(id)
@@ -139,11 +140,13 @@ export default function RequestDetail() {
               {t("Can't make today? Use my backup slot")}
             </Button>
           )}
-          {isOpenStatus && (
+          {isOpenStatus && (canStudentCancel(r, now) ? (
             <Button size="lg" variant="ghost" className="text-muted" onClick={() => setCancelling(true)}>
               {t('Cancel this request')}
             </Button>
-          )}
+          ) : (
+            <p className="text-center text-xs text-muted">{t('You can cancel only until 2 hours before your slot.')}</p>
+          ))}
           <Card>
             <Timeline request={r} />
             <div className="mt-4 border-t border-line pt-4 text-sm">
@@ -200,7 +203,7 @@ export default function RequestDetail() {
         </div>
       </Sheet>
 
-      <Sheet open={cancelling} onClose={() => setCancelling(false)}>
+      <Sheet open={cancelling && !!r && canStudentCancel(r, now)} onClose={() => setCancelling(false)}>
         <h2 className="text-2xl font-extrabold">{t('Cancel this request?')}</h2>
         <p className="mt-2 text-muted">{t("Your supervisor won't send a housekeeper. You can make a new request any time.")}</p>
         <label htmlFor="cancel-reason" className="mt-5 block text-sm font-semibold">

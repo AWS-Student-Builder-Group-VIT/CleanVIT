@@ -128,13 +128,17 @@ export async function runBackupSlots(prisma: PrismaClient, notifier: Notifier, l
     select: { id: true },
     take: 200,
   });
+  // Nobody was assigned and the first slot is over: it was missed, so don't wait for the backup day.
+  const unassigned = await prisma.request.findMany({
+    where: { status: 'PENDING', backupSlotDate: { gt: today }, slotDate: { lte: today }, slotEnd: { not: null } },
+    select: { id: true, slotDate: true, slotEnd: true },
+    take: 200,
+  });
+  due.push(...unassigned.filter((r) => slotEndInstant(r.slotDate!, r.slotEnd!) <= now));
   for (const { id } of due) {
     try {
-      const { request, fromStatus } = await moveToBackup(prisma, id, { type: 'SYSTEM' });
-      // A request nobody was sent to just stays in Pending; anyone told about it hears it moved.
-      if (fromStatus !== 'PENDING') {
-        await notifier.notify('moved-to-backup', { requestId: request.id, roomId: request.roomId, blockId: request.blockId ?? undefined });
-      }
+      const { request } = await moveToBackup(prisma, id, { type: 'SYSTEM' });
+      await notifier.notify('moved-to-backup', { requestId: request.id, roomId: request.roomId, blockId: request.blockId ?? undefined });
       result.moved++;
     } catch (err) {
       logger?.warn({ err, requestId: id }, 'Backup move skipped request');

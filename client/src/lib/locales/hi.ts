@@ -859,4 +859,5 @@ export const hi: Record<string, string> = {
   "It is the first or last room on its floor, so you cannot add it back.": "यह अपनी मंज़िल का पहला या आख़िरी कमरा है, इसलिए इसे दोबारा नहीं जोड़ा जा सकता।",
   "Columns: Block, Room, Beds. Beds can be left empty. A new block needs all its rooms in one file: later, rooms outside its floors are refused.": "कॉलम: Block, Room, Beds। Beds ख़ाली छोड़ सकते हैं। नए ब्लॉक के सारे कमरे एक ही फ़ाइल में दें: बाद में उसकी मंज़िलों से बाहर के कमरे नहीं जुड़ेंगे।",
   "{n} added, {updated} bed counts changed, {skipped} already there, {failed} failed": "{n} जोड़े गए, {updated} के बेड बदले, {skipped} पहले से थे, {failed} नहीं हो सके",
+  'You can cancel only until 2 hours before your slot.': 'आप अपने स्लॉट से 2 घंटे पहले तक ही रद्द कर सकते हैं।',
 }

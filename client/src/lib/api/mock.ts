@@ -25,7 +25,7 @@ import {
   type RoomUsage,
   type StaffMember,
 } from '@/lib/types'
-import { isVitEmail, localDate, VIT_EMAIL_DOMAIN } from '@/lib/utils'
+import { canStudentCancel, isVitEmail, localDate, VIT_EMAIL_DOMAIN } from '@/lib/utils'
 import {
   DEFAULT_SLOTS,
   extractFloor,
@@ -715,6 +715,7 @@ export const mockApi: Api = {
     const who = whoami(db, token)
     const r = db.requests.find((x) => x.id === id)
     if (!r || who.role !== 'student' || r.studentId !== who.user.id) throw new ApiError('Request not found.', 404)
+    if (!canStudentCancel(r)) throw new ApiError('You can cancel only until 2 hours before your slot.', 409, 'CANCEL_WINDOW_CLOSED')
     return cancelIn(db, r, reason, 'student')
   },
 

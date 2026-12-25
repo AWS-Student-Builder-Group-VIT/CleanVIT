@@ -7,7 +7,7 @@ import { useStudent } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
 import { useBlocks, useConfirmRequest, useMyRequests, useNow, useRoomUsage } from '@/lib/queries'
 import { isOpen, type CleaningRequest } from '@/lib/types'
-import { activeFreeTime, firstName, formatDay, formatFreeTime, formatTime, greeting, shortId } from '@/lib/utils'
+import { canStudentCancel, activeFreeTime, firstName, formatDay, formatFreeTime, formatTime, greeting, shortId } from '@/lib/utils'
 import { AutoCloseNote, BeInRoomNote } from '@/components/FreeTime'
 import { NotifyCard } from '@/components/NotifyCard'
 import { StatusTracker } from '@/components/StatusTracker'
@@ -138,7 +138,7 @@ export default function Home() {
               <MessageCircle className="size-4" aria-hidden />
               {t('Details')}
             </Button>
-            {active.status === 'PENDING' || active.status === 'ASSIGNED' ? (
+            {(active.status === 'PENDING' || active.status === 'ASSIGNED') && canStudentCancel(active, now) ? (
               <Button size="lg" variant="secondary" className="text-red-700" onClick={() => navigate(`/student/requests/${active.id}#cancel`)}>
                 <X className="size-4" aria-hidden />
                 {t('Cancel')}

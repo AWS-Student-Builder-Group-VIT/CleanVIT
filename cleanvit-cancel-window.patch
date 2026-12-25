@@ -1,0 +1,180 @@
+diff --git a/client/src/lib/api/mock.ts b/client/src/lib/api/mock.ts
+index 17787ec..8141efd 100644
+--- a/client/src/lib/api/mock.ts
++++ b/client/src/lib/api/mock.ts
+@@ -25,7 +25,7 @@ import {
+   type RoomUsage,
+   type StaffMember,
+ } from '@/lib/types'
+-import { isVitEmail, localDate, VIT_EMAIL_DOMAIN } from '@/lib/utils'
++import { canStudentCancel, isVitEmail, localDate, VIT_EMAIL_DOMAIN } from '@/lib/utils'
+ import {
+   DEFAULT_SLOTS,
+   extractFloor,
+@@ -715,6 +715,7 @@ export const mockApi: Api = {
+     const who = whoami(db, token)
+     const r = db.requests.find((x) => x.id === id)
+     if (!r || who.role !== 'student' || r.studentId !== who.user.id) throw new ApiError('Request not found.', 404)
++    if (!canStudentCancel(r)) throw new ApiError('You can cancel only until 2 hours before your slot.', 409, 'CANCEL_WINDOW_CLOSED')
+     return cancelIn(db, r, reason, 'student')
+   },
+ 
+diff --git a/client/src/lib/locales/hi.ts b/client/src/lib/locales/hi.ts
+index 0ad9e50..ca660c0 100644
+--- a/client/src/lib/locales/hi.ts
++++ b/client/src/lib/locales/hi.ts
+@@ -859,4 +859,5 @@ export const hi: Record<string, string> = {
+   "It is the first or last room on its floor, so you cannot add it back.": "यह अपनी मंज़िल का पहला या आख़िरी कमरा है, इसलिए इसे दोबारा नहीं जोड़ा जा सकता।",
+   "Columns: Block, Room, Beds. Beds can be left empty. A new block needs all its rooms in one file: later, rooms outside its floors are refused.": "कॉलम: Block, Room, Beds। Beds ख़ाली छोड़ सकते हैं। नए ब्लॉक के सारे कमरे एक ही फ़ाइल में दें: बाद में उसकी मंज़िलों से बाहर के कमरे नहीं जुड़ेंगे।",
+   "{n} added, {updated} bed counts changed, {skipped} already there, {failed} failed": "{n} जोड़े गए, {updated} के बेड बदले, {skipped} पहले से थे, {failed} नहीं हो सके",
++  'You can cancel only until 2 hours before your slot.': 'आप अपने स्लॉट से 2 घंटे पहले तक ही रद्द कर सकते हैं।',
+ }
+diff --git a/client/src/lib/locales/ta.ts b/client/src/lib/locales/ta.ts
+index d5e0a06..7c20691 100644
+--- a/client/src/lib/locales/ta.ts
++++ b/client/src/lib/locales/ta.ts
+@@ -859,4 +859,5 @@ export const ta: Record<string, string> = {
+   "It is the first or last room on its floor, so you cannot add it back.": "இது தளத்தின் முதல் அல்லது கடைசி அறை, எனவே மீண்டும் சேர்க்க முடியாது.",
+   "Columns: Block, Room, Beds. Beds can be left empty. A new block needs all its rooms in one file: later, rooms outside its floors are refused.": "நெடுவரிசைகள்: Block, Room, Beds. Beds காலியாக இருக்கலாம். புதிய பிளாக்கின் எல்லா அறைகளும் ஒரே கோப்பில் தேவை: பின்னர் அதன் தளங்களுக்கு வெளியே உள்ள அறைகள் ஏற்கப்படாது.",
+   "{n} added, {updated} bed counts changed, {skipped} already there, {failed} failed": "{n} சேர்க்கப்பட்டன, {updated} படுக்கை எண்ணிக்கை மாறியது, {skipped} ஏற்கனவே உள்ளன, {failed} தோல்வி",
++  'You can cancel only until 2 hours before your slot.': 'உங்கள் நேரத்துக்கு 2 மணி நேரம் முன்பு வரை மட்டுமே ரத்து செய்ய முடியும்.',
+ }
+diff --git a/client/src/lib/utils.ts b/client/src/lib/utils.ts
+index d8aea9d..e3a1775 100644
+--- a/client/src/lib/utils.ts
++++ b/client/src/lib/utils.ts
+@@ -131,3 +131,7 @@ export function sharePercents(values: number[]): number[] {
+   const total = values.reduce((a, b) => a + b, 0)
+   return values.map((v) => (total ? Math.round((v / total) * 100) : 0))
+ }
++
++/** Students can cancel only until 2 hours before the slot starts (India time), as the server does. */
++export const canStudentCancel = (r: { slotDate?: string | null; slotStart?: string | null }, now = Date.now()) =>
++  !r.slotDate || !r.slotStart || new Date(`${r.slotDate.slice(0, 10)}T${r.slotStart}:00+05:30`).getTime() - now >= 2 * 60 * 60 * 1000
+diff --git a/client/src/pages/student/Home.tsx b/client/src/pages/student/Home.tsx
+index f2c00c0..8ac3d82 100644
+--- a/client/src/pages/student/Home.tsx
++++ b/client/src/pages/student/Home.tsx
+@@ -7,7 +7,7 @@ import { useStudent } from '@/lib/auth'
+ import { areasLabel, t } from '@/lib/i18n'
+ import { useBlocks, useConfirmRequest, useMyRequests, useNow, useRoomUsage } from '@/lib/queries'
+ import { isOpen, type CleaningRequest } from '@/lib/types'
+-import { activeFreeTime, firstName, formatDay, formatFreeTime, formatTime, greeting, shortId } from '@/lib/utils'
++import { canStudentCancel, activeFreeTime, firstName, formatDay, formatFreeTime, formatTime, greeting, shortId } from '@/lib/utils'
+ import { AutoCloseNote, BeInRoomNote } from '@/components/FreeTime'
+ import { NotifyCard } from '@/components/NotifyCard'
+ import { StatusTracker } from '@/components/StatusTracker'
+@@ -138,7 +138,7 @@ export default function Home() {
+               <MessageCircle className="size-4" aria-hidden />
+               {t('Details')}
+             </Button>
+-            {active.status === 'PENDING' || active.status === 'ASSIGNED' ? (
++            {(active.status === 'PENDING' || active.status === 'ASSIGNED') && canStudentCancel(active, now) ? (
+               <Button size="lg" variant="secondary" className="text-red-700" onClick={() => navigate(`/student/requests/${active.id}#cancel`)}>
+                 <X className="size-4" aria-hidden />
+                 {t('Cancel')}
+diff --git a/client/src/pages/student/RequestDetail.tsx b/client/src/pages/student/RequestDetail.tsx
+index d8e8892..31bb438 100644
+--- a/client/src/pages/student/RequestDetail.tsx
++++ b/client/src/pages/student/RequestDetail.tsx
+@@ -6,11 +6,11 @@ import { toast } from 'sonner'
+ import { api } from '@/lib/api'
+ import { useAuth } from '@/lib/auth'
+ import { areasLabel, t } from '@/lib/i18n'
+-import { useCancelRequest, useConfirmRequest, useDayCheck, useRequest, useSkipToday } from '@/lib/queries'
++import { useCancelRequest, useConfirmRequest, useDayCheck, useNow, useRequest, useSkipToday } from '@/lib/queries'
+ import { SERVICE_TYPE_LABEL } from '@/lib/types'
+ import { FeedbackThread } from '@/components/FeedbackThread'
+ import { AutoCloseNote, BeInRoomNote } from '@/components/FreeTime'
+-import { formatFreeTime, formatFreeTimes, localDate, shortId } from '@/lib/utils'
++import { canStudentCancel, formatFreeTime, formatFreeTimes, localDate, shortId } from '@/lib/utils'
+ import { StatusTracker, Timeline } from '@/components/StatusTracker'
+ import { WorkerCard } from '@/components/AssignSheet'
+ import { Button, Card, Chip, ErrorNote, Page, Sheet, Spinner, StatusPill, Textarea } from '@/components/ui'
+@@ -20,6 +20,7 @@ const CANCEL_REASONS = ["I'm not in the room", 'Need to reschedule to another sl
+ export default function RequestDetail() {
+   const id = useParams().id ?? ''
+   const { session } = useAuth()
++  const now = useNow()
+   const qc = useQueryClient()
+   const navigate = useNavigate()
+   const { data: r, isLoading, error } = useRequest(id)
+@@ -139,11 +140,13 @@ export default function RequestDetail() {
+               {t("Can't make today? Use my backup slot")}
+             </Button>
+           )}
+-          {isOpenStatus && (
++          {isOpenStatus && (canStudentCancel(r, now) ? (
+             <Button size="lg" variant="ghost" className="text-muted" onClick={() => setCancelling(true)}>
+               {t('Cancel this request')}
+             </Button>
+-          )}
++          ) : (
++            <p className="text-center text-xs text-muted">{t('You can cancel only until 2 hours before your slot.')}</p>
++          ))}
+           <Card>
+             <Timeline request={r} />
+             <div className="mt-4 border-t border-line pt-4 text-sm">
+@@ -200,7 +203,7 @@ export default function RequestDetail() {
+         </div>
+       </Sheet>
+ 
+-      <Sheet open={cancelling} onClose={() => setCancelling(false)}>
++      <Sheet open={cancelling && !!r && canStudentCancel(r, now)} onClose={() => setCancelling(false)}>
+         <h2 className="text-2xl font-extrabold">{t('Cancel this request?')}</h2>
+         <p className="mt-2 text-muted">{t("Your supervisor won't send a housekeeper. You can make a new request any time.")}</p>
+         <label htmlFor="cancel-reason" className="mt-5 block text-sm font-semibold">
+diff --git a/server/src/modules/jobs/autoClose.ts b/server/src/modules/jobs/autoClose.ts
+index 357c283..7ed0ffc 100644
+--- a/server/src/modules/jobs/autoClose.ts
++++ b/server/src/modules/jobs/autoClose.ts
+@@ -128,13 +128,17 @@ export async function runBackupSlots(prisma: PrismaClient, notifier: Notifier, l
+     select: { id: true },
+     take: 200,
+   });
++  // Nobody was assigned and the first slot is over: it was missed, so don't wait for the backup day.
++  const unassigned = await prisma.request.findMany({
++    where: { status: 'PENDING', backupSlotDate: { gt: today }, slotDate: { lte: today }, slotEnd: { not: null } },
++    select: { id: true, slotDate: true, slotEnd: true },
++    take: 200,
++  });
++  due.push(...unassigned.filter((r) => slotEndInstant(r.slotDate!, r.slotEnd!) <= now));
+   for (const { id } of due) {
+     try {
+-      const { request, fromStatus } = await moveToBackup(prisma, id, { type: 'SYSTEM' });
+-      // A request nobody was sent to just stays in Pending; anyone told about it hears it moved.
+-      if (fromStatus !== 'PENDING') {
+-        await notifier.notify('moved-to-backup', { requestId: request.id, roomId: request.roomId, blockId: request.blockId ?? undefined });
+-      }
++      const { request } = await moveToBackup(prisma, id, { type: 'SYSTEM' });
++      await notifier.notify('moved-to-backup', { requestId: request.id, roomId: request.roomId, blockId: request.blockId ?? undefined });
+       result.moved++;
+     } catch (err) {
+       logger?.warn({ err, requestId: id }, 'Backup move skipped request');
+diff --git a/server/src/modules/requests/stateMachine.ts b/server/src/modules/requests/stateMachine.ts
+index 06a5996..7119717 100644
+--- a/server/src/modules/requests/stateMachine.ts
++++ b/server/src/modules/requests/stateMachine.ts
+@@ -113,6 +113,7 @@ const TRANSITION_SPEC: Record<
+   reopen: { from: ['CLEANING_DONE', 'REPORTED_UNCLEANED'], to: 'PENDING', allowedActor: 'STUDENT' },
+ };
+ 
++const CANCEL_CUTOFF_MS = 2 * 60 * 60 * 1000;
+ const NO_BACKUP = { backupSlotDate: null, backupSlotStart: null, backupSlotEnd: null, doneCheckAt: null } as const;
+ 
+ /** Shown to the student and supervisor on a Pending request the system closed. */
+@@ -346,6 +347,14 @@ export async function transition(
+ 
+       const now = new Date();
+ 
++      // Students can cancel only until 2 hours before the slot starts.
++      if (action === 'cancel' && actor.type === 'STUDENT' && existing.slotDate && existing.slotStart) {
++        const start = new Date(`${existing.slotDate.toISOString().slice(0, 10)}T${existing.slotStart}:00+05:30`);
++        if (start.getTime() - now.getTime() < CANCEL_CUTOFF_MS) {
++          throw Errors.conflict('CANCEL_WINDOW_CLOSED', 'You can cancel only until 2 hours before your slot');
++        }
++      }
++
+       if (action === 'reopen') {
+         const env = getEnv();
+         if (!existing.closedAt) {
