@@ -1,9 +1,12 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { sendLists } from './importFile'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
+import { hostelOf, isHostel, type Hostel } from '@/lib/blocks'
 import { useDirectorBlock } from '@/lib/directorBlock'
-import type { NewBlock, NewRequestInput, ReportRange, SlotLimit, StudentImportRow, Worker, RoomImportRow, StaffInput } from '@/lib/types'
+import { localDate } from '@/lib/utils'
+import type { ActivityQuery, CleaningRequest, StudentExport, NewBlock, NewRequestInput, ReportRange, FloorGroup, RoomLayout, StudentImportRow, Worker, StaffInput } from '@/lib/types'
 
 const LIVE = 15_000 // refresh lists every 15 s so new requests show up without reloading
 
@@ -38,7 +41,7 @@ export function useRequest(id: string) {
   return useQuery({ queryKey: keys.request(id), queryFn: () => api.getRequest(token, id), refetchInterval: LIVE })
 }
 
-/** The block the shared staff screens show: the supervisor's picked block (or all assigned), or the Director's pick ('' = all). */
+/** The block the shared staff screens show: the supervisor's picked block (or all assigned), or the Superadmin's pick (undefined = all, MH or LH = that hostel). */
 export function useStaffBlock(): string | undefined {
   const { session } = useAuth()
   const [picked] = useDirectorBlock()
@@ -95,13 +98,62 @@ export function useDownloadReport() {
         api.supervisorReport(token, range, blockId),
         api.supervisorInsights(token, range, blockId),
         api.supervisorAnalytics(token, range, blockId),
-        blockId ? undefined : api.directorOverview(token, range),
+        !blockId || isHostel(blockId) ? api.directorOverview(token, range, isHostel(blockId) ? blockId : undefined) : undefined,
         import('@/lib/report'),
       ])
       if (requests.length) report.downloadReport({ scope, insights, analytics, requests, blocks: overview?.blocks, blockTotals: overview?.totals })
       return requests.length
     },
   })
+}
+
+/** Every request between two India dates. The server sends a limited number at a time, so a full answer is asked for again in halves. */
+async function allRequests(token: string, from: string, to: string): Promise<CleaningRequest[]> {
+  const day = 86_400_000
+  const span = Math.round((Date.parse(to) - Date.parse(from)) / day)
+  const split = async () => {
+    const mid = Date.parse(from) + Math.floor(span / 2) * day
+    const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+    return [...(await allRequests(token, from, iso(mid))), ...(await allRequests(token, iso(mid + day), to))]
+  }
+  if (span > 360) return split()
+  const rows = await api.supervisorReport(token, { from, to })
+  return rows.length >= REPORT_ROW_LIMIT && span > 0 ? split() : rows
+}
+
+/** The whole year with names, before they are removed. `since` is when its first request was made. */
+export function useDownloadYear() {
+  const token = useToken()
+  return useMutation({
+    mutationFn: async (since: string | null) => {
+      const today = localDate()
+      const first = since ? localDate(0, new Date(since)) : today
+      // A day more on each side, as this computer may not be on India time.
+      const lastYear = localDate(-364)
+      const range = { from: first > lastYear ? first : lastYear, to: today }
+      const [students, requests, insights, analytics, overview, report] = await Promise.all([
+        api.allStudents(token),
+        allRequests(token, localDate(-1, new Date(first)), localDate(1)),
+        api.supervisorInsights(token, range),
+        api.supervisorAnalytics(token, range),
+        api.directorOverview(token, range),
+        import('@/lib/report'),
+      ])
+      report.downloadYear({ scope: 'All hostels', insights, analytics, requests, blocks: overview.blocks, blockTotals: overview.totals }, students)
+    },
+  })
+}
+
+export function useYearEnd() {
+  const token = useToken()
+  return useQuery({ queryKey: ['campus', 'year-end'], queryFn: () => api.yearEnd(token), staleTime: 0, retry: false })
+}
+
+/** Refreshes even when refused: a refusal means the number on screen was out of date. */
+export function useEndYear() {
+  const token = useToken()
+  const done = useInvalidate(...CAMPUS)
+  return useMutation({ mutationFn: (students: number) => api.endYear(token, students), onSettled: done })
 }
 
 /** `null` = the dates picked are not usable yet, so nothing is loaded. */
@@ -120,10 +172,10 @@ export function useOperationsAnalytics(range: ReportRange | null) {
   return useQuery({ queryKey: ['requests', 'analytics', range, blockId ?? 'all'], queryFn: () => api.supervisorAnalytics(token, range ?? NO_RANGE, blockId), enabled: !!range, refetchInterval: 5 * 60_000 })
 }
 
-/** Superadmin: every block side by side. */
-export function useDirectorOverview(range: ReportRange | null) {
+/** Superadmin: every block side by side, or only the MH or LH ones. */
+export function useDirectorOverview(range: ReportRange | null, hostel?: Hostel) {
   const token = useToken()
-  return useQuery({ queryKey: ['requests', 'overview', range], queryFn: () => api.directorOverview(token, range ?? NO_RANGE), enabled: !!range, refetchInterval: 60_000 })
+  return useQuery({ queryKey: ['requests', 'overview', range, hostel ?? 'all'], queryFn: () => api.directorOverview(token, range ?? NO_RANGE, hostel), enabled: !!range, refetchInterval: 60_000 })
 }
 
 function useInvalidate(...prefixes: string[]) {
@@ -171,6 +223,29 @@ export function useSuperadminStudents(params: { q?: string; blockId?: string; no
   })
 }
 
+/** Who lives in one room, turned off students too. */
+export function useRoomStudents(roomId: string) {
+  const token = useToken()
+  return useQuery({ queryKey: ['students', 'room', roomId], queryFn: () => api.superadminStudents(token, { roomId, pageSize: 100 }).then((page) => page.items), retry: false })
+}
+
+/** An Excel of the students a block and search show, in the shape the import takes. Returns how many are in it. */
+export function useDownloadStudents() {
+  const token = useToken()
+  return useMutation({
+    mutationFn: async ({ q = '', block, noRoom }: { q?: string; block?: string; noRoom?: boolean }) => {
+      const [all, report] = await Promise.all([api.allStudents(token), import('@/lib/report')])
+      const text = q.trim().toLowerCase()
+      const inBlock = (s: StudentExport) => (noRoom ? !s.roomNumber && s.isActive : !block || (!!s.blockName && (isHostel(block) ? hostelOf(s.blockName) === block : s.blockName === block)))
+      // The same rules as the list: a full email or reg no, else a number means a room and the rest a name.
+      const exact = all.filter((s) => text && [s.email, s.regNo].some((v) => v?.toLowerCase() === text))
+      const found = (exact.length ? exact : all.filter((s) => (/\d/.test(text) && !noRoom ? (s.roomNumber ?? '') : s.name).toLowerCase().includes(text))).filter(inBlock)
+      if (found.length) report.downloadStudents(found, noRoom ? 'No room' : (block ?? ''))
+      return found.length
+    },
+  })
+}
+
 export function useCreateSuperadminStudent() {
   const token = useToken()
   const done = useInvalidate('students', 'requests', 'campus')
@@ -194,11 +269,6 @@ export function useDeleteSuperadminStudent() {
   const token = useToken()
   const done = useInvalidate('students', 'requests', 'campus')
   return useMutation({ mutationFn: (id: string) => api.superadminDeleteStudent(token, id), onSuccess: done })
-}
-
-export function useSuperadminImportStudents() {
-  const token = useToken()
-  return useMutation({ mutationFn: (rows: StudentImportRow[]) => api.superadminImportStudents(token, rows) })
 }
 
 export function useSuperadminSupervisors() {
@@ -273,16 +343,22 @@ export function useReopenBlock() {
   return useMutation({ mutationFn: (id: string) => api.reopenBlock(token, id), onSuccess: done })
 }
 
-export function useAddRooms(blockId: string) {
+export function useEditLayout(blockId: string) {
   const token = useToken()
-  const done = useInvalidate('campus')
-  return useMutation({ mutationFn: ({ numbers, beds }: { numbers: string[]; beds?: number }) => api.addRooms(token, blockId, numbers, beds), onSuccess: done })
+  const done = useInvalidate(...CAMPUS)
+  return useMutation({ mutationFn: (layout: RoomLayout) => api.editLayout(token, blockId, layout), onSuccess: done })
 }
 
-export function useSetBeds(blockId: string) {
+export function useSetGroundFloor(blockId: string) {
   const token = useToken()
-  const done = useInvalidate('campus')
-  return useMutation({ mutationFn: ({ numbers, beds }: { numbers: string[]; beds: number }) => api.setBeds(token, blockId, numbers, beds), onSuccess: done })
+  const done = useInvalidate(...CAMPUS)
+  return useMutation({ mutationFn: (floorOf101: 0 | 1) => api.setGroundFloor(token, blockId, floorOf101), onSuccess: done })
+}
+
+export function useSaveFloorGroups(blockId: string) {
+  const token = useToken()
+  const done = useInvalidate('campus', 'requests')
+  return useMutation({ mutationFn: (groups: FloorGroup[]) => api.saveFloorGroups(token, blockId, groups), onSuccess: done })
 }
 
 /** The cleaning staff list, for the Superadmin to edit. */
@@ -309,28 +385,26 @@ export function useDeleteRoom() {
   return useMutation({ mutationFn: (id: string) => api.deleteRoom(token, id), onSuccess: done })
 }
 
-export function useSaveSlotLimit(blockId: string) {
-  const token = useToken()
-  const done = useInvalidate('campus')
-  return useMutation({ mutationFn: (limit: SlotLimit) => api.superadminUpsertFloorGroup(token, { ...limit, blockId, isActive: true }), onSuccess: done })
-}
-
-export function useCampusImportRooms() {
-  const token = useToken()
-  return useMutation({
-    mutationFn: ({ rows, addBlocks }: { rows: RoomImportRow[]; addBlocks: boolean }) => api.campusImportRooms(token, rows, addBlocks),
-  })
-}
-
 /**
  * Call once after the last part of an import. Refreshing after every part would use up the
  * calls the server allows per minute and stop a big file halfway.
  */
+export function useSendLists() {
+  const token = useToken()
+  return (input: Omit<Parameters<typeof sendLists>[0], 'api' | 'token'>) => sendLists({ api, token, ...input })
+}
+
 export const useImportFinished = () => useInvalidate(...CAMPUS, 'students', 'requests')
 
-export function useActivityLog() {
+export function useActivityLog(query: Omit<ActivityQuery, 'before'>) {
   const token = useToken()
-  return useQuery({ queryKey: ['campus', 'activity'], queryFn: () => api.superadminAuditLogs(token) })
+  return useInfiniteQuery({
+    queryKey: ['campus', 'activity', query.kind ?? '', query.q ?? ''],
+    queryFn: ({ pageParam }) => api.superadminAuditLogs(token, { ...query, before: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.more ? last.items.at(-1)?.id : undefined),
+    placeholderData: keepPreviousData,
+  })
 }
 
 export function useCancelRequest() {

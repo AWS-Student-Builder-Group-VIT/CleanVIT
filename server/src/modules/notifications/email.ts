@@ -1,3 +1,4 @@
+import { floorLabel } from '../requests/allocation.js';
 import nodemailer, { type Transporter } from 'nodemailer';
 import type { PrismaClient, ServiceType } from '@prisma/client';
 import type { FastifyBaseLogger } from 'fastify';
@@ -207,7 +208,7 @@ export class EmailNotifier implements Notifier {
     const blockName = req.block?.name ?? req.room?.block.name ?? '';
     const locationLabel = req.room
       ? `Block ${blockName}, Room ${req.room.number}`
-      : `Block ${blockName}, Floor ${req.floor}`;
+      : `Block ${blockName}, ${floorLabel(req.floor)}`;
     const timeLabel =
       req.slotStart && req.slotEnd ? `${req.slotStart} - ${req.slotEnd}` : 'Next available';
 
@@ -314,7 +315,7 @@ export class EmailNotifier implements Notifier {
     req: {
       roomId: string | null;
       blockId: string | null;
-      createdById: string;
+      createdById: string | null;
     },
   ): Promise<string[]> {
     const emails = new Set<string>();
@@ -339,10 +340,9 @@ export class EmailNotifier implements Notifier {
     }
 
     // The student who made the request is always included, even if they have since left the room.
-    const creator = await this.prisma.user.findUnique({
-      where: { id: req.createdById },
-      select: { emailEnc: true, isActive: true },
-    });
+    const creator = req.createdById
+      ? await this.prisma.user.findUnique({ where: { id: req.createdById }, select: { emailEnc: true, isActive: true } })
+      : null;
     add(creator?.emailEnc, creator?.isActive);
 
     if (event === 'report-uncleaned' && req.blockId) {

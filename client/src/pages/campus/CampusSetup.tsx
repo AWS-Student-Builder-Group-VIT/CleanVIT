@@ -2,18 +2,19 @@ import { AlertTriangle, Plus, RotateCcw } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { blockCode } from '@/lib/blocks'
+import { blockCode, blockNameProblem, cleanBlockName, fullBlockName, HOSTELS, hostelOf, MAX_FLOOR, type Hostel } from '@/lib/blocks'
 import { t } from '@/lib/i18n'
-import { useCampus, useCreateBlock, useReopenBlock, useSuperadminStudents, useSuperadminSupervisors } from '@/lib/queries'
+import { useCampus, useCreateBlock, useRenameBlock, useReopenBlock, useSuperadminStudents, useSuperadminSupervisors } from '@/lib/queries'
 import type { Campus, CampusBlock } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Button, Card, ErrorNote, Input, Page, Spinner } from '@/components/ui'
 import ActivityPanel from './ActivityPanel'
 import ImportPanel from './ImportPanel'
-import { Field, FormSheet, roomsAndStudents, selectClass } from './parts'
+import { BlockNameInput, Field, FormSheet, roomsAndStudents, selectClass } from './parts'
 import StaffPanel from './StaffPanel'
 import StudentsPanel from './StudentsPanel'
 import SupervisorsPanel from './SupervisorsPanel'
+import YearEndPanel from './YearEndPanel'
 
 const TABS = [
   { id: 'blocks', label: 'Blocks' },
@@ -22,6 +23,7 @@ const TABS = [
   { id: 'students', label: 'Students' },
   { id: 'import', label: 'Import' },
   { id: 'activity', label: 'Activity' },
+  { id: 'year-end', label: 'Year end' },
 ] as const
 
 /** Superadmin: the hostel's blocks, rooms, supervisors and students, all from one place. */
@@ -68,12 +70,27 @@ export default function CampusSetup() {
           ))}
         </nav>
         <div className="mt-5">
+          {students.data?.total === 0 && !!counts.blocks && (
+            <div className="mb-4 flex max-w-3xl flex-wrap items-center gap-3 rounded-3xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200" role="status">
+              <AlertTriangle className="size-5 shrink-0" aria-hidden />
+              <span className="min-w-48 flex-1">
+                <span className="block font-bold">{t('No students yet')}</span>
+                {tab === 'import' ? t("Pick this year's file in the Students row below, so each student has their room.") : t("Import this year's list, so each student has their room.")}
+              </span>
+              {tab !== 'import' && (
+                <Button size="sm" className="w-auto" onClick={() => setParams({ tab: 'import' })}>
+                  {t('Import students')}
+                </Button>
+              )}
+            </div>
+          )}
           {tab === 'blocks' && (isLoading ? <Spinner /> : error ? <ErrorNote message={error.message} /> : data && <Blocks campus={data} />)}
           {tab === 'supervisors' && <SupervisorsPanel />}
           {tab === 'staff' && <StaffPanel />}
           {tab === 'students' && <StudentsPanel key={params.get('show') ?? ''} startWithoutRoom={params.get('show') === 'no-room'} />}
           {tab === 'import' && <ImportPanel />}
           {tab === 'activity' && <ActivityPanel />}
+          {tab === 'year-end' && <YearEndPanel onEnded={() => setParams({ tab: 'import' })} />}
         </div>
       </Page>
       <AddBlock open={adding} onClose={() => setAdding(false)} />
@@ -85,14 +102,27 @@ function Blocks({ campus }: { campus: Campus }) {
   const open = campus.blocks.filter((b) => !b.closedAt)
   const closed = campus.blocks.filter((b) => b.closedAt)
   const reopen = useReopenBlock()
+  const [picked, setPicked] = useState<Hostel | ''>('')
+  const hostels = HOSTELS.filter((h) => open.some((b) => hostelOf(b.name) === h))
+  // The filter hides itself when it stops being useful, and must not keep hiding blocks then.
+  const hostel = hostels.length > 1 ? picked : ''
   return (
     <>
       <Attention blocks={open} studentsWithoutRoom={campus.studentsWithoutRoom} />
+      {hostels.length > 1 && (
+        <div role="group" aria-label={t('Hostel')} className="mb-4 flex gap-2">
+          {(['', ...hostels] as const).map((h) => (
+            <button key={h} type="button" aria-pressed={hostel === h} onClick={() => setPicked(h)} className={cn('h-9 rounded-full px-3.5 text-sm font-semibold transition', hostel === h ? 'bg-brand-500 text-ink' : 'bg-white ring-1 ring-line hover:bg-brand-50')}>
+              {h || t('All')} <span className="font-normal">{open.filter((b) => !h || hostelOf(b.name) === h).length}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {open.length === 0 ? (
         <Card className="text-center text-muted">{t('No blocks yet. Add your first block to begin.')}</Card>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {open.map((b) => (
+          {open.filter((b) => !hostel || hostelOf(b.name) === hostel).map((b) => (
             <li key={b.id}>
               <Link to={`/admin/setup/blocks/${b.id}`} className="flex h-full items-center gap-4 rounded-3xl bg-white p-4 ring-1 ring-line transition hover:ring-2 hover:ring-brand-400">
                 <span className="grid h-14 min-w-14 max-w-24 shrink-0 place-items-center rounded-2xl bg-brand-50 px-2 text-xl font-extrabold text-brand-800">
@@ -146,7 +176,9 @@ function Attention({ blocks, studentsWithoutRoom }: { blocks: CampusBlock[]; stu
   const noRooms = blocks.filter((b) => !b.rooms)
   const noBeds = blocks.filter((b) => b.roomsWithoutBeds)
   const overfull = blocks.filter((b) => b.overfullRooms)
-  if (!noSupervisor.length && !noRooms.length && !noBeds.length && !overfull.length && !studentsWithoutRoom) return null
+  const noHostel = blocks.filter((b) => !hostelOf(b.name))
+  const [naming, setNaming] = useState(false)
+  if (!noHostel.length && !noSupervisor.length && !noRooms.length && !noBeds.length && !overfull.length && !studentsWithoutRoom) return null
   const line = (label: string, list: CampusBlock[]) =>
     list.length > 0 && (
       <li>
@@ -167,6 +199,7 @@ function Attention({ blocks, studentsWithoutRoom }: { blocks: CampusBlock[]; stu
       <div className="min-w-0">
         <h2 className="font-bold">{t('Needs attention')}</h2>
         <ul className="mt-1 space-y-1">
+          {line(t('No MH or LH in the name:'), noHostel)}
           {line(t('No supervisor:'), noSupervisor)}
           {line(t('No rooms:'), noRooms)}
           {line(t('More students than beds:'), overfull)}
@@ -179,12 +212,80 @@ function Attention({ blocks, studentsWithoutRoom }: { blocks: CampusBlock[]; stu
             </li>
           )}
         </ul>
+        {noHostel.length > 0 && (
+          <Button
+            size="sm"
+            variant="secondary"
+            className="mt-3 w-auto"
+            onClick={() => setNaming(true)}
+          >
+            {t('Add MH or LH')}
+          </Button>
+        )}
       </div>
+      <FormSheet open={naming} title={t('Which hostel is each block in?')} onClose={() => setNaming(false)}>
+        <NameHostels blocks={noHostel} onDone={() => setNaming(false)} />
+      </FormSheet>
     </div>
   )
 }
 
-const NEW_BLOCK = { name: '', withRooms: true, first: '1', last: '4', perFloor: '20', supervisorId: '' }
+/** Puts MH or LH in front of every old block name in one go. */
+function NameHostels({ blocks, onDone }: { blocks: CampusBlock[]; onDone: () => void }) {
+  const rename = useRenameBlock()
+  const [picked, setPicked] = useState<Record<string, Hostel>>({})
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const nameOf = (b: CampusBlock) => `${picked[b.id] ?? 'MH'} ${cleanBlockName(b.name)}`
+
+  const save = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      for (const b of blocks) await rename.mutateAsync({ id: b.id, name: nameOf(b) })
+      toast.success(t('Blocks renamed'))
+      onDone()
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <p className="text-sm text-muted">{t('Rooms, students and past requests stay, and supervisors sign in as before.')}</p>
+      <ul className="mt-3 divide-y divide-line">
+        {blocks.map((b) => (
+          <li key={b.id} className="flex items-center gap-3 py-2">
+            <span className="min-w-0 flex-1 truncate">
+              {b.name} → <span className="font-bold">{nameOf(b)}</span>
+            </span>
+            <span role="group" aria-label={t('Hostel of {name}', { name: b.name })} className="flex shrink-0 rounded-2xl bg-white p-1 ring-1 ring-line">
+              {HOSTELS.map((h) => (
+                <button key={h} type="button" disabled={busy} aria-pressed={(picked[b.id] ?? 'MH') === h} onClick={() => setPicked((p) => ({ ...p, [b.id]: h }))} className={cn('h-9 rounded-xl px-4 font-bold transition', (picked[b.id] ?? 'MH') === h ? 'bg-ink text-white' : 'hover:bg-brand-50')}>
+                  {h}
+                </button>
+              ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {error && <div className="mt-3"><ErrorNote message={error} /></div>}
+      <Button className="mt-4 w-full" loading={busy} onClick={save}>
+        {blocks.length === 1 ? t('Rename 1 block') : t('Rename {n} blocks', { n: blocks.length })}
+      </Button>
+    </>
+  )
+}
+
+/** How a block writes its lowest floor: what the numbers start at, and whether 101 is on the ground. */
+const NUMBERING = {
+  first: { label: '101 is on floor 1', first: 1, groundIs1: false },
+  ground: { label: '101 is on the ground floor', first: 1, groundIs1: true },
+  g: { label: 'G01 is on the ground floor, 101 on floor 1', first: 0, groundIs1: false },
+}
+const NEW_BLOCK = { hostel: 'MH' as Hostel, name: '', withRooms: true, numbering: 'first' as keyof typeof NUMBERING, count: '4', perFloor: '20', supervisorId: '' }
 
 function AddBlock({ open, onClose }: { open: boolean; onClose: () => void }) {
   const create = useCreateBlock()
@@ -193,17 +294,21 @@ function AddBlock({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [form, setForm] = useState(NEW_BLOCK)
   const [error, setError] = useState('')
   const set = (part: Partial<typeof NEW_BLOCK>) => setForm((f) => ({ ...f, ...part }))
-  const [first, last, perFloor] = [form.first, form.last, form.perFloor].map((v) => (/^\d+$/.test(v) ? Number(v) : NaN)) as [number, number, number]
-  const floorsOk = first <= last && last <= 30 && perFloor >= 1 && perFloor <= 99
+  const [count, perFloor] = [form.count, form.perFloor].map((v) => (/^\d+$/.test(v) ? Number(v) : NaN)) as [number, number]
+  const { first, groundIs1 } = NUMBERING[form.numbering]
+  const last = first + count - 1
+  const floorsOk = count >= 1 && last <= MAX_FLOOR && perFloor >= 1 && perFloor <= 99 && count * perFloor <= 3000
   const label = (floor: number, n: number) => `${floor === 0 ? 'G' : floor}${String(n).padStart(2, '0')}`
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (!form.name.trim()) return setError(t('Give the block a name.'))
-    if (form.withRooms && !floorsOk) return setError(t('Floors go from 0 (ground) to 30, with 1 to 99 rooms on each.'))
+    const name = fullBlockName(form.hostel, form.name)
+    const problem = form.name.trim() ? blockNameProblem(name) : t('Give the block a name.')
+    if (problem) return setError(problem)
+    if (form.withRooms && !floorsOk) return setError(t('Fill in 1 to 99 floors, with 1 to 99 rooms on each.'))
     setError('')
     create.mutate(
-      { name: form.name.trim(), ...(form.withRooms ? { floors: { first, last, roomsPerFloor: perFloor } } : {}), ...(form.supervisorId ? { supervisorId: form.supervisorId } : {}) },
+      { name, ...(form.withRooms ? { floors: { first, last, roomsPerFloor: perFloor, groundIs1 } } : {}), ...(form.supervisorId ? { supervisorId: form.supervisorId } : {}) },
       {
         onSuccess: (b) => {
           toast.success(t('{name} added', { name: b.name }))
@@ -219,8 +324,8 @@ function AddBlock({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <FormSheet open={open} title={t('Add block')} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
-        <Field label={t('Block name')} hint={t('Just the letter or name, like K or Annex.')}>
-          <Input autoFocus maxLength={10} value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="K" />
+        <Field group label={t('Block name')} hint={t("MH for the men's hostel, LH for the ladies' hostel, then the letter.")}>
+          <BlockNameInput hostel={form.hostel} name={form.name} onHostel={(hostel) => set({ hostel })} onName={(name) => set({ name })} />
         </Field>
         <label className="flex items-center gap-3 text-sm font-semibold">
           <input type="checkbox" checked={form.withRooms} onChange={(e) => set({ withRooms: e.target.checked })} className="size-5 accent-brand-500" />
@@ -228,21 +333,27 @@ function AddBlock({ open, onClose }: { open: boolean; onClose: () => void }) {
         </label>
         {form.withRooms && (
           <div>
-            <div className="grid grid-cols-3 gap-2">
-              <Field label={t('First floor')}>
-                <Input inputMode="numeric" value={form.first} onChange={(e) => set({ first: e.target.value })} />
-              </Field>
-              <Field label={t('Last floor')}>
-                <Input inputMode="numeric" value={form.last} onChange={(e) => set({ last: e.target.value })} />
+            <Field label={t('How rooms are numbered')}>
+              <select className={selectClass} value={form.numbering} onChange={(e) => set({ numbering: e.target.value as keyof typeof NUMBERING })}>
+                {Object.entries(NUMBERING).map(([id, { label }]) => (
+                  <option key={id} value={id}>
+                    {t(label)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <Field label={t('Number of floors')}>
+                <Input inputMode="numeric" value={form.count} onChange={(e) => set({ count: e.target.value })} />
               </Field>
               <Field label={t('Rooms each')}>
                 <Input inputMode="numeric" value={form.perFloor} onChange={(e) => set({ perFloor: e.target.value })} />
               </Field>
             </div>
             <p className="mt-2 text-xs text-muted">
-              {floorsOk ? t('{n} rooms, {from} to {to}. Use 0 for the ground floor.', { n: (last - first + 1) * perFloor, from: label(first, 1), to: label(last, perFloor) }) : t('Floors go from 0 (ground) to 30, with 1 to 99 rooms on each.')}
+              {floorsOk ? t('{n} rooms, {from} to {to}.', { n: count * perFloor, from: label(first, 1), to: label(last, perFloor) }) : t('Fill in 1 to 99 floors, with 1 to 99 rooms on each.')}
             </p>
-            <p className="mt-1 text-xs font-semibold text-amber-800">{t('This fixes which rooms the block can ever have. If floors differ, untick this and type them on the next page.')}</p>
+            <p className="mt-1 text-xs text-muted">{t('If floors do not all have the same rooms, untick this and add them on the next page, or import a sheet.')}</p>
           </div>
         )}
         <Field label={t('Supervisor (optional)')} hint={t('You can also add a new supervisor on the next page.')}>

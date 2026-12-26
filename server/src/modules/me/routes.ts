@@ -25,6 +25,7 @@ const meResponseSchema = z.object({
       blockId: z.string().uuid(),
       blockName: z.string(),
       roomNumber: z.string(),
+      floor: z.number().int(),
       status: z.enum(['PENDING_APPROVAL', 'VERIFIED', 'REJECTED']),
       /** False until the student says these details are right, and again after a room change. */
       confirmed: z.boolean(),

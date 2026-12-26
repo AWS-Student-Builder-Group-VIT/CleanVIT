@@ -57,6 +57,8 @@ model Block {
   name             String            @unique
   /// Set when the block is closed: hidden everywhere and not bookable, but its history stays.
   closedAt         DateTime?
+  /// The account its button on the sign-in page uses. Stays the same when the block is renamed.
+  supervisorUsername String?
   rooms            Room[]
   users            User[]
   supervisorBlocks SupervisorBlock[]
@@ -97,7 +99,10 @@ model Room {
   blockId            String
   block              Block               @relation(fields: [blockId], references: [id])
   number             String
+  /// The real floor, 0 for ground. Not always what the number suggests: in some blocks 101 is on the ground floor.
   floor              Int                 @default(1)
+  /// AC, non-AC or whatever the hostel calls it.
+  type               String?
   /// How many students it can hold. Empty: not filled in yet, so no limit.
   beds               Int?
   floorGroupId       String?
@@ -169,8 +174,9 @@ model Request {
   block             Block?         @relation(fields: [blockId], references: [id])
   roomId            String?
   room              Room?          @relation(fields: [roomId], references: [id])
-  createdById       String
-  createdBy         User           @relation("CreatedBy", fields: [createdById], references: [id])
+  /// Empty once the year-end step removed the student. Such a request is only for reports.
+  createdById       String?
+  createdBy         User?          @relation("CreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   serviceType       ServiceType    @default(ROOM_CLEANING)
   floor             Int            @default(1)
   floorGroupId      String?
@@ -220,6 +226,8 @@ model Request {
   @@index([floorGroupId, slotDate, slotStart, status])
   @@index([floorGroupId, backupSlotDate, backupSlotStart, status])
   @@index([assignedCleanerId, status])
+  @@index([createdById])
+  @@index([assignedById])
 }
 
 model RequestEvent {
@@ -273,6 +281,8 @@ model Session {
   expiresAt DateTime
   revokedAt DateTime?
   userAgent String?
+
+  @@index([userId])
 }
 
 model RoomChangeRequest {
@@ -284,6 +294,8 @@ model RoomChangeRequest {
   status          ProfileStatus @default(PENDING_APPROVAL)
   decidedBy       String?
   createdAt       DateTime      @default(now())
+
+  @@index([userId])
 }
 
 model AuditLog {

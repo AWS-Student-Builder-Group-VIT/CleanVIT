@@ -1,4 +1,4 @@
-import { Pencil, Plus, Power, Search } from 'lucide-react'
+import { Pencil, Plus, Power } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { t } from '@/lib/i18n'
@@ -7,17 +7,20 @@ import { useBlocks, useSaveStaff, useStaff } from '@/lib/queries'
 import type { StaffMember } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Button, ErrorNote, Input, Spinner } from '@/components/ui'
-import { ConfirmSheet, Field, FormSheet, nextFormKey, selectClass, type Ask } from './parts'
+import { ConfirmSheet, Field, filterClass, FormSheet, nextFormKey, SearchBox, selectClass, type Ask } from './parts'
 
 /** The housekeepers supervisors pick from when they assign a request. They have no sign-in. */
 export default function StaffPanel() {
   const { data, isLoading, error } = useStaff()
   const save = useSaveStaff()
   const [q, setQ] = useState('')
+  const [blockId, setBlockId] = useState('')
   const [form, setForm] = useState<{ person: StaffMember | null; key: number } | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
   const everyone = data ?? []
-  const list = everyone.filter((p) => `${p.name} ${p.empId ?? ''} ${p.blockName ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
+  const blocks = useBlocks().data ?? []
+  // Someone who works in every block works in the picked one too.
+  const list = everyone.filter((p) => (!blockId || !p.blockId || p.blockId === blockId) && `${p.name} ${p.empId ?? ''} ${p.blockName ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
 
   const setActive = (p: StaffMember, isActive: boolean) =>
     save.mutateAsync({ id: p.id, input: { isActive } }).then(() => toast.success(isActive ? t('{name} turned on', { name: p.name }) : t('{name} turned off', { name: p.name })))
@@ -38,10 +41,17 @@ export default function StaffPanel() {
           {t('Add person')}
         </Button>
       </div>
-      {everyone.length > 8 && (
-        <div className="relative mt-3">
-          <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
-          <Input type="search" className="pl-11" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search name or employee ID')} aria-label={t('Search name or employee ID')} />
+      {everyone.length > 1 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <SearchBox className="min-w-[200px] flex-1" label={t('Search name or employee ID')} value={q} onChange={setQ} />
+          <select aria-label={t('Works in')} value={blockId} onChange={(e) => setBlockId(e.target.value)} className={filterClass}>
+            <option value="">{t('All blocks')}</option>
+            {blocks.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
         </div>
       )}
       {isLoading ? (

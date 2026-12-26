@@ -49,6 +49,8 @@ export interface Student {
   profileStatus: ProfileStatus | null
   regNo?: string | null
   roomId?: string | null
+  /** The room's saved floor. Missing from an older server. */
+  floor?: number | null
   /** False: ask the student to check the details the hostel list gave them. */
   detailsConfirmed?: boolean
 }
@@ -78,7 +80,8 @@ export interface FreeTime {
 
 export interface CleaningRequest {
   id: string
-  studentId: string
+  /** Empty for requests from before the last year-end. */
+  studentId: string | null
   /** The backend does not send names; the UI falls back to the room number. */
   studentName: string | null
   blockId: string
@@ -118,6 +121,14 @@ export interface CleaningRequest {
   feedbackCount: number
   /** Staff view: room cleanings this room has used this year (null for corridor requests). */
   roomUsage?: RoomUsage | null
+  /** Staff view: the floors its slot is shared with, and how many bookings a slot takes there. */
+  floorGroup?: FloorGroup | null
+}
+
+export interface FloorGroup {
+  minFloor: number
+  maxFloor: number
+  maxCapacity: number
 }
 
 /** Block numbers for the supervisor Stats page (see the server's /supervisor/insights). */
@@ -243,6 +254,21 @@ export interface AuditLogItem {
   at: string
 }
 
+export type ActivityKind = 'blocks' | 'students' | 'supervisors' | 'staff'
+
+export interface ActivityQuery {
+  q?: string
+  kind?: ActivityKind
+  /** Id of the last entry already shown: the next ones are older. */
+  before?: string
+}
+
+export interface ActivityPage {
+  items: AuditLogItem[]
+  /** Whether there are older ones. Missing from a server too old to search or page. */
+  more?: boolean
+}
+
 /** Report and stats period: today, or the last 7 or 30 days (India time). */
 /** The dates a report covers: the last `days` days, or `from`..`to` (YYYY-MM-DD, both included). */
 export type ReportRange = { days: number } | { from: string; to: string }
@@ -319,6 +345,8 @@ export interface SupervisorAccount {
   blocks?: Block[]
   isActive: boolean
   mustChangePassword: boolean
+  /** Null: never. Missing: the server is too old to say. */
+  lastLoginAt?: string | null
 }
 
 export interface StudentAccount {
@@ -334,9 +362,23 @@ export interface StudentAccount {
   createdAt: string
 }
 
+/** One student in the Excel of the year. */
+export type StudentExport = Pick<StudentAccount, 'name' | 'email' | 'regNo' | 'blockName' | 'roomNumber' | 'isActive'>
+
+/** What ending the year removes, or removed. */
+export interface YearEnd {
+  students: number
+  openRequests: number
+  requests: number
+  /** When the first of those requests was made. */
+  since: string | null
+}
+
 /** A block on the Campus setup page, with what is in it. */
 export interface CampusBlock extends Block {
   closedAt: string | null
+  /** What its own supervisor signs in with from the block's button. */
+  supervisorUsername?: string | null
   rooms: number
   /** Rooms with no bed count yet, so no limit. */
   roomsWithoutBeds: number
@@ -358,6 +400,8 @@ export interface CampusRoom {
   id: string
   number: string
   floor: number
+  /** AC, non-AC or whatever the hostel calls it. Null until someone fills it in. */
+  type?: string | null
   /** Null until someone fills it in. */
   beds: number | null
   students: number
@@ -366,16 +410,24 @@ export interface CampusRoom {
 }
 
 /** How many students can book the same time on these floors. */
-export interface SlotLimit {
+export interface SlotLimit extends FloorGroup {
   name: string
-  minFloor: number
-  maxFloor: number
-  maxCapacity: number
+}
+
+/** Anything left out stays as it is. */
+export interface RoomLayout {
+  numbers: string[]
+  floor?: number
+  beds?: number
+  type?: string
+  /** Also add the rooms the block does not have yet. */
+  addRooms: boolean
 }
 
 export interface NewBlock {
   name: string
-  floors?: { first: number; last: number; roomsPerFloor: number }
+  /** `groundIs1`: 101 is on the ground floor, 201 on the first. */
+  floors?: { first: number; last: number; roomsPerFloor: number; groundIs1?: boolean }
   supervisorId?: string
 }
 
@@ -383,26 +435,42 @@ export interface RoomImportRow {
   block: string
   number: string
   beds?: string
+  floor?: string
+  type?: string
 }
 
-export interface RoomImportSummary {
+/** What an import did, or would do. `row` counts from 1 in the rows that were sent. */
+export interface ImportSummary {
   created: number
-  /** Rooms already there whose beds changed. */
   updated: number
-  skipped: number
+  /** Already saved just like this. */
+  unchanged: number
   failed: { row: number; reason: string }[]
+}
+
+export interface StaffImportRow {
+  name: string
+  empId: string
+  block: string
+}
+
+export interface SupervisorImportRow {
+  name: string
+  username: string
+  email: string
+  /** "MH J, MH K" */
+  blocks: string
+}
+
+/** A new supervisor's first password. The server gives it out only once. */
+export interface NewPassword {
+  name: string
+  username: string
+  password: string
 }
 
 /** Deleting someone with history only turns their account off. */
 export type RemoveOutcome = 'deleted' | 'turned_off'
-
-export interface StudentImportSummary {
-  succeeded: number
-  created: number
-  updated: number
-  unchanged: number
-  failed: { row: number; email?: string; reason: string }[]
-}
 
 export interface ImportResult {
   created: number

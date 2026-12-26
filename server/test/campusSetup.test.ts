@@ -38,24 +38,24 @@ describe('Campus setup', () => {
   it('adds a block with floors of rooms and a supervisor in one step', async () => {
     const sup = await createStaff(prisma, { role: 'SUPERVISOR', username: 'supK' });
     const res = await send('POST', '/superadmin/blocks', {
-      name: ' k-block ',
+      name: ' mh k-block ',
       floors: { first: 0, last: 2, roomsPerFloor: 3 },
       supervisorId: sup.id,
     });
     expect(res.statusCode).toBe(201);
-    expect(res.json()).toMatchObject({ name: 'K', rooms: 9 });
+    expect(res.json()).toMatchObject({ name: 'MH K', rooms: 9 });
 
     const rooms = await prisma.room.findMany({ orderBy: { number: 'asc' } });
     expect(rooms.map((r) => r.number)).toEqual(['101', '102', '103', '201', '202', '203', 'G01', 'G02', 'G03']);
     expect(rooms.find((r) => r.number === '203')!.floor).toBe(2);
     expect(rooms.find((r) => r.number === 'G01')!.floor).toBe(0);
 
-    expect((await campus()).blocks[0]).toMatchObject({ name: 'K', rooms: 9, students: 0, supervisors: 1, neverUsed: true });
+    expect((await campus()).blocks[0]).toMatchObject({ name: 'MH K', rooms: 9, students: 0, supervisors: 1, neverUsed: true, supervisorUsername: 'supMHK' });
   });
 
   it('refuses a second block with the same name, however it is typed', async () => {
-    await createBlockAndRoom(prisma, 'A', '101');
-    for (const name of ['A', 'a', 'A-block', 'A block']) {
+    await createBlockAndRoom(prisma, 'MH A', '101');
+    for (const name of ['MH A', 'mh a', 'MH-A-block', 'MH  A block']) {
       const res = await send('POST', '/superadmin/blocks', { name });
       expect(res.statusCode).toBe(409);
       expect(res.json().error.code).toBe('BLOCK_EXISTS');
@@ -65,11 +65,11 @@ describe('Campus setup', () => {
 
   it('renames a block without touching what is in it', async () => {
     const { block, room } = await createBlockAndRoom(prisma, 'A', '101');
-    await createBlockAndRoom(prisma, 'B', '101');
+    await createBlockAndRoom(prisma, 'MH B', '101');
     await createStudent(prisma, { email: 's@vitstudent.ac.in', roomId: room.id });
-    expect((await send('PATCH', `/superadmin/blocks/${block.id}`, { name: 'B' })).statusCode).toBe(409);
-    expect((await send('PATCH', `/superadmin/blocks/${block.id}`, { name: 'Annex' })).json().name).toBe('ANNEX');
-    expect((await campus()).blocks.find((b: { id: string }) => b.id === block.id)).toMatchObject({ name: 'ANNEX', students: 1 });
+    expect((await send('PATCH', `/superadmin/blocks/${block.id}`, { name: 'MH B' })).statusCode).toBe(409);
+    expect((await send('PATCH', `/superadmin/blocks/${block.id}`, { name: 'LH Annex' })).json().name).toBe('LH ANNEX');
+    expect((await campus()).blocks.find((b: { id: string }) => b.id === block.id)).toMatchObject({ name: 'LH ANNEX', students: 1 });
   });
 
   it('deletes a never-used block for good and keeps its supervisor', async () => {
@@ -100,7 +100,7 @@ describe('Campus setup', () => {
   });
 
   it('closes a block that has history, hides it everywhere, keeps it in reports and can reopen it', async () => {
-    const { block, room } = await createBlockAndRoom(prisma, 'A', '101');
+    const { block, room } = await createBlockAndRoom(prisma, 'MH A', '101');
     const { room: newHome } = await createBlockAndRoom(prisma, 'B', '101');
     const student = await createStudent(prisma, { email: 's@vitstudent.ac.in', roomId: room.id });
     await prisma.request.create({
@@ -117,21 +117,21 @@ describe('Campus setup', () => {
     const listed = (await send('GET', '/blocks', undefined, studentAuth)).json().items;
     expect(listed.map((b: { name: string }) => b.name)).toEqual(['B']);
     expect((await send('GET', `/blocks/${block.id}/rooms`, undefined, studentAuth)).statusCode).toBe(404);
-    expect((await app.inject({ method: 'GET', url: '/blocks/names' })).json()).toEqual({ items: ['B'] });
+    expect((await app.inject({ method: 'GET', url: '/blocks/names' })).json()).toEqual({ items: ['B'], usernames: {} });
 
     const overview = (await send('GET', '/director/overview?days=7')).json();
     expect(overview.blocks.find((b: { blockId: string }) => b.blockId === block.id)).toMatchObject({ requests: 1 });
 
     // Nothing new can be put in it.
-    expect((await send('PATCH', `/superadmin/students/${student.id}`, { block: 'A', room: '101' })).statusCode).toBe(400);
-    expect((await send('POST', `/superadmin/blocks/${block.id}/rooms`, { numbers: ['102'] })).statusCode).toBe(409);
+    expect((await send('PATCH', `/superadmin/students/${student.id}`, { block: 'MH A', room: '101' })).statusCode).toBe(400);
+    expect((await send('PUT', `/superadmin/blocks/${block.id}/layout`, { numbers: ['102'], addRooms: true })).statusCode).toBe(409);
     const sup = await send('POST', '/superadmin/supervisors', { name: 'Sam', username: 'supX', blockIds: [block.id] });
     expect(sup.statusCode).toBe(400);
-    const again = await send('POST', '/superadmin/blocks', { name: 'A' });
+    const again = await send('POST', '/superadmin/blocks', { name: 'MH A' });
     expect(again.json().error.code).toBe('BLOCK_EXISTS_CLOSED');
 
     expect((await send('POST', `/superadmin/blocks/${block.id}/reopen`)).statusCode).toBe(200);
-    expect((await app.inject({ method: 'GET', url: '/blocks/names' })).json()).toEqual({ items: ['A', 'B'] });
+    expect((await app.inject({ method: 'GET', url: '/blocks/names' })).json()).toEqual({ items: ['B', 'MH A'], usernames: {} });
   });
 
   it('does not let a student in a closed block book, or be turned back on there', async () => {
@@ -152,9 +152,9 @@ describe('Campus setup', () => {
   it('adds rooms once, and deletes only rooms that were never used', async () => {
     const { block, room } = await createBlockAndRoom(prisma, 'A', '101');
     await createStudent(prisma, { email: 's@vitstudent.ac.in', roomId: room.id });
-    await prisma.room.createMany({ data: ['201', '209', 'G01', 'G09'].map((number) => ({ blockId: block.id, number })) });
-    const added = await send('POST', `/superadmin/blocks/${block.id}/rooms`, { numbers: ['101', '205', '205', 'g04'] });
-    expect(added.json()).toEqual({ created: 2, skipped: 2 });
+    await prisma.room.createMany({ data: [['201', 2], ['209', 2], ['G01', 0], ['G09', 0]].map(([number, floor]) => ({ blockId: block.id, number: String(number), floor: Number(floor) })) });
+    const added = await send('PUT', `/superadmin/blocks/${block.id}/layout`, { numbers: ['101', '205', '205', 'g04'], addRooms: true });
+    expect(added.json()).toEqual({ created: 2, updated: 0 });
 
     const { rooms, limits } = (await send('GET', `/superadmin/blocks/${block.id}/rooms`)).json();
     expect(rooms.map((r: { number: string }) => r.number)).toEqual(['G01', 'G04', 'G09', '101', '201', '205', '209']);
@@ -184,12 +184,12 @@ describe('Campus setup', () => {
     });
     expect(students.json().succeeded).toBe(1);
     expect(students.json().failed.map((f: { row: number; reason: string }) => [f.row, f.reason])).toEqual([
-      [2, 'There is no open block ZZ'],
+      [2, 'Write MH ZZ or LH ZZ'],
       [3, 'Another student already has this registration number'],
     ]);
 
     const { block } = await createBlockAndRoom(prisma, 'A', '401');
-    await prisma.room.create({ data: { blockId: block.id, number: '420' } });
+    await prisma.room.create({ data: { blockId: block.id, number: '420', floor: 4 } });
     const rooms = await send('POST', '/superadmin/rooms/import', {
       rows: [{ block: 'A', number: '418' }, { block: 'A-block', number: '101' }, { block: 'ZZ', number: '1' }, { block: 'A', number: '' }],
     });
@@ -253,13 +253,14 @@ describe('Campus setup', () => {
     const student = await auth((await createStudent(prisma, { email: 's@vitstudent.ac.in', roomId: room.id })).id);
     const calls: [Method, string, object?][] = [
       ['GET', '/superadmin/campus'],
-      ['POST', '/superadmin/blocks', { name: 'Z' }],
-      ['PATCH', `/superadmin/blocks/${block.id}`, { name: 'Z' }],
+      ['POST', '/superadmin/blocks', { name: 'MH Z' }],
+      ['PATCH', `/superadmin/blocks/${block.id}`, { name: 'MH Z' }],
       ['DELETE', `/superadmin/blocks/${block.id}`],
       ['POST', `/superadmin/blocks/${block.id}/reopen`],
       ['GET', `/superadmin/blocks/${block.id}/rooms`],
-      ['POST', `/superadmin/blocks/${block.id}/rooms`, { numbers: ['1'] }],
-      ['PUT', `/superadmin/blocks/${block.id}/beds`, { numbers: ['101'], beds: 2 }],
+      ['PUT', `/superadmin/blocks/${block.id}/layout`, { numbers: ['101'], beds: 2 }],
+      ['PUT', `/superadmin/blocks/${block.id}/ground-floor`, { floorOf101: 0 }],
+      ['PUT', `/superadmin/blocks/${block.id}/floor-groups`, { groups: [{ minFloor: 0, maxFloor: 9, maxCapacity: 5 }] }],
       ['GET', '/superadmin/staff'],
       ['POST', '/superadmin/staff', { name: 'Ramesh', empId: 'HK-1', blockId: null }],
       ['PATCH', `/superadmin/staff/${block.id}`, { name: 'Ramesh' }],

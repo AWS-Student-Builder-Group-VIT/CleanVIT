@@ -1,3 +1,4 @@
+import { floorName } from '@/lib/blocks'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Bath, DoorOpen, Layers, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
@@ -94,7 +95,7 @@ export default function NewRequest() {
   const [note, setNote] = useState(repeat?.note ?? '')
   const [error, setError] = useState('')
 
-  const roomFloor = user.roomNo ? extractFloor(user.roomNo) : null
+  const roomFloor = user.roomNo ? (user.floor ?? extractFloor(user.roomNo)) : null
 
   const { data: availability } = useQuery({
     queryKey: ['slot-availability', user.blockId, roomFloor, slotDate],
@@ -264,7 +265,7 @@ export default function NewRequest() {
             <div className="flex items-center gap-3 rounded-3xl bg-brand-50 p-4 text-brand-900">
               <DoorOpen className="size-6 text-brand-600" aria-hidden />
               <div className="flex-1">
-                <div className="text-xs font-semibold text-brand-700">{t('Room')} · Floor {roomFloor}</div>
+                <div className="text-xs font-semibold text-brand-700">{t('Room')}{roomFloor !== null && ` · ${floorName(roomFloor)}`}</div>
                 <div className="text-lg font-bold">
                   {blockName(blocks.data, user.blockId)} · {user.roomNo}
                 </div>
@@ -277,8 +278,7 @@ export default function NewRequest() {
               </label>
               <input
                 id="corridor-floor"
-                type="number"
-                value={roomFloor ?? ''}
+                value={roomFloor === null ? '' : floorName(roomFloor)}
                 readOnly
                 disabled
                 className="mt-2 w-full rounded-xl border border-line px-3 py-2 text-sm font-semibold"
@@ -337,7 +337,7 @@ export default function NewRequest() {
           <fieldset className="space-y-3">
             <div className="flex items-center justify-between">
               <legend className="text-sm font-semibold">
-                Time slot · {availability?.floorGroupName ?? `Floor ${roomFloor}`}
+                Time slot · {availability?.floorGroupName ?? (roomFloor === null ? '' : floorName(roomFloor))}
               </legend>
               <div className="flex gap-1.5">
                 {[0, 1].map((offset) => {

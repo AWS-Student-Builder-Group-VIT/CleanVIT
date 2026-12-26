@@ -3,7 +3,7 @@ import type { PrismaClient, RequestStatus } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { requireRole } from '../../guards/requireRole.js';
-import { DIRECTOR_ROLES } from '../../guards/blockScope.js';
+import { DIRECTOR_ROLES, inHostel, staffBlockWhere } from '../../guards/blockScope.js';
 import { analyticsQuerySchema, rangeDays, resolveAnalyticsRange } from '../supervisor/routes.js';
 
 const OPEN: RequestStatus[] = ['PENDING', 'ASSIGNED', 'CLEANING_PENDING'];
@@ -55,7 +55,7 @@ export function registerDirectorRoutes(app: FastifyInstance, prisma: PrismaClien
     {
       schema: {
         tags: ['Director'],
-        summary: 'All hostel blocks compared, for the last days or a from/to range',
+        summary: 'All hostel blocks (or only MH or LH) compared, for the last days or a from/to range',
         querystring: analyticsQuerySchema,
         response: {
           200: z.object({
@@ -67,13 +67,15 @@ export function registerDirectorRoutes(app: FastifyInstance, prisma: PrismaClien
       },
     },
     async (request) => {
-      requireRole(request, ...DIRECTOR_ROLES);
+      const session = requireRole(request, ...DIRECTOR_ROLES);
       const range = resolveAnalyticsRange(request.query);
+      const { hostel } = request.query;
+      const block = hostel ? inHostel(hostel) : undefined;
 
       const [blocks, rows, staff, approvals] = await Promise.all([
-        prisma.block.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, closedAt: true } }),
+        prisma.block.findMany({ where: block, orderBy: { name: 'asc' }, select: { id: true, name: true, closedAt: true } }),
         prisma.request.findMany({
-          where: { createdAt: { gte: range.from, lte: range.to } },
+          where: { ...staffBlockWhere(session, undefined, hostel), createdAt: { gte: range.from, lte: range.to } },
           select: {
             status: true,
             createdAt: true,
@@ -87,11 +89,11 @@ export function registerDirectorRoutes(app: FastifyInstance, prisma: PrismaClien
           take: 50_000,
         }),
         prisma.user.findMany({
-          where: { role: { in: ['SUPERVISOR', 'CLEANER'] }, isActive: true },
+          where: { role: { in: ['SUPERVISOR', 'CLEANER'] }, isActive: true, ...(block ? { block } : {}) },
           select: { role: true, blockId: true },
         }),
         prisma.studentProfile.findMany({
-          where: { status: 'PENDING_APPROVAL' },
+          where: { status: 'PENDING_APPROVAL', ...(block ? { room: { block } } : {}) },
           select: { room: { select: { blockId: true } } },
         }),
       ]);

@@ -1,22 +1,21 @@
-import { ArrowLeft, BedDouble, ChevronDown, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ChevronDown, LayoutGrid, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { blockCode, floorsText, parseRooms, roomChecker, typeRooms } from '@/lib/blocks'
+import { blockCode, blockNameProblem, cleanBlockName, floorName, floorOf, fullBlockName, hostelOf, parseFloor, parseRooms, roomNumberProblem, typeRooms } from '@/lib/blocks'
 import { setDirectorBlock } from '@/lib/directorBlock'
 import { t } from '@/lib/i18n'
 import { bedsProblem } from '@/lib/limits'
-import { useAddRooms, useBlockRooms, useCampus, useDeleteBlock, useDeleteRoom, useRenameBlock, useReopenBlock, useSaveSlotLimit, useSetBeds } from '@/lib/queries'
+import { useBlockRooms, useCampus, useDeleteBlock, useEditLayout, useRenameBlock, useReopenBlock, useSaveFloorGroups, useSetGroundFloor } from '@/lib/queries'
 import type { CampusBlock, CampusRoom, SlotLimit } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Button, Card, ErrorNote, Input, Page, Spinner, Textarea } from '@/components/ui'
-import { ConfirmSheet, Field, FormSheet, nextFormKey, roomsAndStudents, type Ask } from './parts'
+import { BlockNameInput, ConfirmSheet, Field, FormSheet, nextFormKey, roomsAndStudents, type Ask } from './parts'
+import RoomSheet from './RoomSheet'
 import StudentsPanel from './StudentsPanel'
 import SupervisorsPanel from './SupervisorsPanel'
 
-const floorName = (floor: number) => (floor === 0 ? t('Ground floor') : t('Floor {n}', { n: floor }))
-
-/** One block: its supervisors, rooms, booking limits and students. */
+/** One block: its supervisors, rooms, booking groups and students. */
 export default function BlockPage() {
   const { id = '' } = useParams()
   const { data, isLoading, error } = useCampus()
@@ -92,12 +91,17 @@ export default function BlockPage() {
 
 function Rename({ block, open, onClose }: { block: CampusBlock; open: boolean; onClose: () => void }) {
   const rename = useRenameBlock()
-  const [name, setName] = useState(blockCode(block.name))
+  const [hostel, setHostel] = useState(hostelOf(block.name) ?? 'MH')
+  const [name, setName] = useState(cleanBlockName(block.name).replace(/^(MH|LH) /, ''))
+  const [error, setError] = useState('')
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (!name.trim()) return
+    const full = fullBlockName(hostel, name)
+    const problem = name.trim() ? blockNameProblem(full) : t('Give the block a name.')
+    setError(problem ?? '')
+    if (problem) return
     rename.mutate(
-      { id: block.id, name: name.trim() },
+      { id: block.id, name: full },
       {
         onSuccess: () => {
           toast.success(t('Block renamed'))
@@ -109,10 +113,10 @@ function Rename({ block, open, onClose }: { block: CampusBlock; open: boolean; o
   return (
     <FormSheet open={open} title={t('Rename block')} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
-        <Field label={t('Block name')} hint={t('Rooms, students and past requests stay with it. Supervisors keep their old usernames, so they should type those to sign in.')}>
-          <Input autoFocus maxLength={10} value={name} onChange={(e) => setName(e.target.value)} />
+        <Field group label={t('Block name')} hint={t('Rooms, students and past requests stay with it. Supervisors sign in as before.')}>
+          <BlockNameInput hostel={hostel} name={name} onHostel={setHostel} onName={setName} />
         </Field>
-        {rename.error && <ErrorNote message={rename.error.message} />}
+        {(error || rename.error) && <ErrorNote message={error || rename.error!.message} />}
         <Button type="submit" className="w-full" loading={rename.isPending}>
           {t('Save changes')}
         </Button>
@@ -128,7 +132,7 @@ function DeleteBlock({ block, open, onClose }: { block: CampusBlock; open: boole
   const [typed, setTyped] = useState('')
   const code = blockCode(block.name)
   const stuck = block.students > 0 || block.openRequests > 0
-  const matches = blockCode(typed.trim()).toLowerCase() === code.toLowerCase()
+  const matches = cleanBlockName(typed) === cleanBlockName(block.name)
   const close = () => {
     setTyped('')
     remove.reset()
@@ -182,30 +186,26 @@ function DeleteBlock({ block, open, onClose }: { block: CampusBlock; open: boole
 
 function Rooms({ block }: { block: CampusBlock }) {
   const { data, isLoading, error } = useBlockRooms(block.id)
-  const remove = useDeleteRoom()
-  const [adding, setAdding] = useState(false)
+  const [roomId, setRoomId] = useState('')
   const [open, setOpen] = useState<number | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
-  /** The rooms already typed when the beds form opens. */
-  const [beds, setBeds] = useState<{ rooms: string; key: number } | null>(null)
-  const numbers = (data?.rooms ?? []).map((r) => r.number)
+  /** The rooms already typed when the layout form opens. */
+  const [layout, setLayout] = useState<{ rooms: string; key: number } | null>(null)
+  const saved = data?.rooms ?? []
+  const room = saved.find((r) => r.id === roomId)
   const floors = new Map<number, CampusRoom[]>()
-  for (const r of data?.rooms ?? []) floors.set(r.floor, [...(floors.get(r.floor) ?? []), r])
+  for (const r of saved) floors.set(r.floor, [...(floors.get(r.floor) ?? []), r])
 
   return (
     <section className="max-w-3xl">
       <div className="flex items-center gap-3">
         <h2 className="flex-1 text-lg font-bold">{t('Rooms')}</h2>
-        {numbers.length > 0 && (
-          <Button size="sm" variant="secondary" className="w-auto" onClick={() => setBeds({ rooms: '', key: nextFormKey() })}>
-            <BedDouble className="size-4" aria-hidden />
-            {t('Set beds')}
+        {data && (
+          <Button size="sm" variant="secondary" className="w-auto" onClick={() => setLayout({ rooms: '', key: nextFormKey() })}>
+            {saved.length ? <LayoutGrid className="size-4" aria-hidden /> : <Plus className="size-4" aria-hidden />}
+            {saved.length ? t('Edit layout') : t('Add rooms')}
           </Button>
         )}
-        <Button size="sm" variant="secondary" className="w-auto" onClick={() => setAdding(true)}>
-          <Plus className="size-4" aria-hidden />
-          {t('Add rooms')}
-        </Button>
       </div>
       {block.overfullRooms > 0 && (
         <p className="mt-2 text-sm font-semibold text-red-700">{block.overfullRooms === 1 ? t('1 room has more students than beds. It is marked in red.') : t('{n} rooms have more students than beds. They are marked in red.', { n: block.overfullRooms })}</p>
@@ -221,46 +221,40 @@ function Rooms({ block }: { block: CampusBlock }) {
         <Card className="mt-3 text-center text-sm text-muted">{t('No rooms yet. Students can only be added to rooms that exist.')}</Card>
       ) : (
         <>
+          <GroundFloor block={block} rooms={saved} onAsk={setAsk} />
           <ul className="mt-3 divide-y divide-line overflow-hidden rounded-3xl bg-white ring-1 ring-line">
             {[...floors].map(([floor, rooms]) => (
               <li key={floor}>
-                <button type="button" aria-expanded={open === floor} onClick={() => setOpen(open === floor ? null : floor)} className="flex h-13 w-full items-center gap-3 px-4 text-left hover:bg-sand">
-                  <span className="flex-1 font-semibold">{floorName(floor)}</span>
-                  <span className="text-sm text-muted">{roomsAndStudents(rooms.length, rooms.reduce((n, r) => n + r.students, 0))}</span>
-                  <ChevronDown className={cn('size-4 text-muted transition', open === floor && 'rotate-180')} aria-hidden />
+                <button type="button" aria-expanded={open === floor} onClick={() => setOpen(open === floor ? null : floor)} className="flex min-h-13 w-full items-center gap-3 px-4 py-2 text-left hover:bg-sand">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{floorName(floor)}</span>
+                    <span className="block text-sm text-muted">{rooms.length > 1 ? t('{from} to {to}', { from: rooms[0]!.number, to: rooms.at(-1)!.number }) : rooms[0]!.number}{sameType(rooms) && ` · ${rooms[0]!.type}`}</span>
+                  </span>
+                  <span className="text-right text-sm text-muted">{roomsAndStudents(rooms.length, rooms.reduce((n, r) => n + r.students, 0))}</span>
+                  <ChevronDown className={cn('size-4 shrink-0 text-muted transition', open === floor && 'rotate-180')} aria-hidden />
                 </button>
                 {open === floor && (
                   <div className="px-4 pb-4">
                     <ul className="flex flex-wrap gap-1.5">
                       {rooms.map((r) => (
-                        <li key={r.id} className={cn('flex h-9 items-center rounded-full text-sm font-semibold ring-1', isOver(r) ? 'bg-red-50 px-3 text-red-800 ring-red-300' : r.students ? 'bg-brand-50 px-3 text-brand-800 ring-brand-200' : r.used ? 'px-3 ring-line' : 'pl-3 ring-line')}>
-                          {r.number}
-                          {(r.beds !== null || r.students > 0) && <span className="ml-1.5 font-normal">{`· ${r.students}${r.beds === null ? '' : `/${r.beds}`}`}</span>}
-                          {!r.used && (
-                            <button
-                              type="button"
-                              aria-label={t('Delete room {room}', { room: r.number })}
-                              className="ml-0.5 grid size-9 place-items-center rounded-full text-muted hover:bg-red-50 hover:text-red-600"
-                              onClick={() =>
-                                setAsk({
-                                  title: t('Delete room {room}?', { room: r.number }),
-                                  body: `${t('Nobody lives here and it was never cleaned, so it is removed for good.')}${roomChecker(numbers.filter((n) => n !== r.number))(r.number) ? ` ${t('It is the first or last room on its floor, so you cannot add it back.')}` : ''}`,
-                                  action: t('Delete'),
-                                  danger: true,
-                                  run: () => remove.mutateAsync(r.id).then(() => toast.success(t('Room {room} deleted', { room: r.number }))),
-                                })
-                              }
-                            >
-                              <X className="size-3.5" aria-hidden />
-                            </button>
-                          )}
+                        <li key={r.id}>
+                          <button
+                            type="button"
+                            aria-label={r.beds === null ? t('Room {room}: {n} students', { room: r.number, n: r.students }) : t('Room {room}: {n} of {beds} beds taken', { room: r.number, n: r.students, beds: r.beds })}
+                            onClick={() => setRoomId(r.id)}
+                            className={cn('flex h-10 items-center rounded-full px-3 text-sm font-semibold ring-1 transition hover:ring-2 hover:ring-brand-400', isOver(r) ? 'bg-red-50 text-red-800 ring-red-300' : r.students ? 'bg-brand-50 text-brand-800 ring-brand-200' : 'ring-line')}
+                          >
+                            {r.number}
+                            {(r.beds !== null || r.students > 0) && <span className="ml-1.5 font-normal">{`· ${r.students}${r.beds === null ? '' : `/${r.beds}`}`}</span>}
+                            {r.type && !sameType(rooms) && <span className="ml-1.5 max-w-24 truncate font-normal">{`· ${r.type}`}</span>}
+                          </button>
                         </li>
                       ))}
                     </ul>
                     <div className="mt-3 flex flex-wrap items-center gap-3">
-                      <p className="min-w-0 flex-1 basis-60 text-xs text-muted">{t('2/3 means 2 students in a room with 3 beds. Rooms with students or past requests cannot be deleted.')}</p>
-                      <Button size="sm" variant="soft" className="w-auto" onClick={() => setBeds({ rooms: typeRooms(rooms.map((r) => r.number)), key: nextFormKey() })}>
-                        {t('Set beds on this floor')}
+                      <p className="min-w-0 flex-1 basis-60 text-xs text-muted">{t('Tap a room to see who lives there. 2/3 means 2 students in a room with 3 beds.')}</p>
+                      <Button size="sm" variant="soft" className="w-auto" onClick={() => setLayout({ rooms: typeRooms(rooms.map((r) => r.number)), key: nextFormKey() })}>
+                        {t('Edit this floor')}
                       </Button>
                     </div>
                   </div>
@@ -268,74 +262,166 @@ function Rooms({ block }: { block: CampusBlock }) {
               </li>
             ))}
           </ul>
-          <h3 className="mt-5 font-bold">{t('Booking limits')}</h3>
-          <p className="text-sm text-muted">{t('How many bookings each group of floors can have at the same time.')}</p>
-          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-            {data!.limits.map((l) => (
-              <Limit key={`${l.minFloor}-${l.maxFloor}-${l.maxCapacity}`} limit={l} blockId={block.id} />
-            ))}
-          </ul>
+          <BookingGroups key={JSON.stringify(data!.limits)} blockId={block.id} saved={data!.limits} floors={[...floors.keys()]} />
         </>
       )}
-      <AddRooms blockId={block.id} saved={numbers} open={adding} onClose={() => setAdding(false)} />
-      <FormSheet open={!!beds} title={t('Set beds')} onClose={() => setBeds(null)}>
-        {beds && <SetBeds key={beds.key} blockId={block.id} start={beds.rooms} onDone={() => setBeds(null)} />}
+      <FormSheet open={!!layout} title={saved.length ? t('Edit layout') : t('Add rooms')} onClose={() => setLayout(null)}>
+        {layout && <LayoutForm key={layout.key} blockId={block.id} start={layout.rooms} saved={saved} onDone={() => setLayout(null)} />}
       </FormSheet>
+      {room && (
+        <RoomSheet
+          block={block}
+          room={room}
+          onClose={() => setRoomId('')}
+          onEditLayout={() => {
+            setRoomId('')
+            setLayout({ rooms: room.number, key: nextFormKey() })
+          }}
+        />
+      )}
       <ConfirmSheet ask={ask} onClose={() => setAsk(null)} />
     </section>
   )
 }
 
-function Limit({ limit, blockId }: { limit: SlotLimit; blockId: string }) {
-  const save = useSaveSlotLimit(blockId)
-  const [value, setValue] = useState(String(limit.maxCapacity))
-  const n = Number(value)
-  const label = limit.minFloor === limit.maxFloor ? floorName(limit.minFloor) : t('Floors {from} to {to}', { from: limit.minFloor, to: limit.maxFloor })
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    if (!Number.isInteger(n) || n < 1 || n > 20) {
-      toast.error(t('Pick a number from 1 to 20.'))
-      return
-    }
-    save.mutate({ ...limit, maxCapacity: n }, { onSuccess: () => toast.success(t('Limit saved')), onError: (err) => toast.error(err.message) })
-  }
-  return (
-    <li>
-      <form onSubmit={submit} className="flex items-center gap-2 rounded-2xl bg-white p-3 ring-1 ring-line">
-        <span className="min-w-0 flex-1 text-sm font-semibold">{label}</span>
-        <Input aria-label={t('Limit for {floors}', { floors: label })} inputMode="numeric" className="h-10 w-16 px-2 text-center" value={value} onChange={(e) => setValue(e.target.value)} />
-        {value !== String(limit.maxCapacity) && (
-          <Button size="sm" type="submit" className="w-auto" loading={save.isPending}>
-            {t('Save')}
-          </Button>
-        )}
-      </form>
-    </li>
-  )
-}
+/** Then the type is said once for the floor instead of on every room. */
+const sameType = (rooms: CampusRoom[]) => !!rooms[0]!.type && rooms.every((r) => r.type === rooms[0]!.type)
 
 const isOver = (r: CampusRoom) => r.beds !== null && r.students > r.beds
 
-/** How many beds a room, a row of rooms or a whole floor has. */
-function SetBeds({ blockId, start, onDone }: { blockId: string; start: string; onDone: () => void }) {
-  const save = useSetBeds(blockId)
-  const [text, setText] = useState(start)
-  const [beds, setBeds] = useState('')
+/** Some blocks count the ground floor as 1, so there 101 is on the ground and 201 on the first. */
+function GroundFloor({ block, rooms, onAsk }: { block: CampusBlock; rooms: CampusRoom[]; onAsk: (ask: Ask) => void }) {
+  const save = useSetGroundFloor(block.id)
+  const numbered = rooms.filter((r) => floorOf(r.number) > 0)
+  if (!numbered.length) return null
+  // Neither, when a sheet or the layout form gave some rooms another floor.
+  const now = ([1, 0] as const).find((first) => numbered.every((r) => r.floor === floorOf(r.number) - 1 + first))
+  const pick = (first: 0 | 1) =>
+    onAsk({
+      title: first === 0 ? t('Is room 101 on the ground floor?') : t('Is room 101 on floor 1?'),
+      body: `${first === 0 ? t('Then 201 is on floor 1, 301 on floor 2, and so on.') : t('Then 201 is on floor 2, 301 on floor 3, and so on.')} ${t('Every floor of {name} is set again this way, also ones you or a sheet set differently. Open requests move with their rooms; past ones stay as they are.', { name: block.name })}`,
+      action: t('Set floors'),
+      run: () => save.mutateAsync(first).then(({ updated }) => toast.success(t('{n} rooms updated', { n: updated }))),
+    })
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+      <span id="ground-floor" className="font-semibold">{t('Room 101 is on:')}</span>
+      <div role="group" aria-labelledby="ground-floor" className="flex gap-2">
+        {([0, 1] as const).map((first) => (
+          <button key={first} type="button" aria-pressed={now === first} disabled={now === first} onClick={() => pick(first)} className={cn('h-9 rounded-full px-3.5 font-semibold transition', now === first ? 'bg-ink text-white' : 'bg-white ring-1 ring-line hover:bg-brand-50')}>
+            {floorName(first)}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Which floors share booking places, and how many places each time slot has. */
+function BookingGroups({ blockId, saved, floors }: { blockId: string; saved: SlotLimit[]; floors: number[] }) {
+  const save = useSaveFloorGroups(blockId)
+  const start = saved.map((g) => ({ from: String(g.minFloor), to: String(g.maxFloor), limit: String(g.maxCapacity) }))
+  const [rows, setRows] = useState(start)
   const [error, setError] = useState('')
-  const { numbers, bad } = parseRooms(text)
+  const set = (i: number, part: Partial<(typeof rows)[number]>) => setRows((all) => all.map((r, at) => (at === i ? { ...r, ...part } : r)))
+  const changed = JSON.stringify(rows) !== JSON.stringify(start)
+
   const submit = (e: FormEvent) => {
     e.preventDefault()
+    const groups = rows.map((r) => ({ minFloor: parseFloor(r.from) ?? -1, maxFloor: parseFloor(r.to) ?? -1, maxCapacity: /^\d{1,3}$/.test(r.limit.trim()) ? Number(r.limit) : 0 }))
+    if (groups.some((g) => g.minFloor < 0 || g.maxFloor < g.minFloor)) return setError(t('Type the floors as numbers, lowest first. The ground floor is 0.'))
+    if (groups.some((g) => g.maxCapacity < 1 || g.maxCapacity > 100)) return setError(t('Pick a limit from 1 to 100.'))
+    const twice = floors.find((f) => groups.filter((g) => g.minFloor <= f && g.maxFloor >= f).length > 1)
+    if (twice !== undefined) return setError(t('{floor} is in two groups.', { floor: floorName(twice) }))
+    const left = floors.find((f) => !groups.some((g) => g.minFloor <= f && g.maxFloor >= f))
+    if (left !== undefined) return setError(t('{floor} has rooms but is in no group.', { floor: floorName(left) }))
+    setError('')
+    save.mutate(groups, { onSuccess: () => toast.success(t('Booking groups saved')), onError: (err) => setError(err.message) })
+  }
+  const box = 'h-10 w-11 min-w-0 px-1 text-center sm:w-14'
+  return (
+    <form onSubmit={submit} className="mt-6">
+      <h3 className="font-bold">{t('Booking groups')}</h3>
+      <p className="text-sm text-muted">{t('Floors in one group share the booking places of each time slot. The ground floor is 0.')}</p>
+      <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+        {rows.map((r, i) => (
+          <li key={i} className="flex items-center gap-1.5 rounded-2xl bg-white p-3 text-sm ring-1 ring-line">
+            <span className="font-semibold">{t('Floors')}</span>
+            <Input aria-label={t('First floor')} inputMode="numeric" maxLength={2} className={box} value={r.from} onChange={(e) => set(i, { from: e.target.value })} />
+            <span className="text-muted">{t('to')}</span>
+            <Input aria-label={t('Last floor')} inputMode="numeric" maxLength={2} className={box} value={r.to} onChange={(e) => set(i, { to: e.target.value })} />
+            <span className="ml-auto text-muted">{t('Limit')}</span>
+            <Input aria-label={t('Bookings in each time slot')} inputMode="numeric" maxLength={3} className={box} value={r.limit} onChange={(e) => set(i, { limit: e.target.value })} />
+            {rows.length > 1 && (
+              <button type="button" aria-label={t('Remove this group')} className="-mr-1 grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-red-50 hover:text-red-600" onClick={() => setRows((all) => all.filter((_, at) => at !== i))}>
+                <X className="size-4" aria-hidden />
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {error && <div className="mt-3"><ErrorNote message={error} /></div>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button type="button" size="sm" variant="secondary" className="w-auto" onClick={() => setRows((all) => [...all, { from: '', to: '', limit: '5' }])}>
+          <Plus className="size-4" aria-hidden />
+          {t('Add group')}
+        </Button>
+        {changed && (
+          <>
+            <Button type="submit" size="sm" className="w-auto" loading={save.isPending}>
+              {t('Save groups')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="w-auto"
+              onClick={() => {
+                setRows(start)
+                setError('')
+              }}
+            >
+              {t('Undo')}
+            </Button>
+          </>
+        )}
+      </div>
+    </form>
+  )
+}
+
+/** Floor, beds and type for one room, a row of rooms or a whole floor. Also how new rooms are added. */
+function LayoutForm({ blockId, start, saved, onDone }: { blockId: string; start: string; saved: CampusRoom[]; onDone: () => void }) {
+  const save = useEditLayout(blockId)
+  const [form, setForm] = useState({ rooms: start, floor: '', beds: '', type: '' })
+  const [confirmed, setConfirmed] = useState(false)
+  const [error, setError] = useState('')
+  const set = (part: Partial<typeof form>) => setForm((f) => ({ ...f, ...part }))
+  const { numbers, bad } = parseRooms(form.rooms)
+  const have = new Set(saved.map((r) => r.number))
+  const missing = numbers.filter((n) => !have.has(n))
+  const types = [...new Set(saved.flatMap((r) => (r.type ? [r.type] : [])))]
+  // An empty block's first list needs no extra tick: there is nothing it could be a mistake against.
+  const addRooms = !saved.length || confirmed
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const floor = parseFloor(form.floor)
+    const beds = form.beds.trim()
+    const type = form.type.trim()
     if (bad.length) return setError(t('Could not read: {list}', { list: bad.join(', ') }))
     if (!numbers.length) return setError(t('Type the room numbers.'))
-    const problem = bedsProblem(beds.trim())
+    const problem = missing.map(roomNumberProblem).find(Boolean) ?? (beds ? bedsProblem(beds) : null)
     if (problem) return setError(problem)
+    if (form.floor.trim() && floor === null) return setError(t('Type a floor number, or G for the ground floor.'))
+    if (missing.length && !addRooms) return setError(t('Some of these rooms are not in this block. Tick the box to add them, or fix the numbers.'))
+    if (!missing.length && floor === null && !beds && !type) return setError(t('Fill in what should change: floor, beds or type.'))
     setError('')
     save.mutate(
-      { numbers, beds: Number(beds) },
+      { numbers, addRooms: missing.length > 0, ...(floor !== null ? { floor } : {}), ...(beds ? { beds: Number(beds) } : {}), ...(type ? { type } : {}) },
       {
-        onSuccess: ({ updated, missing }) => {
-          toast.success(updated === 1 ? t('Saved') : t('{n} rooms updated', { n: updated }))
-          if (missing.length) toast.warning(t('Not in this block, so left out: {list}', { list: missing.slice(0, 10).join(', ') + (missing.length > 10 ? '…' : '') }))
+        onSuccess: ({ created, updated }) => {
+          toast.success([created && t('{n} rooms added', { n: created }), updated && t('{n} rooms updated', { n: updated })].filter(Boolean).join(' · ') || t('Saved'))
           onDone()
         },
         onError: (err) => setError(err.message),
@@ -345,56 +431,40 @@ function SetBeds({ blockId, start, onDone }: { blockId: string; start: string; o
   return (
     <form onSubmit={submit} className="space-y-4">
       <Field label={t('Room numbers')} hint={t('Separate with commas. Use a dash for a whole row of rooms, like 301-320.')}>
-        <Textarea className="font-normal" value={text} onChange={(e) => setText(e.target.value)} placeholder="501-520, 522" />
+        <Textarea autoFocus={!start} className="font-normal" value={form.rooms} onChange={(e) => set({ rooms: e.target.value })} placeholder="101-120, 122, G04" />
       </Field>
-      <Field label={t('Beds in each')} hint={t('Nobody is moved out if a room already has more students.')}>
-        <Input autoFocus inputMode="numeric" maxLength={2} className="font-normal" value={beds} onChange={(e) => setBeds(e.target.value)} placeholder="3" />
-      </Field>
+      {saved.length > 0 && missing.length > 0 && (
+        <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+          <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand-600" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+          <span>
+            <span className="font-semibold">{missing.length === 1 ? t('Add 1 new room') : t('Add {n} new rooms', { n: missing.length })}</span>
+            <span className="block break-words">{t('Not in this block yet: {list}. Tick only if they really exist.', { list: missing.slice(0, 10).join(', ') + (missing.length > 10 ? '…' : '') })}</span>
+          </span>
+        </label>
+      )}
+      <div>
+        <div className="grid grid-cols-[1fr_1fr_2fr] gap-2">
+          <Field label={t('Floor')}>
+            <Input maxLength={8} className="px-3 font-normal" value={form.floor} onChange={(e) => set({ floor: e.target.value })} placeholder="G" />
+          </Field>
+          <Field label={t('Beds')}>
+            <Input inputMode="numeric" maxLength={2} className="px-3 font-normal" value={form.beds} onChange={(e) => set({ beds: e.target.value })} placeholder="3" />
+          </Field>
+          <Field label={t('Room type')}>
+            <Input list="room-types" maxLength={30} className="px-3 font-normal" value={form.type} onChange={(e) => set({ type: e.target.value })} placeholder={t('AC, Non-AC …')} />
+          </Field>
+        </div>
+        <datalist id="room-types">
+          {(types.length ? types : ['AC', 'Non-AC']).map((type) => (
+            <option key={type} value={type} />
+          ))}
+        </datalist>
+        <p className="mt-2 text-xs text-muted">{t('Leave a box empty to keep what is saved. Nobody is moved out if a room already has more students than beds.')}</p>
+      </div>
       {error && <ErrorNote message={error} />}
       <Button type="submit" className="w-full" loading={save.isPending}>
-        {numbers.length > 1 ? t('Set beds for {n} rooms', { n: numbers.length }) : t('Set beds')}
+        {!saved.length ? t('Add rooms') : t('Save changes')}
       </Button>
     </form>
-  )
-}
-
-function AddRooms({ blockId, saved, open, onClose }: { blockId: string; saved: string[]; open: boolean; onClose: () => void }) {
-  const add = useAddRooms(blockId)
-  const [text, setText] = useState('')
-  const [beds, setBeds] = useState('')
-  const { numbers, bad } = parseRooms(text)
-  const problem = (bad.length > 0 && t('Could not read: {list}', { list: bad.join(', ') })) || numbers.map(roomChecker(saved)).find(Boolean) || (beds.trim() && bedsProblem(beds.trim()))
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    if (!numbers.length || problem) return
-    add.mutate({ numbers, ...(beds.trim() ? { beds: Number(beds) } : {}) }, {
-      onSuccess: ({ created, skipped }) => {
-        toast.success(skipped ? t('{n} rooms added, {skipped} were already there', { n: created, skipped }) : t('{n} rooms added', { n: created }))
-        setText('')
-        setBeds('')
-        onClose()
-      },
-    })
-  }
-  return (
-    <FormSheet open={open} title={t('Add rooms')} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-4">
-        <Field label={t('Room numbers')} hint={t('Separate with commas. Use a dash for a whole row of rooms, like 301-320.')}>
-          <Textarea autoFocus className="font-normal" value={text} onChange={(e) => setText(e.target.value)} placeholder="301-320, 322, G04" />
-        </Field>
-        <p className="text-sm text-muted">
-          {saved.length
-            ? `${floorsText(saved)} ${t('Only rooms between the first and last room of each floor can be added.')}`
-            : t('Type every floor with its real first and last room. This list decides which rooms the block can have; others are refused later.')}
-        </p>
-        <Field label={t('Beds in each (optional)')}>
-          <Input inputMode="numeric" maxLength={2} className="font-normal" value={beds} onChange={(e) => setBeds(e.target.value)} placeholder="3" />
-        </Field>
-        {problem ? <ErrorNote message={problem} /> : add.error && <ErrorNote message={add.error.message} />}
-        <Button type="submit" className="w-full" disabled={!numbers.length || !!problem} loading={add.isPending}>
-          {numbers.length > 1 ? t('Add {n} rooms', { n: numbers.length }) : t('Add rooms')}
-        </Button>
-      </form>
-    </FormSheet>
   )
 }
