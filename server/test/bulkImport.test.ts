@@ -12,7 +12,7 @@ const row = (n: number, extra: object = {}) => ({
   regNo: `99BCE${String(n).padStart(4, '0')}`,
   email: `bulk${n}@vitstudent.ac.in`,
   name: `Student ${letters(n)}`,
-  block: 'T',
+  block: 'MH T',
   room: String(1701 + (n % 40)),
   ...extra,
 });
@@ -40,8 +40,8 @@ describe('Superadmin bulk student import', () => {
   beforeEach(async () => {
     await resetDb(prisma);
     headers = await authHeadersForUser(prisma, (await createStaff(prisma, { role: 'SUPERADMIN', username: 'bulkdir' })).id);
-    const rooms = Array.from({ length: 40 }, (_, i) => ({ block: 'T', number: String(1701 + i) }));
-    const res = await sendRooms([...rooms, { block: 'T-block', number: '1801' }], true);
+    const rooms = Array.from({ length: 40 }, (_, i) => ({ block: 'MH T', number: String(1701 + i) }));
+    const res = await sendRooms([...rooms, { block: 'MH-T-block', number: '1801' }], true);
     expect(res).toEqual({ created: 41, updated: 0, skipped: 0, failed: [] });
   });
 
@@ -49,14 +49,14 @@ describe('Superadmin bulk student import', () => {
     (await app.inject({ method: 'POST', url: '/superadmin/rooms/import', headers, payload: { rows, addBlocks } })).json();
 
   it('adds new blocks from a rooms file only when asked, and never reopens a closed one', async () => {
-    const rows = [{ block: 'u', number: '101' }, { block: 'V-block', number: '101' }];
+    const rows = [{ block: 'lh u', number: '101' }, { block: 'MH V-block', number: '101' }];
     expect((await sendRooms(rows)).failed).toHaveLength(2);
     expect(await prisma.block.count()).toBe(1);
-    await prisma.block.create({ data: { name: 'V', closedAt: new Date() } });
-    expect(await sendRooms(rows, true)).toEqual({ created: 1, updated: 0, skipped: 0, failed: [{ row: 2, reason: 'There is no open block V' }] });
-    const res = await send([row(1, { block: 'V', room: '101' }), row(2, { room: '1999' }), row(3, { block: 'U block', room: '101' })]);
+    await prisma.block.create({ data: { name: 'MH V', closedAt: new Date() } });
+    expect(await sendRooms(rows, true)).toEqual({ created: 1, updated: 0, skipped: 0, failed: [{ row: 2, reason: 'There is no open block MH V' }] });
+    const res = await send([row(1, { block: 'MH V', room: '101' }), row(2, { room: '1999' }), row(3, { block: 'LH U block', room: '101' })]);
     expect(res.succeeded).toBe(1);
-    expect(res.failed.map((f: { reason: string }) => f.reason)).toEqual(['There is no open block V', 'There is no room 1999 in block T']);
+    expect(res.failed.map((f: { reason: string }) => f.reason)).toEqual(['There is no open block MH V', 'There is no room 1999 in block MH T']);
   });
 
   const send = async (rows: object[]) => {
@@ -75,11 +75,11 @@ describe('Superadmin bulk student import', () => {
   });
 
   it('fills in the hostel details when the student signs in with Google', async () => {
-    await send([row(1, { email: 'Asha.2026@vitstudent.ac.in', name: 'Asha Nair', block: 't', room: '1705' })]);
+    await send([row(1, { email: 'Asha.2026@vitstudent.ac.in', name: 'Asha Nair', block: 'mh t', room: '1705' })]);
     const login = await app.inject({ method: 'POST', url: '/auth/google', payload: { idToken: 'asha.2026@vitstudent.ac.in', client: 'android' } });
     expect(login.json().profileStatus).toBe('VERIFIED');
     const me = await app.inject({ method: 'GET', url: '/me', headers: { authorization: `Bearer ${login.json().token}` } });
-    expect(me.json()).toMatchObject({ name: 'Asha Nair', profile: { blockName: 'T', roomNumber: '1705', status: 'VERIFIED' } });
+    expect(me.json()).toMatchObject({ name: 'Asha Nair', profile: { blockName: 'MH T', roomNumber: '1705', status: 'VERIFIED' } });
 
     const other = await app.inject({ method: 'POST', url: '/auth/google', payload: { idToken: 'notlisted@vitstudent.ac.in', client: 'android' } });
     expect(other.json().profileStatus).toBe('NONE');

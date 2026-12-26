@@ -38,6 +38,17 @@ export type TransitionActor =
   | { type: 'SUPERVISOR'; userId: string; blockId: string }
   | { type: 'SYSTEM' };
 
+/**
+ * Requests a student may see: their room's, whoever in it asked, and corridor ones they made.
+ * One with no student left is from before the last year-end, and none of the new student's business.
+ */
+export const ofStudent = (roomId: string, userId: string) => ({
+  OR: [{ roomId, createdById: { not: null } }, { roomId: null, createdById: userId }],
+});
+/** The same rule, for a request that is already loaded. */
+const isOf = (r: { roomId: string | null; createdById: string | null }, student: { roomId: string; userId: string }) =>
+  r.createdById !== null && (r.roomId === null ? r.createdById === student.userId : r.roomId === student.roomId);
+
 const SLOT_DAYS_AHEAD = 7;
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
@@ -325,9 +336,7 @@ export async function transition(
       const requestBlockId = existing.blockId ?? existing.room?.blockId;
 
       if (actor.type === 'STUDENT') {
-        const ownsRoom = existing.roomId !== null && existing.roomId === actor.roomId;
-        const ownsCorridor = existing.roomId === null && existing.createdById === actor.userId;
-        if (!ownsRoom && !ownsCorridor) {
+        if (!isOf(existing, actor)) {
           throw Errors.notFound('Request not found');
         }
       }
@@ -586,9 +595,7 @@ export async function moveToBackup(
       const existing = await tx.request.findUnique({ where: { id: requestId } });
       if (!existing) throw Errors.notFound('Request not found');
       if (actor.type === 'STUDENT') {
-        const ownsRoom = existing.roomId !== null && existing.roomId === actor.roomId;
-        const ownsCorridor = existing.roomId === null && existing.createdById === actor.userId;
-        if (!ownsRoom && !ownsCorridor) throw Errors.notFound('Request not found');
+        if (!isOf(existing, actor)) throw Errors.notFound('Request not found');
       }
       if (!existing.backupSlotDate || !existing.backupSlotStart) {
         throw Errors.conflict('NO_BACKUP_SLOT', 'This request has no backup slot left');
@@ -673,9 +680,7 @@ export async function releaseBackup(
     const existing = await tx.request.findUnique({ where: { id: requestId } });
     if (!existing) throw Errors.notFound('Request not found');
     if (actor.type === 'STUDENT') {
-      const ownsRoom = existing.roomId !== null && existing.roomId === actor.roomId;
-      const ownsCorridor = existing.roomId === null && existing.createdById === actor.userId;
-      if (!ownsRoom && !ownsCorridor) throw Errors.notFound('Request not found');
+      if (!isOf(existing, actor)) throw Errors.notFound('Request not found');
     }
     if (existing.status !== 'CLEANING_DONE') {
       throw Errors.conflict('INVALID_TRANSITION', `Cannot release the backup of a ${existing.status} request`);

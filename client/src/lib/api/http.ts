@@ -1,5 +1,5 @@
+import { blockLabel, floorName, isHostel } from '@/lib/blocks'
 import type {
-  AuditLogItem,
   Block,
   Campus,
   RemoveOutcome,
@@ -7,11 +7,11 @@ import type {
   DirectorOverview,
   ImportResult,
   StudentAccount,
-  StudentImportSummary,
+  ImportSummary,
   SupervisorAccount,
   CleaningRequest,
   Feedback,
-  FloorGroupConfig,
+  FloorGroup,
   FreeTime,
   Insights,
   ManagedUser,
@@ -31,6 +31,7 @@ import type {
   TimeSlotConfig,
   RoomUsage,
 } from '@/lib/types'
+import { t } from '@/lib/i18n'
 import { ApiError, type Api } from './types'
 
 // Talks to Sohum's Fastify backend (/server in the repo). Shapes follow server/openapi.json.
@@ -71,7 +72,7 @@ interface ApiMe {
   mustChangePassword: boolean
   block: { id: string; name: string } | null
   blocks?: { id: string; name: string }[]
-  profile: { roomId: string; blockId: string; blockName: string; roomNumber: string; status: Student['profileStatus']; confirmed?: boolean; regNo?: string | null } | null
+  profile: { roomId: string; blockId: string; blockName: string; roomNumber: string; floor?: number; status: Student['profileStatus']; confirmed?: boolean; regNo?: string | null } | null
 }
 
 interface ApiStaffLogin {
@@ -82,9 +83,10 @@ interface ApiRequest {
   id: string
   blockId?: string | null
   roomId: string | null
-  createdById: string
+  createdById: string | null
   serviceType?: ServiceType
   floor?: number
+  floorGroup?: FloorGroup | null
   slotDate?: string | null
   slotStart?: string | null
   slotEnd?: string | null
@@ -235,16 +237,14 @@ function toFreeTime(preferredTime: string | null, until: string | null): FreeTim
   return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, from, to }
 }
 
-/** Single-letter block names ("A") read better as "A-block", like the mock. */
-const blockLabel = (name: string) => (/^[A-Z0-9]{1,3}$/i.test(name) ? `${name.toUpperCase()}-block` : name)
-
 // Who is signed in, so request rows can carry block, room and name the backend leaves out.
 let current: Session | null = null
 
-/** `?blockId=…` (or `&blockId=…`) for the Director's block filter; nothing for "all blocks". */
-/** `days=7` or `from=...&to=...`, plus the block when one is picked. */
-const rangeQs = (range: ReportRange, blockId?: string) =>
-  new URLSearchParams({ ...('from' in range ? { from: range.from, to: range.to } : { days: String(range.days) }), ...(blockId ? { blockId } : {}) }).toString()
+/** The Superadmin's block filter: one block, every MH or LH block, or nothing for all of them. */
+const scopeOf = (picked?: string): Record<string, string> => (isHostel(picked) ? { hostel: picked } : picked ? { blockId: picked } : {})
+/** `days=7` or `from=...&to=...`, plus the block or hostel when one is picked. */
+const rangeQs = (range: ReportRange, picked?: string) =>
+  new URLSearchParams({ ...('from' in range ? { from: range.from, to: range.to } : { days: String(range.days) }), ...scopeOf(picked) }).toString()
 const blockQs = (blockId: string | undefined, sep: '?' | '&') => (blockId ? `${sep}blockId=${encodeURIComponent(blockId)}` : '')
 
 /** A booked slot as a free time; the server sends the date as midnight UTC. */
@@ -263,7 +263,7 @@ function toRequest(r: ApiRequest): CleaningRequest {
     studentId: r.createdById,
     studentName: student?.name ?? null,
     blockId: r.blockId ?? current?.user.blockId ?? '',
-    roomNo: r.roomNumber ?? (r.serviceType === 'CORRIDOR_CLEANING' ? `Floor ${r.floor ?? 1}` : student?.roomNo ?? ''),
+    roomNo: r.roomNumber ?? (r.serviceType === 'CORRIDOR_CLEANING' ? floorName(r.floor ?? 1) : student?.roomNo ?? ''),
     serviceType: r.serviceType ?? 'ROOM_CLEANING',
     floor: r.floor ?? 1,
     slotDate: r.slotDate ?? null,
@@ -290,6 +290,7 @@ function toRequest(r: ApiRequest): CleaningRequest {
     closeReason: r.closeReason,
     feedbackCount: r.feedbackCount ?? 0,
     roomUsage: r.roomUsage ?? null,
+    floorGroup: r.floorGroup ?? null,
   }
 }
 
@@ -310,6 +311,7 @@ function toSession(me: ApiMe): Session {
         profileStatus: me.profile?.status ?? null,
         regNo: me.profile?.regNo ?? null,
         roomId: me.profile?.roomId ?? null,
+        floor: me.profile?.floor ?? null,
         detailsConfirmed: me.profile?.confirmed,
       },
     }
@@ -360,6 +362,10 @@ const toFeedback = (f: ApiFeedback): Feedback => ({
   message: f.body,
   createdAt: f.createdAt,
 })
+
+/** Checking has its own address, so a server that doesn't know it refuses instead of saving. */
+const sendRows = <T extends ImportSummary>(what: string, rows: object[], check?: object) =>
+  call<T>(`/superadmin/${what}/import${check ? '/check' : ''}`, { method: 'POST', body: { rows, ...check } })
 
 const DEV_LOGIN = import.meta.env.VITE_DEV_LOGIN === 'true'
 
@@ -423,8 +429,8 @@ export const httpApi: Api = {
   },
 
   async blockNames() {
-    const { items } = await call<{ items: string[] }>('/blocks/names')
-    return items
+    const { items, usernames } = await call<{ items: string[]; usernames?: Record<string, string> }>('/blocks/names')
+    return { items, usernames: usernames ?? {} }
   },
 
   async getTimetable() {
@@ -521,13 +527,13 @@ export const httpApi: Api = {
   supervisorInsights: (_token, range, blockId) => call<Insights>(`/superadmin/insights?${rangeQs(range, blockId)}`),
   supervisorAnalytics: (_token, range, blockId) => call<OperationsAnalytics>(`/superadmin/operations-analytics?${rangeQs(range, blockId)}`),
   async supervisorReport(_token, range, blockId) {
-    const { items } = await call<{ items: (ApiRequest & { studentName: string; blockName: string; cleanerName: string | null })[] }>(
+    const { items } = await call<{ items: (ApiRequest & { studentName: string | null; blockName: string; cleanerName: string | null })[] }>(
       `/superadmin/report?${rangeQs(range, blockId)}`,
     )
     return items.map((r) => ({ ...toRequest(r), studentName: r.studentName, blockName: r.blockName, assignedCleanerName: r.cleanerName }))
   },
 
-  directorOverview: (_token, range) => call<DirectorOverview>(`/director/overview?${rangeQs(range)}`),
+  directorOverview: (_token, range, hostel) => call<DirectorOverview>(`/director/overview?${rangeQs(range, hostel)}`),
 
   async supervisors() {
     const { items } = await call<Page<SupervisorAccount>>('/admin/supervisors')
@@ -544,11 +550,14 @@ export const httpApi: Api = {
   async superadminStudents(_token, params = {}) {
     const qs = new URLSearchParams()
     if (params.q) qs.set('q', params.q)
-    if (params.blockId) qs.set('blockId', params.blockId)
+    for (const [key, value] of Object.entries(scopeOf(params.blockId))) qs.set(key, value)
     if (params.noRoom) qs.set('noRoom', 'true')
+    if (params.roomId) qs.set('roomId', params.roomId)
     if (params.page) qs.set('page', String(params.page))
     if (params.pageSize) qs.set('pageSize', String(params.pageSize))
     const page = await call<{ items: StudentAccount[]; page: number; pageSize: number; total: number }>(`/superadmin/students?${qs.toString()}`)
+    // An older server ignores the room and sends everyone.
+    if (params.roomId && page.items.some((s) => s.roomId !== params.roomId)) throw new ApiError(t('The CleanVIT server is older than this page and cannot show who lives in a room yet.'), 404)
     return { ...page, items: page.items.map((s) => ({ ...s, blockName: s.blockName && blockLabel(s.blockName) })) }
   },
   superadminCreateStudent: (_token, input) => call<StudentAccount>('/superadmin/students', { method: 'POST', body: input }),
@@ -556,7 +565,15 @@ export const httpApi: Api = {
   async superadminDeleteStudent(_token, id) {
     return (await call<{ outcome: RemoveOutcome }>(`/superadmin/students/${id}`, { method: 'DELETE' })).outcome
   },
-  superadminImportStudents: (_token, rows) => call<StudentImportSummary>('/superadmin/students/import', { method: 'POST', body: { rows } }),
+  async allStudents() {
+    const { items } = await call<{ items: Awaited<ReturnType<Api['allStudents']>> }>('/superadmin/students/export')
+    return items.map((s) => ({ ...s, blockName: s.blockName && blockLabel(s.blockName) }))
+  },
+  yearEnd: () => call('/superadmin/year-end'),
+  endYear: (_token, students) => call('/superadmin/year-end', { method: 'POST', body: { students } }),
+  superadminImportStudents: (_token, rows, check) => sendRows('students', rows, check),
+  importStaff: (_token, rows, check) => sendRows('staff', rows, check),
+  importSupervisors: (_token, rows, check) => sendRows('supervisors', rows, check),
 
   async superadminSupervisors() {
     const { items } = await call<Page<SupervisorAccount>>('/superadmin/supervisors')
@@ -592,12 +609,18 @@ export const httpApi: Api = {
     await call(`/superadmin/blocks/${id}/reopen`, { method: 'POST' })
   },
   blockRooms: (_token, blockId) => call(`/superadmin/blocks/${blockId}/rooms`),
-  addRooms: (_token, blockId, numbers, beds) => call(`/superadmin/blocks/${blockId}/rooms`, { method: 'POST', body: { numbers, beds } }),
-  setBeds: (_token, blockId, numbers, beds) => call(`/superadmin/blocks/${blockId}/beds`, { method: 'PUT', body: { numbers, beds } }),
+  editLayout: (_token, blockId, layout) => call(`/superadmin/blocks/${blockId}/layout`, { method: 'PUT', body: layout }),
+  setGroundFloor: (_token, blockId, floorOf101) => call(`/superadmin/blocks/${blockId}/ground-floor`, { method: 'PUT', body: { floorOf101 } }),
+  async saveFloorGroups(_token, blockId, groups) {
+    await call(`/superadmin/blocks/${blockId}/floor-groups`, { method: 'PUT', body: { groups } })
+  },
   async deleteRoom(_token, id) {
     await call(`/superadmin/rooms/${id}`, { method: 'DELETE' })
   },
-  campusImportRooms: (_token, rows, addBlocks) => call('/superadmin/rooms/import', { method: 'POST', body: { rows, addBlocks } }),
+  async campusImportRooms(_token, rows, options, check) {
+    const { skipped, ...res } = await call<Omit<ImportSummary, 'unchanged'> & { skipped: number }>(`/superadmin/rooms/import${check ? '/check' : ''}`, { method: 'POST', body: { rows, ...options } })
+    return { ...res, unchanged: skipped }
+  },
 
   assignRequest: async (_token, id, worker) =>
     toRequest(
@@ -624,13 +647,6 @@ export const httpApi: Api = {
     call('/superadmin/cleaners', { method: 'POST', body: input }),
   superadminToggleUser: (_token, id, isActive) =>
     call(`/superadmin/users/${id}/status`, { method: 'PATCH', body: { isActive } }),
-  async superadminFloorGroups(_token, blockId) {
-    const qs = blockId ? `?blockId=${encodeURIComponent(blockId)}` : ''
-    const { items } = await call<Page<FloorGroupConfig>>(`/superadmin/floor-groups${qs}`)
-    return items
-  },
-  superadminUpsertFloorGroup: (_token, input) =>
-    call('/superadmin/floor-groups', { method: 'PUT', body: input }),
   async superadminTimeSlots() {
     const { items } = await call<Page<TimeSlotConfig>>('/superadmin/time-slots')
     return items
@@ -638,9 +654,9 @@ export const httpApi: Api = {
   superadminUpsertTimeSlot: (_token, input) =>
     call('/superadmin/time-slots', { method: 'PUT', body: input }),
   superadminAnalytics: () => call<SuperadminAnalytics>('/superadmin/analytics'),
-  async superadminAuditLogs() {
-    const { items } = await call<Page<AuditLogItem>>('/superadmin/audit-logs')
-    return items
+  superadminAuditLogs(_token, { q, kind, before } = {}) {
+    const qs = new URLSearchParams({ ...(q ? { q } : {}), ...(kind ? { kind } : {}), ...(before ? { before } : {}) }).toString()
+    return call(`/superadmin/audit-logs${qs && `?${qs}`}`)
   },
 
   async getFeedback(_token, id) {

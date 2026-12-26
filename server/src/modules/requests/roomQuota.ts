@@ -14,7 +14,8 @@ export function istYear(now = new Date()): { year: number; start: Date } {
 
 /**
  * Room cleaning requests for this room this year. Cancelled ones don't count (nobody came);
- * dustbin and corridor requests are not room cleaning.
+ * dustbin and corridor requests are not room cleaning. Nor do last year's students' use up the new ones':
+ * those have no student any more.
  */
 export async function roomCleaningsThisYear(
   db: PrismaClient | Prisma.TransactionClient,
@@ -23,7 +24,7 @@ export async function roomCleaningsThisYear(
 ): Promise<{ year: number; used: number; limit: number }> {
   const { year, start } = istYear(now);
   const used = await db.request.count({
-    where: { roomId, serviceType: 'ROOM_CLEANING', createdAt: { gte: start }, status: { not: 'CANCELLED' } },
+    where: { roomId, createdById: { not: null }, serviceType: 'ROOM_CLEANING', createdAt: { gte: start }, status: { not: 'CANCELLED' } },
   });
   return { year, used, limit: YEARLY_ROOM_CLEANING_LIMIT };
 }

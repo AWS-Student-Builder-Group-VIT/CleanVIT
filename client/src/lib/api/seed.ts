@@ -1,26 +1,21 @@
+import { blockUsername } from '@/lib/blocks'
 import type { Block, Student } from '@/lib/types'
 
 // Demo data for the in-browser mock API only. The real backend uses Yash's seed script
 // and stores bcrypt hashes, never plain passwords.
 
 export const SEED_BLOCKS: Block[] = [
-  { id: 'A', name: 'A-block' },
-  { id: 'B', name: 'B-block' },
-  { id: 'C', name: 'C-block' },
-  { id: 'D', name: 'D-block' },
-  { id: 'G', name: 'G-block' },
-  { id: 'J', name: 'J-block' },
-  { id: 'M', name: 'M-block' },
-  { id: 'Q', name: 'Q-block' },
-  { id: 'R', name: 'R-block' },
-  { id: 'T', name: 'T-block' },
+  ...['A', 'B', 'C', 'D', 'G', 'J', 'M', 'Q', 'R', 'T'].map((id) => ({ id, name: `MH ${id}` })),
+  ...['A', 'B'].map((id) => ({ id: `LH-${id}`, name: `LH ${id}` })),
 ]
+/** Demo blocks where, like in the real one, 101 is on the ground floor. */
+export const SEED_GROUND_IS_1 = ['J']
 
 export const DEMO_SUPERVISOR_PASSWORD = 'clean123'
 
 export const SEED_SUPERVISORS = SEED_BLOCKS.map((b) => ({
   id: `sup-${b.id.toLowerCase()}`,
-  username: `sup${b.id}`, // same as the real database: supA, supB …
+  username: blockUsername(b.id), // like the real database: supA, supB …; newer blocks have the hostel in it: supLHA
   name: `${b.name} supervisor`,
   blockId: b.id,
   password: DEMO_SUPERVISOR_PASSWORD,
@@ -73,16 +68,16 @@ export function getFloorGroup(floor: number): { name: string; minFloor: number; 
 }
 
 export const SEED_STUDENTS: Student[] = [
-  { id: 'stu-rahul', name: 'Rahul Kumar', email: 'rahul.kumar2022@vitstudent.ac.in', blockId: 'A', roomNo: '418', profileStatus: 'VERIFIED' },
-  { id: 'stu-arjun', name: 'Arjun Mehta', email: 'arjun.mehta2023@vitstudent.ac.in', blockId: 'A', roomNo: '105', profileStatus: 'VERIFIED' },
-  { id: 'stu-sahil', name: 'Sahil Rao', email: 'sahil.rao2022@vitstudent.ac.in', blockId: 'A', roomNo: '312', profileStatus: 'VERIFIED' },
-  { id: 'stu-kabir', name: 'Kabir Singh', email: 'kabir.singh2024@vitstudent.ac.in', blockId: 'B', roomNo: '207', profileStatus: 'VERIFIED' },
-  { id: 'stu-dev', name: 'Dev Sharma', email: 'dev.sharma2023@vitstudent.ac.in', blockId: 'B', roomNo: '512', profileStatus: 'VERIFIED' },
-  { id: 'stu-nikhil', name: 'Nikhil Iyer', email: 'nikhil.iyer2022@vitstudent.ac.in', blockId: 'C', roomNo: '1104', profileStatus: 'VERIFIED' },
+  { id: 'stu-rahul', name: 'Rahul Kumar', email: 'rahul.kumar2022@vitstudent.ac.in', regNo: '22BCE9001', blockId: 'A', roomNo: '418', profileStatus: 'VERIFIED' },
+  { id: 'stu-arjun', name: 'Arjun Mehta', email: 'arjun.mehta2023@vitstudent.ac.in', regNo: '23BCE9002', blockId: 'A', roomNo: '105', profileStatus: 'VERIFIED' },
+  { id: 'stu-sahil', name: 'Sahil Rao', email: 'sahil.rao2022@vitstudent.ac.in', regNo: '22BCE9003', blockId: 'A', roomNo: '312', profileStatus: 'VERIFIED' },
+  { id: 'stu-kabir', name: 'Kabir Singh', email: 'kabir.singh2024@vitstudent.ac.in', regNo: '24BCE9004', blockId: 'B', roomNo: '207', profileStatus: 'VERIFIED' },
+  { id: 'stu-dev', name: 'Dev Sharma', email: 'dev.sharma2023@vitstudent.ac.in', regNo: '23BCE9005', blockId: 'B', roomNo: '512', profileStatus: 'VERIFIED' },
+  { id: 'stu-nikhil', name: 'Nikhil Iyer', email: 'nikhil.iyer2022@vitstudent.ac.in', regNo: '22BCE9006', blockId: 'C', roomNo: '1104', profileStatus: 'VERIFIED' },
   // New students waiting for the warden to approve their room (Approvals page).
-  { id: 'stu-aarav', name: 'Aarav Sharma', email: 'aarav.sharma2025@vitstudent.ac.in', blockId: 'Q', roomNo: '305', profileStatus: 'VERIFIED' },
-  { id: 'stu-aman', name: 'Aman Verma', email: 'aman.verma2025@vitstudent.ac.in', blockId: 'A', roomNo: '221', profileStatus: 'PENDING_APPROVAL' },
-  { id: 'stu-rohan', name: 'Rohan Das', email: 'rohan.das2025@vitstudent.ac.in', blockId: 'C', roomNo: '903', profileStatus: 'PENDING_APPROVAL' },
+  { id: 'stu-aarav', name: 'Aarav Sharma', email: 'aarav.sharma2025@vitstudent.ac.in', regNo: '25BCE9007', blockId: 'Q', roomNo: '305', profileStatus: 'VERIFIED' },
+  { id: 'stu-aman', name: 'Aman Verma', email: 'aman.verma2025@vitstudent.ac.in', regNo: '25BCE9008', blockId: 'A', roomNo: '221', profileStatus: 'PENDING_APPROVAL' },
+  { id: 'stu-rohan', name: 'Rohan Das', email: 'rohan.das2025@vitstudent.ac.in', regNo: '25BCE9009', blockId: 'C', roomNo: '903', profileStatus: 'PENDING_APPROVAL' },
 ]
 
 // Each floor has two wings, each with its own shared washroom, so a washroom request says which.

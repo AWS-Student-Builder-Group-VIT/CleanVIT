@@ -25,17 +25,20 @@ export function registerBlockRoutes(app: FastifyInstance, prisma: PrismaClient):
     {
       schema: {
         tags: ['Blocks'],
-        summary: 'Names of the open hostel blocks, for the sign-in page',
-        response: { 200: z.object({ items: z.array(z.string()) }) },
+        summary: 'Names of the open hostel blocks, for the sign-in page, and the username each block button signs in with',
+        response: { 200: z.object({ items: z.array(z.string()), usernames: z.record(z.string()) }) },
       },
     },
     async () => {
       const rows = await prisma.block.findMany({
         where: { closedAt: null },
         orderBy: { name: 'asc' },
-        select: { name: true },
+        select: { name: true, supervisorUsername: true },
       });
-      return { items: rows.map((b) => b.name) };
+      return {
+        items: rows.map((b) => b.name),
+        usernames: Object.fromEntries(rows.flatMap((b) => (b.supervisorUsername ? [[b.name, b.supervisorUsername]] : []))),
+      };
     },
   );
 

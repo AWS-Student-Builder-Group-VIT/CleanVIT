@@ -345,8 +345,8 @@ describe('Phase 2: Feedback, Full Lifecycle, Admin, Imports, and Auto-Close', ()
 
     // Idempotent room import
     const roomRows = [
-      { block: 'C', number: '301' },
-      { block: 'C', number: '302' },
+      { block: 'MH C', number: '301' },
+      { block: 'MH C', number: '302' },
     ];
     const impR1 = await app.inject({
       method: 'POST',
@@ -371,7 +371,7 @@ describe('Phase 2: Feedback, Full Lifecycle, Admin, Imports, and Auto-Close', ()
         regNo: '24BCE9999',
         email: 'imported.2024@vitstudent.ac.in',
         name: 'Imported Student',
-        block: 'C',
+        block: 'MH C',
         room: '301',
       },
     ];
@@ -402,7 +402,7 @@ describe('Phase 2: Feedback, Full Lifecycle, Admin, Imports, and Auto-Close', ()
 
     // Room change request -> approve
     const room302 = await prisma.room.findFirstOrThrow({
-      where: { number: '302', block: { name: 'C' } },
+      where: { number: '302', block: { name: 'MH C' } },
     });
     const rcRes = await app.inject({
       method: 'POST',

@@ -1,13 +1,14 @@
+import type { Hostel } from '@/lib/blocks'
 import { t } from '@/lib/i18n'
 import type {
-  AuditLogItem,
+  ActivityPage,
+  ActivityQuery,
   Block,
   Campus,
   CampusRoom,
   NewBlock,
   RemoveOutcome,
   RoomImportRow,
-  RoomImportSummary,
   StaffInput,
   StaffMember,
   Student,
@@ -16,13 +17,17 @@ import type {
   DirectorOverview,
   ImportResult,
   ReportRange,
-  StudentAccount,
+  StudentAccount, StudentExport, YearEnd,
   StudentImportRow,
-  StudentImportSummary,
+  ImportSummary,
+  NewPassword,
+  StaffImportRow,
+  SupervisorImportRow,
   SupervisorAccount,
   CleaningRequest,
   Feedback,
-  FloorGroupConfig,
+  FloorGroup,
+  RoomLayout,
   Insights,
   ManagedUser,
   NewRequestInput,
@@ -64,8 +69,8 @@ export interface Api {
   logout(token: string): Promise<void>
 
   getBlocks(): Promise<Block[]>
-  /** Short names of the open blocks ("A"), for the sign-in page: works signed out. */
-  blockNames(): Promise<string[]>
+  /** Names of the open blocks ("MH A") and what each one's button signs in with. Works signed out. */
+  blockNames(): Promise<{ items: string[]; usernames: Record<string, string> }>
   getTimetable(token: string): Promise<StudentTimetable | null>
   importTimetable(token: string, input: { sourceText: string; semester?: string }): Promise<StudentTimetable>
   saveTimetableEntries(token: string, entries: TimetableEntryInput[]): Promise<StudentTimetable>
@@ -96,6 +101,7 @@ export interface Api {
   cleanerComplete(token: string, id: string): Promise<CleaningRequest>
 
   /**
+   * On these, `blockId` can also be MH or LH, for every block of that hostel.
    * Every request in the supervisor's block, pending first (oldest first), then newest.
    * The Superadmin gets every block, or one when `blockId` is given.
    */
@@ -115,7 +121,7 @@ export interface Api {
   supervisorReport(token: string, range: ReportRange, blockId?: string): Promise<CleaningRequest[]>
 
   /** Superadmin: every block side by side. */
-  directorOverview(token: string, range: ReportRange): Promise<DirectorOverview>
+  directorOverview(token: string, range: ReportRange, hostel?: Hostel): Promise<DirectorOverview>
 
   /** Superadmin only: supervisor accounts, students, and bulk imports. */
   supervisors(token: string): Promise<SupervisorAccount[]>
@@ -125,11 +131,22 @@ export interface Api {
   importStudents(token: string, rows: StudentImportRow[]): Promise<ImportResult>
   importRooms(token: string, rows: { block: string; number: string }[]): Promise<ImportResult>
 
-  superadminStudents(token: string, params?: { q?: string; blockId?: string; noRoom?: boolean; page?: number; pageSize?: number }): Promise<{ items: StudentAccount[]; page: number; pageSize: number; total: number }>
+  superadminStudents(token: string, params?: { q?: string; blockId?: string; noRoom?: boolean; roomId?: string; page?: number; pageSize?: number }): Promise<{ items: StudentAccount[]; page: number; pageSize: number; total: number }>
   superadminCreateStudent(token: string, input: { name: string; email: string; regNo?: string; block: string; room: string }): Promise<StudentAccount>
   superadminUpdateStudent(token: string, id: string, input: { name?: string; email?: string; regNo?: string; block?: string; room?: string; isActive?: boolean }): Promise<StudentAccount>
   superadminDeleteStudent(token: string, id: string): Promise<RemoveOutcome>
-  superadminImportStudents(token: string, rows: StudentImportRow[]): Promise<StudentImportSummary>
+  allStudents(token: string): Promise<StudentExport[]>
+  /** What ending the year would remove. */
+  yearEnd(token: string): Promise<YearEnd>
+  /** Removes every student for good. `students` is how many the person saw and typed; any other number is refused. */
+  endYear(token: string, students: number): Promise<YearEnd>
+  /**
+   * The imports. With `check` nothing is saved: they say what would happen, as if the rooms or
+   * blocks in it were already there.
+   */
+  superadminImportStudents(token: string, rows: StudentImportRow[], check?: { rooms: { block: string; number: string; beds: string }[] }): Promise<ImportSummary>
+  importStaff(token: string, rows: StaffImportRow[], check?: { blocks: string[] }): Promise<ImportSummary>
+  importSupervisors(token: string, rows: SupervisorImportRow[], check?: { blocks: string[] }): Promise<ImportSummary & { passwords: NewPassword[] }>
 
   superadminSupervisors(token: string): Promise<SupervisorAccount[]>
   superadminCreateSupervisor(token: string, input: { name: string; username: string; email?: string; blockIds: string[] }): Promise<SupervisorAccount & { temporaryPassword: string }>
@@ -148,23 +165,23 @@ export interface Api {
   deleteBlock(token: string, id: string): Promise<'deleted' | 'closed'>
   reopenBlock(token: string, id: string): Promise<void>
   blockRooms(token: string, blockId: string): Promise<{ rooms: CampusRoom[]; limits: SlotLimit[] }>
-  addRooms(token: string, blockId: string, numbers: string[], beds?: number): Promise<{ created: number; skipped: number }>
-  /** `missing`: rooms typed that this block does not have. */
-  setBeds(token: string, blockId: string, numbers: string[], beds: number): Promise<{ updated: number; missing: string[] }>
+  editLayout(token: string, blockId: string, layout: RoomLayout): Promise<{ created: number; updated: number }>
+  /** Sets every floor again from the room numbers, with 101 on the ground (0) or first (1) floor. */
+  setGroundFloor(token: string, blockId: string, floorOf101: 0 | 1): Promise<{ updated: number }>
+  /** Replaces all the block's booking groups. */
+  saveFloorGroups(token: string, blockId: string, groups: FloorGroup[]): Promise<void>
   deleteRoom(token: string, id: string): Promise<void>
-  /** `addBlocks` also adds blocks the file names that don't exist yet. */
-  campusImportRooms(token: string, rows: RoomImportRow[], addBlocks: boolean): Promise<RoomImportSummary>
+  /** `addBlocks` also adds blocks the file names that don't exist yet, `extendBlocks` rooms outside a block's floors. */
+  campusImportRooms(token: string, rows: RoomImportRow[], options: { addBlocks: boolean; extendBlocks: boolean }, check?: boolean): Promise<ImportSummary>
 
   /** Superadmin endpoints */
   superadminUsers(token: string, role?: Role): Promise<ManagedUser[]>
   superadminCreateCleaner(token: string, input: { name: string; username: string; blockId?: string | null }): Promise<{ id: string; name: string; username: string | null; temporaryPassword: string }>
   superadminToggleUser(token: string, id: string, isActive: boolean): Promise<{ id: string; isActive: boolean }>
-  superadminFloorGroups(token: string, blockId?: string): Promise<FloorGroupConfig[]>
-  superadminUpsertFloorGroup(token: string, input: Omit<FloorGroupConfig, 'id'>): Promise<FloorGroupConfig>
   superadminTimeSlots(token: string): Promise<TimeSlotConfig[]>
   superadminUpsertTimeSlot(token: string, input: Omit<TimeSlotConfig, 'id'>): Promise<TimeSlotConfig>
   superadminAnalytics(token: string): Promise<SuperadminAnalytics>
-  superadminAuditLogs(token: string): Promise<AuditLogItem[]>
+  superadminAuditLogs(token: string, query?: ActivityQuery): Promise<ActivityPage>
 
   getFeedback(token: string, requestId: string): Promise<Feedback[]>
   postFeedback(token: string, requestId: string, message: string): Promise<Feedback>

@@ -39,7 +39,7 @@ async function resolveAuthorizedRequest(
   }
 
   if (user.role === 'STUDENT') {
-    if (!user.profile || user.profile.status !== 'VERIFIED' || req.roomId !== user.profile.roomId) {
+    if (!user.profile || user.profile.status !== 'VERIFIED' || req.roomId !== user.profile.roomId || !req.createdById) {
       throw Errors.notFound('Request not found');
     }
     return req;

@@ -1,6 +1,7 @@
 import { AlertTriangle, FileSpreadsheet } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { isHostel } from '@/lib/blocks'
 import { setDirectorBlock } from '@/lib/directorBlock'
 import { dateLocale, t } from '@/lib/i18n'
 import { REPORT_ROW_LIMIT, useDirectorOverview, useDownloadReport, useInsights, useOperationsAnalytics, useStaffBlock } from '@/lib/queries'
@@ -18,14 +19,16 @@ export default function Overview() {
   const [choice, setChoice] = useState<RangeChoice>(defaultRange)
   const [excelOpen, setExcelOpen] = useState(false)
   const range = toRange(choice)
-  const blockId = useStaffBlock()
-  const overview = useDirectorOverview(range)
+  const picked = useStaffBlock()
+  const hostel = isHostel(picked) ? picked : undefined
+  const blockId = hostel ? undefined : picked
+  const overview = useDirectorOverview(range, hostel)
   const insights = useInsights(range)
   const ops = useOperationsAnalytics(range)
 
   const block = blockId ? overview.data?.blocks.find((b) => b.blockId === blockId) : undefined
   const tot = blockId ? block : overview.data?.totals
-  const scope = blockId ? (block?.blockName ?? '') : t('All hostels')
+  const scope = blockId ? (block?.blockName ?? '') : hostel ? t('All {hostel} blocks', { hostel }) : t('All hostels')
   const error = overview.error ?? insights.error ?? ops.error
 
   return (
@@ -58,7 +61,7 @@ export default function Overview() {
       )}
 
       <Sheet open={excelOpen} onClose={() => setExcelOpen(false)}>
-        <ExcelForm start={choice} scope={scope} blockId={blockId} onDone={() => setExcelOpen(false)} />
+        <ExcelForm start={choice} scope={scope} blockId={picked} onDone={() => setExcelOpen(false)} />
       </Sheet>
     </Page>
   )
