@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { requireRole } from '../../guards/requireRole.js';
 import { Errors } from '../../lib/errors.js';
 import { parseVtopTimetable, WEEKDAYS } from './vtopTimetable.js';
+import { roomTimetableSummary } from './roomBusy.js';
 
 const timetableEntrySchema = z.object({
   id: z.string(),
@@ -115,6 +116,30 @@ export function registerTimetableRoutes(app: FastifyInstance, prisma: PrismaClie
         },
       });
       return timetable ? toTimetableDto(timetable) : null;
+    },
+  );
+
+  typedApp.get(
+    '/me/room-timetable',
+    {
+      schema: {
+        tags: ['Student timetable'],
+        summary: "How many people in the student's room have uploaded a timetable, and their each uploader's class times (no names)",
+        response: {
+          200: z.object({
+            roommates: z.number().int(),
+            uploaded: z.number().int(),
+            selfUploaded: z.boolean(),
+            schedules: z.array(
+              z.array(z.object({ dayOfWeek: z.number().int(), startMinute: z.number().int(), endMinute: z.number().int() })),
+            ),
+          }),
+        },
+      },
+    },
+    async (request) => {
+      const session = requireRole(request, 'STUDENT');
+      return roomTimetableSummary(prisma, session.userId, session.user.profile?.roomId ?? null);
     },
   );
 
