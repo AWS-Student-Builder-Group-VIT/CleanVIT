@@ -9,6 +9,8 @@ import { useAuth, useStudent } from '@/lib/auth'
 import { t } from '@/lib/i18n'
 import { useBlocks, useCreateRequest, useMyRequests, useNow, useRoomUsage } from '@/lib/queries'
 import { RoomUsageBar } from '@/components/RoomUsage'
+import { RoomUploadNote } from '@/components/RoomUploadNote'
+import { slotClashes } from '@/lib/roomBusy'
 import { Button, ErrorNote, Page, Textarea } from '@/components/ui'
 import { cn, formatDay, localDate, shortId } from '@/lib/utils'
 import { isOpen, SERVICE_TYPE_LABEL, type CleaningRequest, type ServiceType } from '@/lib/types'
@@ -29,10 +31,10 @@ const partOf = (hhmm: string): DayPart => DAY_PARTS.find((p) => minutesOf(hhmm) 
  * Tabs for the parts of the day that have slots, each with how many are still free. With
  * nothing picked yet, the first daytime part with a free slot is shown (night last).
  */
-function useDayParts<S extends { startTime: string; isFull: boolean }>(slots: S[], picked: DayPart | null, selectedStart?: string) {
+function useDayParts<S extends { startTime: string; isFull: boolean; blocked?: boolean }>(slots: S[], picked: DayPart | null, selectedStart?: string) {
   const parts = DAY_PARTS.map((p) => {
     const inPart = slots.filter((s) => partOf(s.startTime) === p.key)
-    return { ...p, count: inPart.length, free: inPart.filter((s) => !s.isFull).length }
+    return { ...p, count: inPart.length, free: inPart.filter((s) => !s.isFull && !s.blocked).length }
   }).filter((p) => p.count > 0)
   const active: DayPart | undefined =
     (picked && parts.some((p) => p.key === picked) ? picked : undefined) ??
@@ -40,7 +42,9 @@ function useDayParts<S extends { startTime: string; isFull: boolean }>(slots: S[
     // Daytime first; the night slots are offered last.
     [...parts.filter((p) => p.key !== 'night'), ...parts.filter((p) => p.key === 'night')].find((p) => p.free > 0)?.key ??
     parts[0]?.key
-  return { parts, active, shown: slots.filter((s) => partOf(s.startTime) === active) }
+  // Slots anyone can take come first; full ones and ones that clash with a class go below them.
+  const shown = slots.filter((s) => partOf(s.startTime) === active)
+  return { parts, active, shown: [...shown.filter((s) => !s.isFull && !s.blocked), ...shown.filter((s) => s.isFull || s.blocked)] }
 }
 
 function DayPartTabs({ parts, active, onPick }: { parts: { key: DayPart; label: string; hours: string; free: number }[]; active?: DayPart; onPick: (p: DayPart) => void }) {
@@ -109,11 +113,13 @@ export default function NewRequest() {
     enabled: !!user.blockId && !!session?.token && roomFloor !== null && !!selectedSlot,
   })
 
-  const timetableQuery = useQuery({
-    queryKey: ['student-timetable', user.id],
-    queryFn: () => api.getTimetable(session?.token ?? ''),
+  // Class times of everyone in the room (same block and room, approved students). No names.
+  const roomQuery = useQuery({
+    queryKey: ['room-timetable', user.id],
+    queryFn: () => api.roomTimetable(session?.token ?? ''),
     enabled: !!session?.token && session.role === 'student',
   })
+  const roomBusy = roomQuery.data?.schedules
 
   // Slots run all day, so hide today's slots that have already started.
   const now = useNow()
@@ -128,27 +134,14 @@ export default function NewRequest() {
   const roomLimitReached = serviceType === 'ROOM_CLEANING' && !!roomUsage && roomUsage.used >= roomUsage.limit
   const [dayPart, setDayPart] = useState<DayPart | null>(null)
   const [backupDayPart, setBackupDayPart] = useState<DayPart | null>(null)
-  const mainParts = useDayParts((availability?.slots ?? []).filter((s) => !hasStarted(s)), dayPart, selectedSlot?.startTime)
-  const backupParts = useDayParts(backupAvailability?.slots ?? [], backupDayPart, backupSlot?.startTime)
+  const mainParts = useDayParts((availability?.slots ?? []).filter((s) => !hasStarted(s)).map((s) => ({ ...s, blocked: slotClashes(roomBusy, slotDate, s) })), dayPart, selectedSlot?.startTime)
+  const backupParts = useDayParts((backupAvailability?.slots ?? []).map((s) => ({ ...s, blocked: slotClashes(roomBusy, backupDate, s) })), backupDayPart, backupSlot?.startTime)
 
-  const conflictsWithClass = (slot: { startTime: string; endTime: string }, date = slotDate) => {
-    const timetable = timetableQuery.data
-    const jsDay = new Date(date + 'T12:00:00').getDay()
-    const weekday = jsDay === 0 ? 7 : jsDay
-    if (!timetable || weekday > 5) return false
-    const start = Number(slot.startTime.slice(0, 2)) * 60 + Number(slot.startTime.slice(3, 5))
-    const end = Number(slot.endTime.slice(0, 2)) * 60 + Number(slot.endTime.slice(3, 5))
-    const bufferMinutes = 10
-    return timetable.entries.some((entry) =>
-      entry.dayOfWeek === weekday &&
-      start < entry.endMinute + bufferMinutes &&
-      end > entry.startMinute - bufferMinutes,
-    )
-  }
-
-  // VTOP availability is based on the student's class schedule, not the cleaning type.
-  // Apply the same class-free recommendations to room, dustbin and corridor requests.
-  const recommendedCount = availability?.slots.filter((slot) => !slot.isFull && !hasStarted(slot) && !conflictsWithClass(slot)).length ?? 0
+  // Nobody in the room may have class at the time: those slots are greyed out and listed below the free ones.
+  const conflictsWithClass = (slot: { startTime: string; endTime: string }, date = slotDate) => slotClashes(roomBusy, date, slot)
+  const freeSlots = (availability?.slots ?? []).filter((slot) => !slot.isFull && !hasStarted(slot) && !conflictsWithClass(slot)).length
+  const recommendedCount = freeSlots
+  const noneFreeForRoom = !!roomBusy?.length && !!availability && freeSlots === 0 && availability.slots.some((slot) => !slot.isFull && !hasStarted(slot))
 
   const areas =
     serviceType === 'CORRIDOR_CLEANING'
@@ -167,6 +160,7 @@ export default function NewRequest() {
     if (serviceType === 'ROOM_CLEANING' && washroom && !wing) return setError(t('Pick which washroom: Wing A or Wing B.'))
     if (serviceType === 'DUSTBIN_CLEANING' && !dustbinWing) return setError(t('Pick which dustbin: Wing A or Wing B.'))
     if (!selectedSlot) return setError(t('Pick an available 15-minute time slot.'))
+    if (conflictsWithClass(selectedSlot)) return setError(t('None available in the room at that time. Pick another slot.'))
 
     create.mutate(
       {
@@ -365,20 +359,29 @@ export default function NewRequest() {
               </div>
             </div>
 
-            {timetableQuery.isLoading ? (
-              <p className="rounded-xl bg-white px-3 py-2 text-xs text-muted ring-1 ring-line">{t('Checking your saved timetable…')}</p>
-            ) : timetableQuery.error ? (
+            {roomQuery.isLoading ? (
+              <p className="rounded-xl bg-white px-3 py-2 text-xs text-muted ring-1 ring-line">{t('Checking your room’s timetables…')}</p>
+            ) : roomQuery.error ? (
               <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
-                {t('Your timetable could not be loaded. All available slots remain selectable without timetable recommendations.')}
-              </p>
-            ) : timetableQuery.data ? (
-              <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-900 ring-1 ring-emerald-200">
-                <span className="font-bold">{recommendedCount === 1 ? t('1 recommended slot.') : t('{n} recommended slots.', { n: recommendedCount })}</span> {t('Green-highlighted times have no class overlap (including a 10-minute buffer). You can still choose any available slot.')}
+                {t('Your room’s timetables could not be loaded. All available slots remain selectable.')}
               </p>
             ) : (
-              <p className="rounded-xl bg-white px-3 py-2 text-xs text-muted ring-1 ring-line">
-                <Link to="/student/profile" className="font-semibold text-brand-700 underline">{t('Upload your VTOP timetable')}</Link> {t('to get class-free slot recommendations.')}
-              </p>
+              <div className="space-y-2">
+                <RoomUploadNote room={roomQuery.data} />
+                {noneFreeForRoom ? (
+                  <p role="alert" className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 ring-1 ring-amber-200">
+                    {t('None available in the room on this day. Try another day.')}
+                  </p>
+                ) : roomQuery.data && roomQuery.data.uploaded > 0 ? (
+                  <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-900 ring-1 ring-emerald-200">
+                    <span className="font-bold">{recommendedCount === 1 ? t('1 free slot.') : t('{n} free slots.', { n: recommendedCount })}</span> {t('Slots where everyone in your room who uploaded has class (with a 10-minute buffer) are greyed out below.')}
+                  </p>
+                ) : (
+                  <p className="rounded-xl bg-white px-3 py-2 text-xs text-muted ring-1 ring-line">
+                    <Link to="/student/profile" className="font-semibold text-brand-700 underline">{t('Upload your VTOP timetable')}</Link> {t('so busy times in your room are left out.')}
+                  </p>
+                )}
+              </div>
             )}
 
             <DayPartTabs parts={mainParts.parts} active={mainParts.active} onPick={setDayPart} />
@@ -388,20 +391,20 @@ export default function NewRequest() {
             <div className="grid grid-cols-2 gap-2">
               {mainParts.shown.map((s) => {
                 const classConflict = conflictsWithClass(s)
-                const recommended = !!timetableQuery.data && !s.isFull && !classConflict
+                const recommended = !!roomQuery.data?.uploaded && !s.isFull && !classConflict
                 const isSelected = selectedSlot?.startTime === s.startTime
                 return (
                   <button
                     key={s.id}
                     type="button"
-                    disabled={s.isFull}
+                    disabled={s.isFull || classConflict}
                     onClick={() => {
                       setError('')
                       setSelectedSlot({ startTime: s.startTime, endTime: s.endTime })
                     }}
                     className={cn(
                       'flex flex-col rounded-2xl border p-3 text-left transition',
-                      s.isFull
+                      s.isFull || classConflict
                         ? 'cursor-not-allowed border-stone-200 bg-stone-100 text-stone-400'
                         : isSelected
                           ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500'
@@ -412,7 +415,7 @@ export default function NewRequest() {
                   >
                     <span className="text-xs font-bold">{s.label}</span>
                     {recommended && <span className="mt-1 w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">{t('Recommended')}</span>}
-                    {classConflict && <span className="mt-1 w-fit rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">{t('Class overlap')}</span>}
+                    {classConflict && <span className="mt-1 w-fit rounded-full bg-stone-200 px-2 py-0.5 text-[10px] font-bold text-stone-600">{t('None available in the room')}</span>}
                     <span className={cn('mt-1 text-[11px] font-semibold', s.isFull ? 'text-red-600' : 'text-emerald-700')}>
                       {s.isFull ? `FULL (${s.occupied}/${s.maxCapacity})` : `${s.occupied}/${s.maxCapacity} occupied`}
                     </span>
@@ -434,17 +437,18 @@ export default function NewRequest() {
               <div className="grid grid-cols-3 gap-2">
                 {backupParts.shown.map((s) => {
                   const isSelected = backupSlot?.startTime === s.startTime
-                  const recommended = serviceType === 'ROOM_CLEANING' && !!timetableQuery.data && !s.isFull && !conflictsWithClass(s, backupDate)
+                  const blocked = conflictsWithClass(s, backupDate)
+                  const recommended = !!roomQuery.data?.uploaded && !s.isFull && !blocked
                   return (
                     <button
                       key={s.id}
                       type="button"
-                      disabled={s.isFull}
+                      disabled={s.isFull || blocked}
                       aria-pressed={isSelected}
                       onClick={() => setBackupSlot(isSelected ? null : { startTime: s.startTime, endTime: s.endTime })}
                       className={cn(
                         'rounded-xl border px-2 py-2 text-center text-[11px] font-bold transition',
-                        s.isFull
+                        s.isFull || blocked
                           ? 'cursor-not-allowed border-stone-200 bg-stone-100 text-stone-400 line-through'
                           : isSelected
                             ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500'
@@ -484,3 +488,4 @@ export default function NewRequest() {
     </Page>
   )
 }
+
