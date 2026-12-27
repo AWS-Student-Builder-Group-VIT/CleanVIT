@@ -7,7 +7,7 @@ import { Link, useOutletContext } from 'react-router-dom'
 import { useAuth, useSupervisor } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
 import { useBlockRequests, useNow } from '@/lib/queries'
-import { isOpen, tabOf, type CleaningRequest, type TabStatus } from '@/lib/types'
+import { isCleaned, isOpen, tabOf, type CleaningRequest, type TabStatus } from '@/lib/types'
 import { cn, formatDay, formatRange, formatTime, localDate, minutesSince, waitingLabel } from '@/lib/utils'
 import { supervisorTabs, useSupervisorTab, useSwitchBlock } from '@/components/layouts'
 import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
@@ -161,6 +161,13 @@ export default function Dashboard() {
   const all = useBlockRequests()
   const { isLoading, isFetching, refetch, dataUpdatedAt } = all
   const data = all.data?.filter((r) => tabOf(r.status) === tab)
+  const groups =
+    tab === 'DONE'
+      ? [
+          { title: 'Cleaned', items: data?.filter((r) => isCleaned(r.status)) ?? [] },
+          { title: 'Not cleaned or cancelled', items: data?.filter((r) => !isCleaned(r.status)) ?? [] },
+        ].filter((g) => g.items.length > 0)
+      : [{ title: '', items: data ?? [] }]
   const now = useNow()
   // Requests waiting long enough that the supervisor also got a reminder.
   const overdue = all.data?.filter((r) => r.status === 'PENDING' && minutesSince(r.createdAt, now) >= 180).length ?? 0
@@ -240,13 +247,18 @@ export default function Dashboard() {
       {isLoading ? (
         <Spinner />
       ) : data && data.length > 0 ? (
-        <ul className="mt-5 space-y-2.5">
-          <AnimatePresence initial={false}>
-            {data.map((r) => (
-              <Row key={r.id} r={r} now={now} />
-            ))}
-          </AnimatePresence>
-        </ul>
+        groups.map((g) => (
+          <section key={g.title}>
+            {g.title && <h2 className="mt-6 text-sm font-bold text-muted">{t(g.title)}</h2>}
+            <ul className={g.title ? 'mt-2.5 space-y-2.5' : 'mt-5 space-y-2.5'}>
+              <AnimatePresence initial={false}>
+                {g.items.map((r) => (
+                  <Row key={r.id} r={r} now={now} />
+                ))}
+              </AnimatePresence>
+            </ul>
+          </section>
+        ))
       ) : (
         <div className="mt-6 rounded-3xl bg-white p-10 text-center ring-1 ring-line">
           <StatusPill status={tab} />
