@@ -148,6 +148,7 @@ const MESSAGES: Record<string, string> = {
   BLOCK_CLOSED: 'This block is closed.',
   REGNO_EXISTS: 'Another student already has this registration number.',
   EMAIL_EXISTS: 'Someone already has this email.',
+  RATE_LIMITED: 'Too many tries. Wait a minute and try again.',
 }
 
 async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {

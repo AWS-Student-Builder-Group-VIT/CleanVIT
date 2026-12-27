@@ -25,10 +25,13 @@ const BlockPage = lazy(() => import('@/pages/campus/BlockPage'))
 
 const lazyPage = (el: ReactNode) => <Suspense fallback={null}>{el}</Suspense>
 
-function Splash() {
+function Splash({ message }: { message?: string }) {
   return (
     <div className="grid min-h-dvh place-items-center">
-      <Logo className="size-14 animate-pulse" />
+      <div className="grid justify-items-center gap-5 px-5 text-center">
+        <Logo className="size-14 animate-pulse" />
+        {message && <p role="status" className="max-w-xs text-sm text-muted">{message}</p>}
+      </div>
     </div>
   )
 }
@@ -75,7 +78,7 @@ function Home0() {
 }
 
 export default function App() {
-  const { session, loading } = useAuth()
+  const { session, loading, waiting } = useAuth()
   const { lang } = useLang()
   const userId = session?.user.id
   // Tell the server the app language (on sign-in and when it changes), so notifications use it.
@@ -94,7 +97,7 @@ export default function App() {
     }, 500)
     return () => clearTimeout(timer)
   }, [userId, lang])
-  if (loading) return <Splash />
+  if (loading) return <Splash message={waiting} />
 
   return (
     <>

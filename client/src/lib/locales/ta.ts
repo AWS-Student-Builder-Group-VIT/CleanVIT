@@ -586,7 +586,6 @@ export const ta: Record<string, string> = {
   "Ask student to request again": "மாணவரை மீண்டும் கோரிக்கை செய்யச் சொல்லவும்",
   "{slot} is over, so nobody can be assigned to it. Ask the student to request again and pick a new free slot.": "{slot} முடிந்துவிட்டது, எனவே யாரையும் நியமிக்க முடியாது. மாணவரை மீண்டும் கோரிக்கை செய்து புதிய நேரத்தைத் தேர்ந்தெடுக்கச் சொல்லவும்.",
   "Overview": "மேலோட்டம்",
-  "This month": "இந்த மாதம்",
   "Custom dates": "விருப்ப தேதிகள்",
   "From date": "தொடக்க தேதி",
   "To date": "முடிவு தேதி",

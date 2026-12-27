@@ -337,6 +337,22 @@ export function useRenameBlock() {
   return useMutation({ mutationFn: ({ id, name }: { id: string; name: string }) => api.renameBlock(token, id, name), onSuccess: done })
 }
 
+/**
+ * Renames several blocks, then refreshes the lists once and waits for them. Refreshing after every
+ * block made four calls each, enough to hit the server's limit of 100 a minute.
+ */
+export function useRenameBlocks() {
+  const token = useToken()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (blocks: { id: string; name: string }[]) => {
+      for (const b of blocks) await api.renameBlock(token, b.id, b.name)
+    },
+    // Also when one is refused: the ones before it were renamed.
+    onSettled: () => Promise.all(CAMPUS.map((p) => qc.invalidateQueries({ queryKey: [p] }))),
+  })
+}
+
 /** Refreshes even when refused: a refusal means the counts on screen were out of date. */
 export function useDeleteBlock() {
   const token = useToken()

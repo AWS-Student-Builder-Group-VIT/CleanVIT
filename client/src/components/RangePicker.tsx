@@ -4,7 +4,7 @@ import { localDate } from '@/lib/utils'
 import { Chip } from '@/components/ui'
 
 export interface RangeChoice {
-  preset: 'today' | '7' | '30' | 'month' | 'custom'
+  preset: 'today' | '7' | '30' | 'custom'
   /** Used when the preset is 'custom'; kept while another preset is picked. */
   from: string
   to: string
@@ -17,13 +17,12 @@ const MAX_DAYS = 366
 /** The dates to load, or null while the custom dates can't be used. */
 export function toRange({ preset, from, to }: RangeChoice): ReportRange | null {
   if (preset === 'today') return { days: 1 }
-  if (preset === 'month') return { from: `${localDate().slice(0, 7)}-01`, to: localDate() }
   if (preset !== 'custom') return { days: Number(preset) }
   const span = (Date.parse(to) - Date.parse(from)) / 86_400_000
   return span >= 0 && span < MAX_DAYS ? { from, to } : null
 }
 
-/** Today, 7 days, 30 days, this month, or any two dates. */
+/** Today, 7 days, 30 days, or any two dates. */
 export function RangePicker({ value, onChange }: { value: RangeChoice; onChange: (next: RangeChoice) => void }) {
   const chip = (preset: RangeChoice['preset'], label: string) => (
     <Chip selected={value.preset === preset} onClick={() => onChange({ ...value, preset })}>{label}</Chip>
@@ -48,7 +47,6 @@ export function RangePicker({ value, onChange }: { value: RangeChoice; onChange:
         {chip('today', t('Today'))}
         {chip('7', t('Last 7 days'))}
         {chip('30', t('Last 30 days'))}
-        {chip('month', t('This month'))}
         {chip('custom', t('Custom dates'))}
       </div>
       {value.preset === 'custom' && (

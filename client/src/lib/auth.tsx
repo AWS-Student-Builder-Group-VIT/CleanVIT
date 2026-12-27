@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import { disablePush, resyncPush } from '@/lib/push'
 import type { Session, Student } from '@/lib/types'
 
@@ -9,10 +9,17 @@ export const TOKEN_KEY = 'cleanvit-token'
 interface AuthValue {
   session: Session | null
   loading: boolean
+  /** Why the saved sign-in can't be checked yet, while it keeps trying. */
+  waiting: string
   signIn: (s: Session) => void
   signOut: () => void
   setStudent: (s: Student) => void
 }
+
+const RETRY_MS = 5000
+
+/** No internet, too many calls, or a server fault: says nothing about whether the sign-in is still good. */
+const isTemporary = (err: unknown): err is ApiError => err instanceof ApiError && (err.status === 0 || err.status === 429 || err.status >= 500)
 
 const AuthContext = createContext<AuthValue | null>(null)
 
@@ -45,18 +52,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient()
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(() => !!readToken())
+  const [waiting, setWaiting] = useState('')
 
   useEffect(() => {
     const token = readToken()
     if (!token) return
-    api
-      .getSession(token)
-      .then((s) => {
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const check = async () => {
+      try {
+        const s = await api.getSession(token)
+        if (stopped) return
         writeToken(s.token)
         setSession(s)
-      })
-      .catch(() => writeToken(null))
-      .finally(() => setLoading(false))
+      } catch (err) {
+        if (stopped) return
+        // Only a real refusal signs the person out; anything else is tried again.
+        if (isTemporary(err)) {
+          setWaiting(err.message)
+          timer = setTimeout(check, RETRY_MS)
+          return
+        }
+        writeToken(null)
+      }
+      setWaiting('')
+      setLoading(false)
+    }
+    void check()
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
   }, [])
 
   const signIn = useCallback((s: Session) => {
@@ -78,7 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession((s) => (s && s.role === 'student' ? { ...s, user } : s))
   }, [])
 
-  const value = useMemo(() => ({ session, loading, signIn, signOut, setStudent }), [session, loading, signIn, signOut, setStudent])
+  const value = useMemo(() => ({ session, loading, waiting, signIn, signOut, setStudent }), [session, loading, waiting, signIn, signOut, setStudent])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
