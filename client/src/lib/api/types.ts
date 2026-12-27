@@ -62,7 +62,8 @@ export interface Api {
    */
   changePassword(currentPassword: string, newPassword: string): Promise<void>
   getSession(token: string): Promise<Session>
-  logout(token: string): Promise<void>
+  /** `cleanUp` still needs the old session, so the server is told after it. Sign-ins wait for both. */
+  logout(token: string, cleanUp?: Promise<unknown>): Promise<void>
 
   getBlocks(): Promise<Block[]>
   /** Short names of the open blocks ("A"), for the sign-in page: works signed out. */

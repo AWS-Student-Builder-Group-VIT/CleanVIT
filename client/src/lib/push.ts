@@ -59,7 +59,8 @@ export async function resyncPush() {
 /** On sign-out: stop notifications for this account on this phone. Call before logging out. */
 export async function disablePush() {
   if (!pushSupported()) return
-  const reg = await registration()
+  // Not registration(): it waits for a service worker, and without one there is nothing to stop.
+  const reg = await navigator.serviceWorker.getRegistration()
   const sub = await reg?.pushManager.getSubscription()
   if (!sub) return
   await api.removePushSubscription(sub.endpoint).catch(() => undefined)

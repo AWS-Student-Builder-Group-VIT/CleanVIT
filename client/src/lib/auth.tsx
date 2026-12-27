@@ -68,7 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(() => {
     const token = readToken()
     // Stop this phone's notifications for this account first; that call still needs the session.
-    if (token) void disablePush().finally(() => api.logout(token))
+    if (token) void api.logout(token, disablePush())
     writeToken(null)
     qc.clear()
     setSession(null)
