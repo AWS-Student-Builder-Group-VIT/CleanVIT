@@ -28,6 +28,8 @@ export type TabStatus = 'PENDING' | 'ASSIGNED' | 'DONE'
 
 export const isOpen = (s: RequestStatus) =>
   s === 'PENDING' || s === 'ASSIGNED' || s === 'CLEANING_PENDING'
+/** Cleaned, whether or not the student confirmed it: the same rule as the Superadmin's numbers and Excel. */
+export const isCleaned = (s: RequestStatus) => s === 'DONE' || s === 'UNCONFIRMED'
 export const tabOf = (s: RequestStatus): TabStatus =>
   s === 'PENDING' ? 'PENDING' : s === 'ASSIGNED' || s === 'CLEANING_PENDING' ? 'ASSIGNED' : 'DONE'
 

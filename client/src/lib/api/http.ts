@@ -540,6 +540,12 @@ export const httpApi: Api = {
     const { items } = await call<Page<ApiRequest>>(`/supervisor/requests?pageSize=100${blockQs(blockId, '&')}`)
     return items.map(toRequest)
   },
+  async completedCount(_token, blockId) {
+    const totals = await Promise.all(
+      ['CLEANING_DONE', 'UNCONFIRMED'].map((s) => call<{ total: number }>(`/supervisor/requests?pageSize=1&status=${s}${blockQs(blockId, '&')}`)),
+    )
+    return totals.reduce((sum, p) => sum + p.total, 0)
+  },
   async supervisorCleaners(_token, blockId) {
     const { items } = await call<Page<CleanerWorkload>>(`/supervisor/cleaners${blockQs(blockId, '?')}`)
     return items

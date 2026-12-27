@@ -110,6 +110,8 @@ export interface Api {
    * The Superadmin gets every block, or one when `blockId` is given.
    */
   supervisorRequests(token: string, blockId?: string): Promise<CleaningRequest[]>
+  /** How many requests were cleaned so far, including the ones the list no longer shows. */
+  completedCount(token: string, blockId?: string): Promise<number>
   supervisorCleaners(token: string, blockId?: string): Promise<CleanerWorkload[]>
   /** Mark assigned, with the housekeeper sent (name and employee ID). */
   assignRequest(token: string, id: string, worker?: Worker): Promise<CleaningRequest>

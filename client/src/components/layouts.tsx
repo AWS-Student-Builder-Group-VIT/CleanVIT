@@ -2,8 +2,8 @@ import { ArrowLeftRight, BarChart3, CheckCircle2, History, Home, Inbox, LogOut, 
 import { NavLink, Outlet, useSearchParams } from 'react-router-dom'
 import { useAuth, useSupervisor } from '@/lib/auth'
 import { useDirectorBlock } from '@/lib/directorBlock'
-import { useBlockRequests } from '@/lib/queries'
-import { tabOf, type TabStatus } from '@/lib/types'
+import { useBlockRequests, useCompletedCount } from '@/lib/queries'
+import { isCleaned, tabOf, type TabStatus } from '@/lib/types'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Partners } from './Partners'
@@ -76,7 +76,13 @@ export function SupervisorLayout() {
   const { canSwitch, currentName, switchBlock } = useSwitchBlock()
   const all = useBlockRequests()
   const counts: Record<TabStatus, number> = { PENDING: 0, ASSIGNED: 0, DONE: 0 }
-  all.data?.forEach((r) => counts[tabOf(r.status)]++)
+  all.data?.forEach((r) => {
+    const at = tabOf(r.status)
+    // Cancelled and not cleaned requests are listed under Completed, but they are not completed.
+    if (at !== 'DONE' || isCleaned(r.status)) counts[at]++
+  })
+  // The list holds only the latest 100 requests, so the server counts all of them.
+  counts.DONE = useCompletedCount().data ?? counts.DONE
   const tab = useSupervisorTab()
 
   return (

@@ -61,6 +61,13 @@ export function useBlockRequests() {
   return useQuery({ queryKey: [...keys.block, blockId ?? 'all'], queryFn: () => api.supervisorRequests(token, blockId), refetchInterval: LIVE })
 }
 
+/** How many requests were cleaned, all of them and not just the ones in the list. */
+export function useCompletedCount() {
+  const token = useToken()
+  const blockId = useStaffBlock()
+  return useQuery({ queryKey: [...keys.block, blockId ?? 'all', 'completed'], queryFn: () => api.completedCount(token, blockId), refetchInterval: 60_000 })
+}
+
 export function useFeedback(id: string) {
   const token = useToken()
   return useQuery({ queryKey: keys.feedback(id), queryFn: () => api.getFeedback(token, id), refetchInterval: LIVE })

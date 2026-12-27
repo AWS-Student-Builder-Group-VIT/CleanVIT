@@ -1,4 +1,5 @@
 import {
+  isCleaned,
   isOpen,
   type ActivityKind,
   type AuditLogItem,
@@ -756,6 +757,11 @@ export const mockApi: Api = {
       .filter((r) => inScope(who, blockId)(r) && Date.parse(r.createdAt) >= fromMs && Date.parse(r.createdAt) <= toMs)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       .map((r) => ({ ...withCount(db, r), blockName: blockName(r.blockId) }))
+  },
+
+  async completedCount(token, blockId) {
+    const db = load()
+    return db.requests.filter(inScope(whoami(db, token), blockId)).filter((r) => isCleaned(r.status)).length
   },
 
   async supervisorRequests(token, blockId) {
