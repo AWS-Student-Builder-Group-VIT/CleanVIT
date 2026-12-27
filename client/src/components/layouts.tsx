@@ -6,6 +6,7 @@ import { useBlockRequests, useCompletedCount } from '@/lib/queries'
 import { isCleaned, tabOf, type TabStatus } from '@/lib/types'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { LanguagePicker } from './LanguagePicker'
 import { Partners } from './Partners'
 import { Logo } from './ui'
 
@@ -118,7 +119,7 @@ export function SupervisorLayout() {
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto" />
+        <LanguagePicker className="mt-auto mb-4 [&_button]:px-2" />
         <Partners size="sm" className="mb-4 rounded-2xl bg-sand p-3" />
         {canSwitch && (
           <button onClick={switchBlock} className="flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold text-muted hover:bg-sand hover:text-ink">
@@ -168,14 +169,14 @@ export function DirectorLayout() {
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto pt-6" />
+        <LanguagePicker className="mt-auto mb-4 pt-6 [&_button]:px-2" />
         <button onClick={signOut} className="flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold text-muted hover:bg-sand hover:text-ink">
           <LogOut className="size-5" aria-hidden />
           {t('Sign out')}
         </button>
       </aside>
       <div className="min-w-0">
-        {/* Phone: name and sign out scroll away; the section tabs stay pinned. */}
+        {/* Phone: name, sign out and language scroll away; the section tabs stay pinned. */}
         <div className="rounded-b-3xl bg-ink px-5 pb-4 pt-safe text-white md:hidden">
           <div className="flex items-center justify-between gap-2 pt-4">
             <div className="flex min-w-0 items-center gap-2.5">
@@ -189,6 +190,7 @@ export function DirectorLayout() {
               <LogOut className="size-5" />
             </button>
           </div>
+          <LanguagePicker className="mt-3 [&>svg]:text-white/70" />
         </div>
         <nav className="sticky top-[var(--demo-bar,0px)] z-30 mt-2 flex gap-2 overflow-x-auto border-b border-line bg-sand/95 px-5 py-3 backdrop-blur md:hidden" aria-label={t('Main')}>
           {directorNav.map(({ to, label, icon: Icon, end }) => (

@@ -7,6 +7,7 @@ import { useAuth, useStudent } from '@/lib/auth'
 import { useInstallPrompt } from '@/lib/install'
 import { t } from '@/lib/i18n'
 import { useBlocks } from '@/lib/queries'
+import { LanguagePicker } from '@/components/LanguagePicker'
 import { Button, Card, Page } from '@/components/ui'
 import { blockName } from './Home'
 import TimetableManager from './TimetableManager'
@@ -85,6 +86,11 @@ export default function Profile() {
                 <div className="mt-0.5 text-xs text-muted">{t('Room and block allocations are managed by the hostel office.')}</div>
               </div>
             </div>
+          </Card>
+
+          <Card className="mt-4">
+            <div className="mb-3 text-xs font-semibold text-muted">{t('Language')}</div>
+            <LanguagePicker />
           </Card>
 
       <div className="mt-6 space-y-3">

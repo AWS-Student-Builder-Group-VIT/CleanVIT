@@ -138,24 +138,27 @@ export function Trend({ points, caption }: { points: TrendPoint[]; caption: stri
           </AreaChart>
         </ResponsiveContainer>
       </div>
-      <table className="sr-only">
-        <caption>{caption}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t('Date')}</th>
-            {series.map((s) => <th key={s.key} scope="col">{s.label}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {points.map((p) => (
-            <tr key={p.title}>
-              <th scope="row">{p.title}</th>
-              <td>{p.requests}</td>
-              <td>{p.cleaned}</td>
+      {/* A table ignores sr-only's 1px width, and long Tamil words made the page wider than a phone. */}
+      <div className="sr-only">
+        <table>
+          <caption>{caption}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t('Date')}</th>
+              {series.map((s) => <th key={s.key} scope="col">{s.label}</th>)}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {points.map((p) => (
+              <tr key={p.title}>
+                <th scope="row">{p.title}</th>
+                <td>{p.requests}</td>
+                <td>{p.cleaned}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }
