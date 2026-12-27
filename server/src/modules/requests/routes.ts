@@ -1,3 +1,4 @@
+import { asSystem } from '../../lib/rls.js';
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -76,11 +77,14 @@ export function registerRequestRoutes(
     },
     async (request) => {
       requireAuth(request);
-      return getSlotAvailability(prisma, {
-        blockId: request.query.blockId,
-        floor: request.query.floor,
-        dateStr: request.query.date,
-      });
+      // How full a slot is counts other rooms' bookings; only numbers go out.
+      return asSystem(() =>
+        getSlotAvailability(prisma, {
+          blockId: request.query.blockId,
+          floor: request.query.floor,
+          dateStr: request.query.date,
+        }),
+      );
     },
   );
 

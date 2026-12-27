@@ -8,6 +8,7 @@ import {
 import { z } from 'zod';
 import { getEnv } from './config/env.js';
 import { getPrisma } from './lib/prisma.js';
+import { asSystem, runAsUser, withRls } from './lib/rls.js';
 import { verifyGoogleIdToken, type GoogleTokenVerifier } from './lib/google.js';
 import { registerErrorHandler } from './plugins/errorHandler.js';
 import { registerSecurityPlugins } from './plugins/security.js';
@@ -51,7 +52,9 @@ export const REDACT_PATHS = [
 
 export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
   const env = getEnv();
-  const prisma = options.prisma ?? getPrisma();
+  const owner = options.prisma ?? getPrisma();
+  // Signed-in requests are limited by Row Level Security (see lib/rls.ts).
+  const prisma = withRls(owner);
   const googleVerifier = options.googleVerifier ?? verifyGoogleIdToken;
 
   const loggerOption: FastifyServerOptions['logger'] =
@@ -82,7 +85,12 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   // The API map (/docs, /openapi.json) is for developers: not served in production,
   // where it would hand attackers a list of every route and field.
   if (getEnv().NODE_ENV !== 'production') await registerSwagger(app);
-  registerAuthContext(app, prisma);
+  registerAuthContext(app, owner);
+  // preValidation, not onRequest: reading the request body would lose the context.
+  // /auth/ routes check and change credentials, so they stay on the owner role.
+  app.addHook('preValidation', (request, _reply, done) => {
+    runAsUser(request.url.startsWith('/auth/') ? null : (request.session?.userId ?? null), done);
+  });
 
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
@@ -127,9 +135,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerAuthRoutes(app, prisma, googleVerifier);
   registerMeRoutes(app, prisma);
   registerBlockRoutes(app, prisma);
-  const notifier =
+  const inner =
     options.notifier ??
     new CompositeNotifier([new PushNotifier(prisma, app.log), new EmailNotifier(prisma, app.log)]);
+  // Telling the other side means reading their rows (phones, email).
+  const notifier: Notifier = { notify: (event, payload) => asSystem(() => inner.notify(event, payload)) };
   registerRequestRoutes(app, prisma, notifier);
   registerPushRoutes(app, prisma);
   registerCleanerRoutes(app, prisma, notifier);

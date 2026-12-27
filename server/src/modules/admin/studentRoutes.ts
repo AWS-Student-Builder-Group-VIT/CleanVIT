@@ -1,3 +1,4 @@
+import { asSystem } from '../../lib/rls.js';
 import type { FastifyInstance } from 'fastify';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -456,7 +457,11 @@ export function registerSuperadminDirectoryRoutes(
         response: { 200: yearEndSchema },
       },
     },
-    async (request) => endYear(prisma, requireRole(request, ...DIRECTOR_ROLES).userId, request.body.students),
+    // Superadmin only; it locks tables, which needs the owner role.
+    async (request) => {
+      const { userId } = requireRole(request, ...DIRECTOR_ROLES);
+      return asSystem(() => endYear(prisma, userId, request.body.students));
+    },
   );
 
   typedApp.get(

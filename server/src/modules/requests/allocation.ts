@@ -1,3 +1,4 @@
+import { asSystemIn } from '../../lib/rls.js';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { Errors } from '../../lib/errors.js';
 
@@ -81,7 +82,12 @@ export function normalizeSlotDate(dateStr: string): Date {
   return new Date(`${dateStr}T00:00:00.000Z`);
 }
 
-export async function resolveOrCreateFloorGroup(
+/** Runs as the owner: it may have to create the group, and moves rooms' floors into it. */
+export function resolveOrCreateFloorGroup(...args: Parameters<typeof findOrCreateFloorGroup>) {
+  return asSystemIn(args[0] as Prisma.TransactionClient, () => findOrCreateFloorGroup(...args));
+}
+
+async function findOrCreateFloorGroup(
   tx: Prisma.TransactionClient,
   blockId: string,
   floor: number,
@@ -145,6 +151,14 @@ export async function regroupOpenRequests(tx: Prisma.TransactionClient, blockId:
  * Shared capacity across all 3 cleaning services (Room, Dustbin, Corridor).
  */
 export async function reserveFloorGroupSlot(
+  tx: Prisma.TransactionClient,
+  params: Parameters<typeof reserveSlot>[1],
+): Promise<{ floorGroupId: string; occupied: number; maxCapacity: number }> {
+  // Capacity counts every room's bookings, not just the ones this person can see.
+  return asSystemIn(tx, () => reserveSlot(tx, params));
+}
+
+async function reserveSlot(
   tx: Prisma.TransactionClient,
   params: {
     blockId: string;
