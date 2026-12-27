@@ -54,6 +54,7 @@ export function FeedbackThread({ requestId, viewer }: { requestId: string; viewe
                     mine ? 'self-end rounded-br-md bg-brand-500 text-ink' : 'self-start rounded-bl-md bg-white ring-1 ring-line',
                   )}
                 >
+                  {viewer !== 'student' && f.sentiment && <ReviewTag sentiment={f.sentiment} />}
                   <p>{f.message}</p>
                   <p className={cn('mt-0.5 text-xs', mine ? 'text-ink/60' : 'text-muted')}>
                     {mine ? t('You') : (f.authorName ?? (f.authorRole === 'student' ? t('Student') : t('Supervisor')))} · {formatDay(f.createdAt)} {formatTime(f.createdAt)}
@@ -99,3 +100,19 @@ export function FeedbackThread({ requestId, viewer }: { requestId: string; viewe
     </section>
   )
 }
+
+/** Automatic good/bad mark on a student's message. Rendered for the supervisor side only. */
+function ReviewTag({ sentiment }: { sentiment: 'good' | 'bad' }) {
+  const good = sentiment === 'good'
+  return (
+    <span
+      className={cn(
+        'mb-1 inline-block rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide',
+        good ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800',
+      )}
+    >
+      {good ? t('Good review') : t('Bad review')}
+    </span>
+  )
+}
+

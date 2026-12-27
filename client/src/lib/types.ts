@@ -136,6 +136,8 @@ export interface Feedback {
   authorRole: Role
   authorName: string | null
   message: string
+  /** Decided automatically; only filled in for supervisor-side viewers. */
+  sentiment?: 'good' | 'bad' | null
   createdAt: string
 }
 
@@ -557,4 +559,13 @@ export interface RoomUsage {
   year: number
   used: number
   limit: number
+}
+
+/** How many people in the student's room have uploaded a timetable, and each uploader's class times. */
+export interface RoomTimetable {
+  roommates: number
+  uploaded: number
+  selfUploaded: boolean
+  /** One list of class times per person who uploaded (no names). */
+  schedules: { dayOfWeek: number; startMinute: number; endMinute: number }[][]
 }

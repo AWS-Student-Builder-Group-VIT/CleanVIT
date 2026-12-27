@@ -7,6 +7,7 @@ import type { StudentTimetable, TimetableEntry, TimetableEntryInput } from '@/li
 import { Button, Card, ErrorNote, Spinner } from '@/components/ui'
 import { VtopTutorial } from '@/components/VtopTutorial'
 import { t } from '@/lib/i18n'
+import { RoomUploadNote } from '@/components/RoomUploadNote'
 
 const MAX_IMPORT_BYTES = 80 * 1024
 const VTOP_FORMAT_EXAMPLE = [
@@ -101,10 +102,18 @@ export default function TimetableManager({ token, studentId }: { token: string; 
     enabled: !!token,
   })
 
+  const roomTimetable = useQuery({
+    queryKey: ['room-timetable', studentId],
+    queryFn: () => api.roomTimetable(token),
+    enabled: !!token,
+  })
+  const refreshRoom = () => queryClient.invalidateQueries({ queryKey: ['room-timetable'] })
+
   const importMutation = useMutation({
     mutationFn: (input: { sourceText: string; semester?: string }) => api.importTimetable(token, input),
     onSuccess: async (saved) => {
       await queryClient.setQueryData(['student-timetable', studentId], saved)
+      void refreshRoom()
       setSourceText('')
       toast.success(t('Your VTOP timetable has been imported.'))
     },
@@ -114,6 +123,7 @@ export default function TimetableManager({ token, studentId }: { token: string; 
     mutationFn: (entries: TimetableEntryInput[]) => api.saveTimetableEntries(token, entries),
     onSuccess: async (saved) => {
       await queryClient.setQueryData(['student-timetable', studentId], saved)
+      void refreshRoom()
       toast.success(t('Your class slots have been updated.'))
     },
   })
@@ -122,6 +132,7 @@ export default function TimetableManager({ token, studentId }: { token: string; 
     mutationFn: () => api.deleteTimetable(token),
     onSuccess: async () => {
       await queryClient.setQueryData(['student-timetable', studentId], null)
+      void refreshRoom()
       toast.success(t('Timetable removed.'))
     },
   })
@@ -245,8 +256,9 @@ export default function TimetableManager({ token, studentId }: { token: string; 
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-extrabold">{t('My class timetable')}</h2>
           <p className="mt-1 text-sm text-muted">
-            {t('Import your VTOP registered-course table. CleanVIT uses your weekly classes to recommend cleaning slots when you are free.')}
+            {t("Import your VTOP registered-course table. CleanVIT uses the weekly classes of everyone in your room to show only the cleaning slots when nobody has class.")}
           </p>
+          <div className="mt-2"><RoomUploadNote room={roomTimetable.data} /></div>
         </div>
       </div>
 
