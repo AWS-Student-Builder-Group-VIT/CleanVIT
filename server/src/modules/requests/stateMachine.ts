@@ -9,6 +9,7 @@ import {
 } from '@prisma/client';
 import { getEnv } from '../../config/env.js';
 import { roomCleaningsThisYear } from './roomQuota.js';
+import { roomTimetableSummary, slotUnavailable } from '../timetable/roomBusy.js';
 import { Errors } from '../../lib/errors.js';
 import {
   DEFAULT_TIME_SLOTS,
@@ -47,7 +48,8 @@ const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
  */
 async function validateSlot(
   tx: Prisma.TransactionClient,
-  payload: { slotDate?: string; slotStart?: string; slotEnd?: string },
+  payload: { slotDate?: string; slotStart?: string; slotEnd?: string; backupSlotDate?: string; backupSlotStart?: string; backupSlotEnd?: string },
+  actor?: { userId: string; roomId: string | null },
 ): Promise<void> {
   const given = [payload.slotDate, payload.slotStart, payload.slotEnd].filter(Boolean).length;
   if (given === 0) return;
@@ -63,6 +65,18 @@ async function validateSlot(
   const last = new Date(Date.now() + IST_OFFSET_MS + SLOT_DAYS_AHEAD * 86_400_000).toISOString().slice(0, 10);
   if (payload.slotDate! < today || payload.slotDate! > last) {
     throw Errors.badRequest('INVALID_SLOT', `Pick a slot from today up to ${SLOT_DAYS_AHEAD} days ahead`);
+  }
+
+  // The slot is refused when everyone in the room who uploaded a timetable has class then.
+  if (actor) {
+    const { schedules } = await roomTimetableSummary(tx, actor.userId, actor.roomId);
+    const clash = (date?: string, start?: string, end?: string) => !!date && !!start && !!end && slotUnavailable(schedules, date, start, end);
+    if (
+      clash(payload.slotDate, payload.slotStart, payload.slotEnd) ||
+      clash(payload.backupSlotDate, payload.backupSlotStart, payload.backupSlotEnd)
+    ) {
+      throw Errors.conflict('ROOM_CLASS_CLASH', 'None available in the room at that time. Pick another slot.');
+    }
   }
 }
 
@@ -151,7 +165,7 @@ export async function createRequest(
 
   try {
     return await prisma.$transaction(async (tx) => {
-      await validateSlot(tx, payload);
+      await validateSlot(tx, payload, { userId: actor.userId, roomId: actor.roomId });
       let blockId = actor.blockId;
       // Every service is on the student's own floor: never trust a floor the app sends
       // (it would let a student use up another floor group's slots).
@@ -694,4 +708,5 @@ export async function releaseBackup(
     return tx.request.findUniqueOrThrow({ where: { id: requestId } });
   });
 }
+
 
