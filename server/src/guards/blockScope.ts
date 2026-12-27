@@ -1,6 +1,10 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { Errors } from '../lib/errors.js';
 import type { ValidatedSession } from '../lib/session.js';
+import type { Hostel } from '../modules/blocks/campus.js';
+
+/** Blocks of the men's or ladies' hostel, told by the start of their name. */
+export const inHostel = (hostel: Hostel) => ({ name: { startsWith: `${hostel} ` } });
 
 export function getSupervisorBlockIds(session: ValidatedSession): string[] {
   if (session.user.role !== 'SUPERVISOR') {
@@ -48,10 +52,13 @@ export function isDirector(session: ValidatedSession): boolean {
 
 /**
  * Requests a staff member may see. A supervisor: only their assigned block(s).
- * The Superadmin: every block, or just `blockId` when one is chosen.
+ * The Superadmin: every block, all of one hostel (MH or LH), or just `blockId` when one is chosen.
  */
-export function staffBlockWhere(session: ValidatedSession, blockId?: string): Prisma.RequestWhereInput {
-  if (isDirector(session)) return blockId ? { OR: [{ blockId }, { room: { blockId } }] } : {};
+export function staffBlockWhere(session: ValidatedSession, blockId?: string, hostel?: Hostel): Prisma.RequestWhereInput {
+  if (isDirector(session)) {
+    if (blockId) return { OR: [{ blockId }, { room: { blockId } }] };
+    return hostel ? { OR: [{ block: inHostel(hostel) }, { room: { block: inHostel(hostel) } }] } : {};
+  }
   return supervisorBlockWhere(session, blockId);
 }
 

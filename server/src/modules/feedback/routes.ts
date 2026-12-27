@@ -29,8 +29,9 @@ const feedbackItemSchema = z.object({
 /** Strips the automatic review mark unless the viewer is on the supervisor side. */
 function forViewer<T extends { sentiment?: unknown }>(item: T, role: string): T {
   if (role !== 'STUDENT') return item;
-  const { sentiment: _hidden, ...rest } = item;
-  return rest as T;
+  const shown = { ...item };
+  delete shown.sentiment;
+  return shown;
 }
 
 type SessionUser = NonNullable<FastifyRequest['session']>['user'];
@@ -49,7 +50,7 @@ async function resolveAuthorizedRequest(
   }
 
   if (user.role === 'STUDENT') {
-    if (!user.profile || user.profile.status !== 'VERIFIED' || req.roomId !== user.profile.roomId) {
+    if (!user.profile || user.profile.status !== 'VERIFIED' || req.roomId !== user.profile.roomId || !req.createdById) {
       throw Errors.notFound('Request not found');
     }
     return req;

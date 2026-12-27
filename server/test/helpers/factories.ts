@@ -2,6 +2,7 @@ import { PrismaClient, type ProfileStatus, type Role } from '@prisma/client';
 import { blindIndex, encrypt } from '../../src/lib/crypto.js';
 import { hashPassword } from '../../src/lib/password.js';
 import { createSession } from '../../src/lib/session.js';
+import { extractFloorFromRoom } from '../../src/modules/requests/allocation.js';
 
 export async function resetDb(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(`
@@ -36,7 +37,7 @@ export async function createBlockAndRoom(
   });
   const room = await prisma.room.upsert({
     where: { blockId_number: { blockId: block.id, number: roomNumber } },
-    create: { blockId: block.id, number: roomNumber },
+    create: { blockId: block.id, number: roomNumber, floor: extractFloorFromRoom(roomNumber) },
     update: {},
   });
   return { block, room };

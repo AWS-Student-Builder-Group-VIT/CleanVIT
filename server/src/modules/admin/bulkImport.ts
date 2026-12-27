@@ -4,10 +4,10 @@ import { getEnv } from '../../config/env.js';
 import { blindIndex, encrypt } from '../../lib/crypto.js';
 import { Errors } from '../../lib/errors.js';
 import { nameProblem, regNoProblem } from '../../lib/limits.js';
-import { cleanBlockName, cleanRoomNumber } from '../blocks/campus.js';
+import { blockNameProblem, cleanBlockName, cleanRoomNumber, holdBlocksOpen } from '../blocks/campus.js';
 
 /** Room for a few thousand rows in one call; every other route keeps the small default. */
-export const IMPORT_BODY_LIMIT = 1024 * 1024;
+export const IMPORT_BODY_LIMIT = 2 * 1024 * 1024;
 
 export interface BulkStudentRow {
   regNo: string;
@@ -25,8 +25,13 @@ export interface BulkStudentResult {
   failed: { row: number; email?: string; reason: string }[];
 }
 
+/** Only looks at the rows. `rooms` are the rooms the same file adds or changes first. */
+export interface StudentPreview {
+  rooms: { block: string; number: string; beds: string }[];
+}
+
 /** Rooms of the open blocks named, found by block and room as people type them. */
-async function openRooms(prisma: PrismaClient, wanted: Set<string>) {
+async function openRooms(prisma: PrismaClient, wanted: Set<string>, preview?: StudentPreview) {
   const all = await prisma.block.findMany({ where: { closedAt: null }, select: { id: true, name: true } });
   const blocks = new Map(all.map((b) => [cleanBlockName(b.name), b.id]).filter(([name]) => wanted.has(name!)) as [string, string][]);
   const rooms = await prisma.room.findMany({
@@ -34,6 +39,22 @@ async function openRooms(prisma: PrismaClient, wanted: Set<string>) {
     select: { id: true, blockId: true, number: true, beds: true },
   });
   const ids = new Map(rooms.map((r) => [`${r.blockId}|${cleanRoomNumber(r.number)}`, r.id]));
+  const byId = new Map(rooms.map((r) => [r.id, r]));
+  for (const r of preview?.rooms ?? []) {
+    const [name, number, beds] = [cleanBlockName(r.block), cleanRoomNumber(r.number), Number(r.beds) || null];
+    if (!wanted.has(name)) continue;
+    const blockId = blocks.get(name) ?? `new ${name}`;
+    blocks.set(name, blockId);
+    const key = `${blockId}|${number}`;
+    const saved = byId.get(ids.get(key) ?? '');
+    if (saved) saved.beds = beds ?? saved.beds;
+    else {
+      const room = { id: `new ${key}`, blockId, number, beds };
+      rooms.push(room);
+      byId.set(room.id, room);
+      ids.set(key, room.id);
+    }
+  }
   return { blocks, rooms, roomId: (block: string, number: string) => ids.get(`${blocks.get(block)}|${number}`) };
 }
 
@@ -42,8 +63,8 @@ async function openRooms(prisma: PrismaClient, wanted: Set<string>) {
  * used is reported and the rest still go in. Sending the same rows again changes nothing.
  * The room must already exist, so a typing mistake can't make a new block.
  */
-export async function bulkImportStudents(prisma: PrismaClient, rows: BulkStudentRow[], actorId: string): Promise<BulkStudentResult> {
-  const run = () => importOnce(prisma, rows, actorId);
+export async function bulkImportStudents(prisma: PrismaClient, rows: BulkStudentRow[], actorId: string, preview?: StudentPreview): Promise<BulkStudentResult> {
+  const run = () => importOnce(prisma, rows, actorId, preview);
   return run().catch((err: unknown) => {
     // A student signed in for the first time halfway through: look again, now they exist.
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return run();
@@ -51,7 +72,7 @@ export async function bulkImportStudents(prisma: PrismaClient, rows: BulkStudent
   });
 }
 
-async function importOnce(prisma: PrismaClient, rows: BulkStudentRow[], actorId: string): Promise<BulkStudentResult> {
+async function importOnce(prisma: PrismaClient, rows: BulkStudentRow[], actorId: string, preview?: StudentPreview): Promise<BulkStudentResult> {
   const domains = getEnv().ALLOWED_EMAIL_DOMAINS;
   const failed: BulkStudentResult['failed'] = [];
   const seenEmail = new Set<string>();
@@ -88,7 +109,7 @@ async function importOnce(prisma: PrismaClient, rows: BulkStudentRow[], actorId:
       where: { regNoHash: { in: valid.flatMap((v) => v.regNoHash ?? []) } },
       select: { regNoHash: true, userId: true },
     }),
-    openRooms(prisma, new Set(valid.map((v) => v.block))),
+    openRooms(prisma, new Set(valid.map((v) => v.block)), preview),
   ]);
   const userByEmail = new Map(users.map((u) => [u.emailHash, u]));
   const ownerByReg = new Map(regOwners.map((p) => [p.regNoHash, p.userId]));
@@ -106,7 +127,7 @@ async function importOnce(prisma: PrismaClient, rows: BulkStudentRow[], actorId:
             : v.regNo && user?.profile?.regNoHash !== v.regNoHash && regNoProblem(v.regNo)
               ? regNoProblem(v.regNo)
               : !blocks.has(v.block)
-                ? `There is no open block ${v.block}`
+                ? (blockNameProblem(v.block) ?? `There is no open block ${v.block}`)
                 : !roomId(v.block, v.number)
                   ? `There is no room ${v.number} in block ${v.block}`
                   : null;
@@ -179,13 +200,13 @@ async function importOnce(prisma: PrismaClient, rows: BulkStudentRow[], actorId:
     failed: failed.sort((a, b) => a.row - b.row),
   };
 
+  if (preview) return result;
+
   const usedBlocks = [...new Set(usable.map((v) => blocks.get(v.block)!))];
   await prisma.$transaction(
     async (tx) => {
       // Keeps these blocks from being closed until the rows are in (closing locks the same rows).
-      const open = await tx.$queryRaw<unknown[]>`
-        SELECT id FROM "Block" WHERE id = ANY(${usedBlocks}::text[]) AND "closedAt" IS NULL ORDER BY id FOR SHARE`;
-      if (open.length !== usedBlocks.length) throw Errors.conflict('BLOCK_CLOSED', 'A block was closed during the import. Try again');
+      await holdBlocksOpen(tx, usedBlocks);
       if (filling.length) await tx.$queryRaw`SELECT id FROM "Room" WHERE id = ANY(${filling}::text[]) ORDER BY id FOR UPDATE`;
       await tx.user.createMany({ data: newUsers });
       await tx.studentProfile.createMany({ data: newProfiles });

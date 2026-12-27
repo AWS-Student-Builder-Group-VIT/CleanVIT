@@ -256,7 +256,7 @@ export default function TimetableManager({ token, studentId }: { token: string; 
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-extrabold">{t('My class timetable')}</h2>
           <p className="mt-1 text-sm text-muted">
-            {t("Import your VTOP registered-course table. CleanVIT uses the weekly classes of everyone in your room to show only the cleaning slots when nobody has class.")}
+            {t("Import your VTOP registered-course table. CleanVIT greys out cleaning slots when everyone in your room who uploaded a timetable has class.")}
           </p>
           <div className="mt-2"><RoomUploadNote room={roomTimetable.data} /></div>
         </div>

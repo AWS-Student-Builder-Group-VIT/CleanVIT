@@ -7,9 +7,32 @@ import { requireRole } from '../../guards/requireRole.js';
 import { Errors } from '../../lib/errors.js';
 import { check, empIdProblem, nameProblem } from '../../lib/limits.js';
 import { revokeAllUserSessions } from '../../lib/session.js';
-import { cleanBlockName, cleanRoomNumber, MAX_BEDS, newRoom, requireOpenBlock, roomChecker } from '../blocks/campus.js';
+import {
+  blockNameProblem,
+  cleanBlockName,
+  cleanRoomNumber,
+  createBlock,
+  floorFinder,
+  lockOpenBlock,
+  MAX_BEDS,
+  MAX_FLOOR,
+  oldBlockName,
+  parseFloor,
+  requireOpenBlock,
+  roomChecker,
+  roomNumberProblem,
+  type SavedRoom,
+} from '../blocks/campus.js';
 import { IMPORT_BODY_LIMIT } from './bulkImport.js';
-import { DEFAULT_MAX_CAPACITY, extractFloorFromRoom, getFloorGroupRange } from '../requests/allocation.js';
+import {
+  DEFAULT_MAX_CAPACITY,
+  defaultFloorGroup,
+  extractFloorFromRoom,
+  floorGroupName,
+  floorLabel,
+  groupFor,
+  regroupOpenRequests,
+} from '../requests/allocation.js';
 
 const idParams = z.object({ id: z.string().uuid() });
 
@@ -17,7 +40,10 @@ const blockName = z
   .string()
   .max(40)
   .transform(cleanBlockName)
-  .pipe(z.string().regex(/^[A-Z0-9][A-Z0-9 &-]{0,9}$/, 'Block name: up to 10 letters or numbers'));
+  .superRefine((name, ctx) => {
+    const message = blockNameProblem(name);
+    if (message) ctx.addIssue({ code: 'custom', message });
+  });
 
 const roomNumber = z
   .string()
@@ -26,11 +52,17 @@ const roomNumber = z
   .pipe(z.string().regex(/^[A-Z0-9][A-Z0-9-]{0,19}$/, 'Room number: letters and numbers only'));
 
 const beds = z.number().int().min(1).max(MAX_BEDS);
+const floorNumber = z.number().int().min(0).max(MAX_FLOOR);
+const MAX_TYPE = 30;
+const roomType = z.string().trim().min(1).max(MAX_TYPE);
+const MAX_ROOMS = 3000;
 
 const campusBlockSchema = z.object({
   id: z.string(),
   name: z.string(),
   closedAt: z.date().nullable(),
+  /** What its supervisor signs in with from the block's button. */
+  supervisorUsername: z.string().nullable(),
   rooms: z.number().int(),
   /** Rooms nobody has filled the beds in for yet: they have no limit. */
   roomsWithoutBeds: z.number().int(),
@@ -61,6 +93,7 @@ async function countsForBlocks(db: PrismaClient | Prisma.TransactionClient, bloc
       id: string;
       name: string;
       closedAt: Date | null;
+      supervisorUsername: string | null;
       rooms: number;
       roomsWithoutBeds: number;
       overfullRooms: number;
@@ -70,7 +103,7 @@ async function countsForBlocks(db: PrismaClient | Prisma.TransactionClient, bloc
       history: number;
     }[]
   >`
-    SELECT b.id, b.name, b."closedAt",
+    SELECT b.id, b.name, b."closedAt", b."supervisorUsername",
       (SELECT count(*)::int FROM "Room" r WHERE r."blockId" = b.id) AS rooms,
       (SELECT count(*)::int FROM "Room" r WHERE r."blockId" = b.id AND r.beds IS NULL) AS "roomsWithoutBeds",
       (SELECT count(*)::int FROM "Room" r
@@ -111,10 +144,22 @@ export function registerCampusRoutes(app: FastifyInstance, prisma: PrismaClient)
       },
       select: { closedAt: true },
     });
-    if (!found) return;
-    throw found.closedAt
-      ? Errors.conflict('BLOCK_EXISTS_CLOSED', `Block ${name} already exists but is closed. Reopen it instead.`)
-      : Errors.conflict('BLOCK_EXISTS', `Block ${name} already exists`);
+    if (found) {
+      throw found.closedAt
+        ? Errors.conflict('BLOCK_EXISTS_CLOSED', `Block ${name} already exists but is closed. Reopen it instead.`)
+        : Errors.conflict('BLOCK_EXISTS', `Block ${name} already exists`);
+    }
+    // An open block still called just "A" would be the same building as MH A or LH A.
+    const old = oldBlockName(name);
+    const twin = await prisma.block.findFirst({
+      where: {
+        name: { in: [old, `${old}-BLOCK`, `${old} BLOCK`], mode: 'insensitive' },
+        closedAt: null,
+        ...(exceptId ? { id: { not: exceptId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (twin) throw Errors.conflict('BLOCK_NEEDS_HOSTEL', `Block ${old} does not say MH or LH yet. Rename it first.`);
   }
 
   typedApp.get(
@@ -151,11 +196,14 @@ export function registerCampusRoutes(app: FastifyInstance, prisma: PrismaClient)
           name: blockName,
           floors: z
             .object({
-              first: z.number().int().min(0).max(30),
-              last: z.number().int().min(0).max(30),
+              first: floorNumber,
+              last: floorNumber,
               roomsPerFloor: z.number().int().min(1).max(99),
+              /** 101 is on the ground floor here, 201 on the first and so on. */
+              groundIs1: z.boolean().default(false),
             })
             .refine((f) => f.first <= f.last, 'The first floor cannot be above the last floor')
+            .refine((f) => (f.last - f.first + 1) * f.roomsPerFloor <= MAX_ROOMS, `A block can have at most ${MAX_ROOMS} rooms`)
             .optional(),
           supervisorId: z.string().uuid().optional(),
         }),
@@ -170,9 +218,15 @@ export function registerCampusRoutes(app: FastifyInstance, prisma: PrismaClient)
 
       try {
         const block = await prisma.$transaction(async (tx) => {
-          const created = await tx.block.create({ data: { name }, select: { id: true, name: true } });
+          const created = await createBlock(tx, name);
           if (numbers.length) {
-            await tx.room.createMany({ data: numbers.map((n) => newRoom(created.id, n)) });
+            await tx.room.createMany({
+              data: numbers.map((number) => ({
+                blockId: created.id,
+                number,
+                floor: Math.max(0, extractFloorFromRoom(number) - (floors?.groundIs1 ? 1 : 0)),
+              })),
+            });
           }
           if (supervisorId) {
             const sup = await tx.user.findFirst({
@@ -345,6 +399,7 @@ export function registerCampusRoutes(app: FastifyInstance, prisma: PrismaClient)
                 id: z.string(),
                 number: z.string(),
                 floor: z.number().int(),
+                type: z.string().nullable(),
                 beds: z.number().int().nullable(),
                 students: z.number().int(),
                 /** Has a student or past requests, so it can't be deleted. */
@@ -375,6 +430,8 @@ export function registerCampusRoutes(app: FastifyInstance, prisma: PrismaClient)
         select: {
           id: true,
           number: true,
+          floor: true,
+          type: true,
           beds: true,
           profiles: { select: { user: { select: { isActive: true } } } },
           _count: { select: { requests: true, roomChangeRequests: true } },
@@ -384,7 +441,8 @@ export function registerCampusRoutes(app: FastifyInstance, prisma: PrismaClient)
         .map((r) => ({
           id: r.id,
           number: r.number,
-          floor: extractFloorFromRoom(r.number),
+          floor: r.floor,
+          type: r.type,
           beds: r.beds,
           students: r.profiles.filter((p) => p.user.isActive).length,
           used: r.profiles.length + r._count.requests + r._count.roomChangeRequests > 0,
@@ -399,83 +457,156 @@ export function registerCampusRoutes(app: FastifyInstance, prisma: PrismaClient)
         maxCapacity,
       }));
       for (const floor of new Set(rooms.map((r) => r.floor))) {
-        if (limits.some((l) => l.minFloor <= floor && l.maxFloor >= floor)) continue;
-        limits.push({ ...getFloorGroupRange(floor), maxCapacity: DEFAULT_MAX_CAPACITY });
+        if (groupFor(limits, floor)) continue;
+        limits.push({ ...defaultFloorGroup(limits, floor), maxCapacity: DEFAULT_MAX_CAPACITY });
       }
       limits.sort((a, b) => a.minFloor - b.minFloor);
       return { rooms, limits };
     },
   );
 
-  typedApp.post(
-    '/superadmin/blocks/:id/rooms',
+  typedApp.put(
+    '/superadmin/blocks/:id/layout',
     {
       schema: {
         tags: ['Superadmin'],
-        summary: "Add rooms to a block. Refused if any falls outside the floors and rooms it already has",
+        summary:
+          'Set the floor, beds or type of these rooms. Rooms the block does not have are refused, unless addRooms says to add them. Nobody is moved out if a room has more students than beds.',
         params: idParams,
-        body: z.object({ numbers: z.array(roomNumber).min(1).max(3000), beds: beds.optional() }),
-        response: { 200: z.object({ created: z.number().int(), skipped: z.number().int() }) },
+        body: z
+          .object({
+            numbers: z.array(roomNumber).min(1).max(MAX_ROOMS),
+            floor: floorNumber.optional(),
+            beds: beds.nullable().optional(),
+            type: roomType.nullable().optional(),
+            addRooms: z.boolean().default(false),
+          })
+          .refine((b) => b.addRooms || b.floor !== undefined || b.beds !== undefined || b.type !== undefined, 'Nothing to change'),
+        response: { 200: z.object({ created: z.number().int(), updated: z.number().int() }) },
       },
     },
     async (request) => {
       const session = requireRole(request, ...DIRECTOR_ROLES);
+      const { id } = request.params;
+      const { floor, beds, type, addRooms } = request.body;
       const numbers = [...new Set(request.body.numbers)];
       return prisma.$transaction(async (tx) => {
-        await requireOpenBlock(tx, request.params.id);
+        await lockOpenBlock(tx, id);
         const block = await tx.block.findUniqueOrThrow({
-          where: { id: request.params.id },
-          select: { name: true, rooms: { select: { number: true } } },
+          where: { id },
+          select: { name: true, rooms: { select: { number: true, floor: true } } },
         });
-        const problem = roomChecker(cleanBlockName(block.name), block.rooms.map((r) => r.number));
-        const wrong = numbers.map(problem).filter((reason) => reason !== null);
+        const name = cleanBlockName(block.name);
+        const saved = new Set(block.rooms.map((r) => r.number));
+        const missing = numbers.filter((n) => !saved.has(n));
+        const problem = roomChecker(name, block.rooms);
+        const impossible = missing.map(addRooms ? roomNumberProblem : problem).filter((reason) => reason !== null);
+        const notYet = addRooms ? [] : missing.filter((n) => !problem(n)).map((n) => `Block ${name} has no room ${n}`);
+        const wrong = [...impossible, ...notYet];
         if (wrong.length) {
           throw Errors.badRequest('ROOM_OUT_OF_RANGE', wrong.length === 1 ? wrong[0]! : `${wrong[0]} (and ${wrong.length - 1} more that do not exist)`);
         }
-        const { count } = await tx.room.createMany({
-          data: numbers.map((n) => ({ ...newRoom(request.params.id, n), beds: request.body.beds })),
-          skipDuplicates: true,
-        });
-        if (count) {
-          await tx.auditLog.create({
-            data: {
-              actorId: session.userId,
-              action: 'ROOMS_ADD',
-              target: request.params.id,
-              meta: { count },
-            },
-          });
+
+        const change = { floor, beds, type };
+        const log = (action: string, count: number) =>
+          tx.auditLog.create({ data: { actorId: session.userId, action, target: id, meta: { count, ...change } } });
+        let updated = 0;
+        if (missing.length < numbers.length && Object.values(change).some((v) => v !== undefined)) {
+          updated = (await tx.room.updateMany({ where: { blockId: id, number: { in: numbers } }, data: change })).count;
+          await log('ROOMS_LAYOUT', updated);
         }
-        return { created: count, skipped: request.body.numbers.length - count };
+        if (missing.length) {
+          const floorOf = floorFinder(block.rooms);
+          await tx.room.createMany({
+            data: missing.map((number) => ({ blockId: id, number, beds, type, floor: floor ?? floorOf(number) })),
+          });
+          await log('ROOMS_ADD', missing.length);
+        }
+        if (floor !== undefined) await regroupOpenRequests(tx, id);
+        return { created: missing.length, updated };
       });
     },
   );
 
   typedApp.put(
-    '/superadmin/blocks/:id/beds',
+    '/superadmin/blocks/:id/ground-floor',
     {
       schema: {
         tags: ['Superadmin'],
-        summary: 'Set how many beds these rooms have. Nobody is moved out if a room has more students than that.',
+        summary: 'Say which floor 101 is on, ground (0) or first (1). Every other floor of the block follows. G rooms stay on the ground floor.',
         params: idParams,
-        body: z.object({ numbers: z.array(roomNumber).min(1).max(3000), beds: beds.nullable() }),
-        response: { 200: z.object({ updated: z.number().int(), missing: z.array(z.string()) }) },
+        body: z.object({ floorOf101: z.union([z.literal(0), z.literal(1)]) }),
+        response: { 200: z.object({ updated: z.number().int() }) },
       },
     },
     async (request) => {
       const session = requireRole(request, ...DIRECTOR_ROLES);
-      const numbers = [...new Set(request.body.numbers)];
+      const { id } = request.params;
+      const down = 1 - request.body.floorOf101;
       return prisma.$transaction(async (tx) => {
-        await requireOpenBlock(tx, request.params.id);
-        const where = { blockId: request.params.id, number: { in: numbers } };
-        const found = new Set((await tx.room.findMany({ where, select: { number: true } })).map((r) => r.number));
-        if (!found.size) throw Errors.badRequest('ROOM_NOT_FOUND', 'None of these rooms are in this block');
-        await tx.room.updateMany({ where, data: { beds: request.body.beds } });
-        await tx.auditLog.create({
-          data: { actorId: session.userId, action: 'ROOMS_BEDS', target: request.params.id, meta: { count: found.size, beds: request.body.beds } },
-        });
-        return { updated: found.size, missing: numbers.filter((n) => !found.has(n)) };
+        await lockOpenBlock(tx, id);
+        const moved = new Map<number, string[]>();
+        for (const r of await tx.room.findMany({ where: { blockId: id }, select: { id: true, number: true, floor: true } })) {
+          const floor = Math.max(0, extractFloorFromRoom(r.number) - down);
+          if (floor !== r.floor) moved.set(floor, [...(moved.get(floor) ?? []), r.id]);
+        }
+        let updated = 0;
+        for (const [floor, ids] of moved) {
+          updated += (await tx.room.updateMany({ where: { id: { in: ids } }, data: { floor } })).count;
+        }
+        if (updated) {
+          await regroupOpenRequests(tx, id);
+          await tx.auditLog.create({ data: { actorId: session.userId, action: 'ROOMS_LAYOUT', target: id, meta: { count: updated, ...request.body } } });
+        }
+        return { updated };
       });
+    },
+  );
+
+  typedApp.put(
+    '/superadmin/blocks/:id/floor-groups',
+    {
+      schema: {
+        tags: ['Superadmin'],
+        summary: 'Replace the block\'s booking groups: which floors share booking places, and how many each slot has',
+        params: idParams,
+        body: z.object({
+          groups: z
+            .array(z.object({ minFloor: floorNumber, maxFloor: floorNumber, maxCapacity: z.number().int().min(1).max(100) }))
+            .min(1)
+            .max(MAX_FLOOR + 1),
+        }),
+        response: { 200: z.object({ ok: z.literal(true) }) },
+      },
+    },
+    async (request) => {
+      const session = requireRole(request, ...DIRECTOR_ROLES);
+      const { id } = request.params;
+      const groups = [...request.body.groups].sort((a, b) => a.minFloor - b.minFloor);
+      groups.forEach((g, i) => {
+        if (g.minFloor > g.maxFloor) throw Errors.badRequest('INVALID_FLOOR_RANGE', 'The first floor of a group cannot be above its last');
+        if (i && groups[i - 1]!.maxFloor >= g.minFloor) {
+          throw Errors.badRequest('INVALID_FLOOR_RANGE', `${floorLabel(g.minFloor)} is in two groups`);
+        }
+      });
+      await prisma.$transaction(async (tx) => {
+        await lockOpenBlock(tx, id);
+        const floors = await tx.room.findMany({ where: { blockId: id }, distinct: ['floor'], select: { floor: true }, orderBy: { floor: 'asc' } });
+        const left = floors.find((r) => !groupFor(groups, r.floor));
+        if (left) throw Errors.badRequest('FLOOR_NOT_COVERED', `${floorLabel(left.floor)} has rooms but is in no group`);
+        await tx.floorGroup.updateMany({ where: { blockId: id }, data: { isActive: false } });
+        for (const g of groups) {
+          const data = { name: floorGroupName(g.minFloor, g.maxFloor), maxCapacity: g.maxCapacity, isActive: true };
+          await tx.floorGroup.upsert({
+            where: { blockId_minFloor_maxFloor: { blockId: id, minFloor: g.minFloor, maxFloor: g.maxFloor } },
+            update: data,
+            create: { ...data, blockId: id, minFloor: g.minFloor, maxFloor: g.maxFloor },
+          });
+        }
+        await regroupOpenRequests(tx, id);
+        await tx.auditLog.create({ data: { actorId: session.userId, action: 'UPSERT_FLOOR_GROUP', target: id, meta: { groups } } });
+      });
+      return { ok: true as const };
     },
   );
 
@@ -634,16 +765,30 @@ export function registerCampusRoutes(app: FastifyInstance, prisma: PrismaClient)
     },
   );
 
-  typedApp.post(
-    '/superadmin/rooms/import',
+  // The second one only says what would happen, and saves nothing.
+  for (const preview of [false, true]) typedApp.post(
+    preview ? '/superadmin/rooms/import/check' : '/superadmin/rooms/import',
     {
       bodyLimit: IMPORT_BODY_LIMIT,
       schema: {
         tags: ['Superadmin'],
-        summary: 'Add rooms, and their beds, from a file. New blocks are added only when asked. Says which rows failed and why. Send all rows of a new block together: its first list sets which rooms it can have.',
+        summary: `${preview ? 'What this would do, saving nothing: ' : ''}Add rooms, and their floors, beds and types, from a file. New blocks, and rooms outside the floors a block has, are added only when asked. Says which rows failed and why. Send all rows of a new block together: its first list sets which rooms it can have.`,
         body: z.object({
-          rows: z.array(z.object({ block: z.string().default(''), number: z.string().default(''), beds: z.string().default('') })).min(1).max(5000),
+          rows: z
+            .array(
+              z.object({
+                block: z.string().default(''),
+                number: z.string().default(''),
+                beds: z.string().default(''),
+                floor: z.string().default(''),
+                type: z.string().default(''),
+              }),
+            )
+            .min(1)
+            .max(5000),
           addBlocks: z.boolean().default(false),
+          /** This sheet is the full, correct list: it may add rooms outside the floors a block has. */
+          extendBlocks: z.boolean().default(false),
         }),
         response: {
           200: z.object({
@@ -657,70 +802,109 @@ export function registerCampusRoutes(app: FastifyInstance, prisma: PrismaClient)
     },
     async (request) => {
       const session = requireRole(request, ...DIRECTOR_ROLES);
-      if (request.body.addBlocks) {
-        const taken = new Set((await prisma.block.findMany({ select: { name: true } })).map((b) => cleanBlockName(b.name)));
-        const names = new Set(request.body.rows.map((r) => blockName.safeParse(r.block)).flatMap((r) => (r.success ? [r.data] : [])));
-        const added = [...names].filter((name) => !taken.has(name));
-        await prisma.block.createMany({ data: added.map((name) => ({ name })), skipDuplicates: true });
-        for (const name of added) {
-          const { id } = await prisma.block.findUniqueOrThrow({ where: { name }, select: { id: true } });
-          await prisma.auditLog.create({ data: { actorId: session.userId, action: 'BLOCK_CREATE', target: id, meta: { name, rooms: 0 } } });
+      const { rows, addBlocks, extendBlocks } = request.body;
+      const everyName = new Map((await prisma.block.findMany({ select: { name: true, closedAt: true } })).map((b) => [cleanBlockName(b.name), b.closedAt]));
+      const hasOldTwin = (name: string) => oldBlockName(name) !== name && everyName.get(oldBlockName(name)) === null;
+      const newNames = addBlocks
+        ? [...new Set(rows.map((r) => blockName.safeParse(r.block)).flatMap((r) => (r.success ? [r.data] : [])))].filter((name) => !everyName.has(name) && !hasOldTwin(name))
+        : [];
+      if (!preview) {
+        for (const name of newNames) {
+          await prisma.$transaction(async (tx) => {
+            const { id } = await createBlock(tx, name);
+            await tx.auditLog.create({ data: { actorId: session.userId, action: 'BLOCK_CREATE', target: id, meta: { name, rooms: 0 } } });
+          });
         }
       }
-      const wanted = new Set(request.body.rows.map((r) => cleanBlockName(r.block)));
-      const blocks = await prisma.block.findMany({ where: { closedAt: null }, select: { id: true, name: true } });
-      const used = blocks.filter((b) => wanted.has(cleanBlockName(b.name)));
+      const wanted = new Set(rows.map((r) => cleanBlockName(r.block)));
+      const open = await prisma.block.findMany({ where: { closedAt: null }, select: { id: true, name: true } });
+      if (preview) open.push(...newNames.map((name) => ({ id: `new ${name}`, name })));
+      const used = open.filter((b) => wanted.has(cleanBlockName(b.name)));
       const saved = await prisma.room.findMany({
         where: { blockId: { in: used.map((b) => b.id) } },
-        select: { id: true, blockId: true, number: true, beds: true },
+        select: { id: true, blockId: true, number: true, floor: true, beds: true, type: true },
       });
       const savedByKey = new Map(saved.map((r) => [`${r.blockId}|${r.number}`, r]));
-      const byName = new Map(
-        used.map((b) => {
-          const name = cleanBlockName(b.name);
-          return [name, { id: b.id, problem: roomChecker(name, saved.filter((r) => r.blockId === b.id).map((r) => r.number)) }];
-        }),
-      );
+      const inBlock = new Map<string, SavedRoom[]>(used.map((b) => [cleanBlockName(b.name), []]));
+      const idOf = new Map(used.map((b) => [cleanBlockName(b.name), b.id]));
+      for (const b of used) inBlock.get(cleanBlockName(b.name))!.push(...saved.filter((r) => r.blockId === b.id));
+      const problems = new Map(used.map((b) => [cleanBlockName(b.name), roomChecker(cleanBlockName(b.name), [...inBlock.get(cleanBlockName(b.name))!])]));
+      // Floors the sheet does give also help place the rooms it gives none for.
+      for (const r of rows) {
+        const floor = parseFloor(r.floor);
+        if (floor !== null) inBlock.get(cleanBlockName(r.block))?.unshift({ number: cleanRoomNumber(r.number), floor });
+      }
+      const floorOf = new Map([...inBlock].map(([name, list]) => [name, floorFinder(list)]));
+
       const failed: { row: number; reason: string }[] = [];
-      const rooms = new Map<string, ReturnType<typeof newRoom> & { beds: number | null }>();
-      const newBeds = new Map<number, string[]>();
+      const fresh = new Map<string, { blockId: string; number: string; floor: number; beds: number | null; type: string | null }>();
+      const changes = new Map<string, { data: { floor?: number; beds?: number; type?: string }; ids: string[] }>();
+      const refloored = new Set<string>();
       let skipped = 0;
 
-      request.body.rows.forEach((raw, i) => {
+      rows.forEach((raw, i) => {
+        const fail = (reason: string) => failed.push({ row: i + 1, reason });
         const name = cleanBlockName(raw.block);
-        const number = roomNumber.safeParse(raw.number);
-        const block = byName.get(name);
-        const size = raw.beds.trim() ? beds.safeParse(Number(raw.beds)) : null;
-        if (!name) failed.push({ row: i + 1, reason: 'Missing block' });
-        else if (!block) failed.push({ row: i + 1, reason: `There is no open block ${name}` });
-        else if (!number.success) failed.push({ row: i + 1, reason: 'Missing or invalid room number' });
-        else if (size && !size.success) failed.push({ row: i + 1, reason: `Beds must be a number from 1 to ${MAX_BEDS}` });
-        else {
-          const reason = block.problem(number.data);
-          const key = `${block.id}|${number.data}`;
-          const room = savedByKey.get(key);
-          if (reason) failed.push({ row: i + 1, reason });
-          else if (!room && !rooms.has(key)) rooms.set(key, { ...newRoom(block.id, number.data), beds: size?.data ?? null });
-          else if (room && size && room.beds !== size.data) {
-            newBeds.set(size.data, [...(newBeds.get(size.data) ?? []), room.id]);
-            room.beds = size.data;
-          } else skipped++;
+        const blockId = idOf.get(name);
+        if (!name) return fail('Missing block');
+        if (!blockId) {
+          return fail(hasOldTwin(name) ? `Rename block ${oldBlockName(name)} to ${name} first` : (blockNameProblem(name) ?? `There is no open block ${name}`));
         }
+        const parsed = roomNumber.safeParse(raw.number);
+        if (!parsed.success) return fail('Missing or invalid room number');
+        const number = parsed.data;
+        const size = raw.beds.trim() ? beds.safeParse(Number(raw.beds)) : null;
+        if (size && !size.success) return fail(`Beds must be a number from 1 to ${MAX_BEDS}`);
+        const floor = parseFloor(raw.floor);
+        if (raw.floor.trim() && floor === null) return fail('Floor must be a number, or G for the ground floor');
+        const type = raw.type.trim() || null;
+        if (type && type.length > MAX_TYPE) return fail(`Room type: up to ${MAX_TYPE} letters`);
+
+        const key = `${blockId}|${number}`;
+        const room = savedByKey.get(key);
+        if (!room) {
+          const reason = extendBlocks ? roomNumberProblem(number) : problems.get(name)!(number);
+          if (reason) return fail(reason);
+          if (fresh.has(key)) return void skipped++;
+          return void fresh.set(key, { blockId, number, floor: floor ?? floorOf.get(name)!(number), beds: size?.data ?? null, type });
+        }
+        // An empty column leaves what is saved.
+        const data = {
+          ...(floor !== null && floor !== room.floor ? { floor } : {}),
+          ...(size && size.data !== room.beds ? { beds: size.data } : {}),
+          ...(type && type !== room.type ? { type } : {}),
+        };
+        if (!Object.keys(data).length) return void skipped++;
+        if (data.floor !== undefined) refloored.add(blockId);
+        Object.assign(room, data);
+        const same = JSON.stringify(data);
+        const change = changes.get(same) ?? { data, ids: [] };
+        change.ids.push(room.id);
+        changes.set(same, change);
       });
 
-      const { count } = await prisma.room.createMany({ data: [...rooms.values()], skipDuplicates: true });
+      if (preview) {
+        return { created: fresh.size, updated: [...changes.values()].reduce((n, c) => n + c.ids.length, 0), skipped, failed };
+      }
+      const { count } = await prisma.room.createMany({ data: [...fresh.values()], skipDuplicates: true });
       let updated = 0;
-      for (const [size, ids] of newBeds) {
-        updated += (await prisma.room.updateMany({ where: { id: { in: ids } }, data: { beds: size } })).count;
+      for (const { data, ids } of changes.values()) {
+        updated += (await prisma.room.updateMany({ where: { id: { in: ids } }, data })).count;
+      }
+      for (const blockId of refloored) {
+        await prisma.$transaction(async (tx) => {
+          await lockOpenBlock(tx, blockId);
+          await regroupOpenRequests(tx, blockId);
+        });
       }
       await prisma.auditLog.create({
         data: {
           actorId: session.userId,
           action: 'ROOMS_IMPORT',
-          meta: { total: request.body.rows.length, created: count, updated, failedCount: failed.length },
+          meta: { total: rows.length, created: count, updated, failedCount: failed.length },
         },
       });
-      return { created: count, updated, skipped: skipped + rooms.size - count, failed };
+      return { created: count, updated, skipped: skipped + fresh.size - count, failed };
     },
   );
 }

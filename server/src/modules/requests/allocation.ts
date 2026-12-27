@@ -23,7 +23,8 @@ export const DEFAULT_TIME_SLOTS = DEFAULT_SLOT_WINDOWS.flatMap(([from, to], wind
 });
 
 /**
- * Extracts floor number from a VIT hostel room number (e.g. "204" -> 2, "1105" -> 11, "G04" -> 0).
+ * The floor a room number suggests ("204" -> 2, "1105" -> 11, "G04" -> 0). Only a first guess for
+ * a new room: the saved `Room.floor` is the truth, as in some blocks 101 is on the ground floor.
  */
 export function extractFloorFromRoom(roomNumber: string): number {
   const trimmed = roomNumber.trim().toUpperCase();
@@ -53,6 +54,29 @@ export function getFloorGroupRange(floor: number): {
   return { minFloor, maxFloor, name: `Floors ${minFloor}-${maxFloor}` };
 }
 
+/** "Ground floor", "Floor 3". */
+export const floorLabel = (floor: number) => (floor === 0 ? 'Ground floor' : `Floor ${floor}`);
+
+export const floorGroupName = (minFloor: number, maxFloor: number) =>
+  minFloor === maxFloor ? floorLabel(minFloor) : `Floors ${minFloor}-${maxFloor}`;
+
+interface FloorRange {
+  minFloor: number;
+  maxFloor: number;
+}
+export const groupFor = <T extends FloorRange>(groups: T[], floor: number) =>
+  groups.find((g) => g.minFloor <= floor && g.maxFloor >= floor);
+
+/** The group a floor gets when the block has none for it: the usual three floors, minus any already in another group. */
+export function defaultFloorGroup(groups: FloorRange[], floor: number) {
+  const usual = getFloorGroupRange(floor);
+  let minFloor = floor;
+  let maxFloor = floor;
+  while (minFloor > usual.minFloor && !groupFor(groups, minFloor - 1)) minFloor--;
+  while (maxFloor < usual.maxFloor && !groupFor(groups, maxFloor + 1)) maxFloor++;
+  return { minFloor, maxFloor, name: floorGroupName(minFloor, maxFloor) };
+}
+
 export function normalizeSlotDate(dateStr: string): Date {
   return new Date(`${dateStr}T00:00:00.000Z`);
 }
@@ -62,17 +86,11 @@ export async function resolveOrCreateFloorGroup(
   blockId: string,
   floor: number,
 ) {
-  const existing = await tx.floorGroup.findFirst({
-    where: {
-      blockId,
-      isActive: true,
-      minFloor: { lte: floor },
-      maxFloor: { gte: floor },
-    },
-  });
+  const groups = await tx.floorGroup.findMany({ where: { blockId, isActive: true } });
+  const existing = groupFor(groups, floor);
   if (existing) return existing;
 
-  const range = getFloorGroupRange(floor);
+  const range = defaultFloorGroup(groups, floor);
   // Many students can book a floor's very first slot at the same moment. Insert-or-skip
   // (ON CONFLICT DO NOTHING) so the losers of that race don't get a duplicate-key error.
   await tx.floorGroup.createMany({
@@ -88,9 +106,38 @@ export async function resolveOrCreateFloorGroup(
     ],
     skipDuplicates: true,
   });
-  return tx.floorGroup.findUniqueOrThrow({
+  // It may exist but be switched off, from before the groups were changed.
+  return tx.floorGroup.update({
     where: { blockId_minFloor_maxFloor: { blockId, minFloor: range.minFloor, maxFloor: range.maxFloor } },
+    data: { isActive: true },
   });
+}
+
+/**
+ * After a block's floors or groups change, open requests follow their room to its new floor and
+ * group, so their slots keep counting in the right place. Closed requests are left as they were.
+ */
+export async function regroupOpenRequests(tx: Prisma.TransactionClient, blockId: string): Promise<void> {
+  const open = await tx.request.findMany({
+    where: { blockId, status: { in: ['PENDING', 'ASSIGNED', 'CLEANING_PENDING'] } },
+    select: {
+      id: true,
+      floor: true,
+      room: { select: { floor: true } },
+      createdBy: { select: { profile: { select: { room: { select: { blockId: true, floor: true } } } } } },
+    },
+  });
+  const byFloor = new Map<number, string[]>();
+  for (const r of open) {
+    // A corridor request has no room: it is on the floor of the student who asked.
+    const home = r.createdBy?.profile?.room;
+    const floor = r.room?.floor ?? (home?.blockId === blockId ? home.floor : r.floor);
+    byFloor.set(floor, [...(byFloor.get(floor) ?? []), r.id]);
+  }
+  for (const [floor, ids] of byFloor) {
+    const group = await resolveOrCreateFloorGroup(tx, blockId, floor);
+    await tx.request.updateMany({ where: { id: { in: ids } }, data: { floor, floorGroupId: group.id } });
+  }
 }
 
 /**
@@ -162,16 +209,8 @@ export async function getSlotAvailability(
   params: { blockId: string; floor: number; dateStr: string },
 ) {
   const slotDate = normalizeSlotDate(params.dateStr);
-  const range = getFloorGroupRange(params.floor);
-
-  const group = await prisma.floorGroup.findFirst({
-    where: {
-      blockId: params.blockId,
-      isActive: true,
-      minFloor: { lte: params.floor },
-      maxFloor: { gte: params.floor },
-    },
-  });
+  const groups = await prisma.floorGroup.findMany({ where: { blockId: params.blockId, isActive: true } });
+  const group = groupFor(groups, params.floor);
 
   const configuredSlots = await prisma.timeSlotConfig.findMany({
     where: { isActive: true },
@@ -206,7 +245,7 @@ export async function getSlotAvailability(
 
   return {
     floor: params.floor,
-    floorGroupName: group?.name ?? range.name,
+    floorGroupName: group?.name ?? defaultFloorGroup(groups, params.floor).name,
     maxCapacity,
     slots: slots.map((s) => {
       const occupied = countMap.get(s.startTime) ?? 0;

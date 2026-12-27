@@ -1,3 +1,4 @@
+import { floorName } from '@/lib/blocks'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, Clock, LogOut, Play, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
@@ -94,7 +95,7 @@ export default function CleanerDashboard() {
                       </span>
                     </div>
                     <div className="text-base font-semibold text-stone-900">
-                      Block {r.blockId} · {r.roomNo} (Floor {r.floor ?? 1})
+                      Block {r.blockId} · {r.roomNo} ({floorName(r.floor ?? 1)})
                     </div>
                     <div className="flex items-center gap-3 text-xs text-stone-500">
                       <span className="inline-flex items-center gap-1">

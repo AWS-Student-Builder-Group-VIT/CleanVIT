@@ -7,6 +7,8 @@ import { actingBlockId, DIRECTOR_ROLES, getSupervisorBlockId, isDirector, staffB
 import { empIdProblem, nameProblem } from '../../lib/limits.js';
 import { Errors } from '../../lib/errors.js';
 import { toSkipTake } from '../../lib/pagination.js';
+import { HOSTELS, MAX_FLOOR } from '../blocks/campus.js';
+import { floorLabel } from '../requests/allocation.js';
 import type { Notifier } from '../notifications/notifier.js';
 import { EXPIRED_REASON, transition } from '../requests/stateMachine.js';
 import { roomCleaningsThisYear } from '../requests/roomQuota.js';
@@ -22,7 +24,7 @@ import {
 const supervisorListQuerySchema = z.object({
   status: requestStatusEnum.optional(),
   serviceType: serviceTypeEnum.optional(),
-  floor: z.coerce.number().int().min(0).max(30).optional(),
+  floor: z.coerce.number().int().min(0).max(MAX_FLOOR).optional(),
   slotDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   q: z.string().trim().max(50).optional(),
   /** Superadmin only: limit to one block. Supervisors always get their own. */
@@ -70,6 +72,8 @@ const couldNotCompleteBodySchema = z.object({
 
 const supervisorRequestItemSchema = requestDtoSchema.extend({
   roomNumber: z.string(),
+  /** The floors its slot is shared with, and how many bookings a slot takes there. */
+  floorGroup: z.object({ minFloor: z.number().int(), maxFloor: z.number().int(), maxCapacity: z.number().int() }).nullable(),
 });
 
 const supervisorRequestDetailSchema = requestDetailDtoSchema.extend({
@@ -120,10 +124,11 @@ const insightsSchema = z.object({
 const reportItemSchema = z.object({
   id: z.string(),
   roomId: z.string().nullable(),
-  createdById: z.string(),
+  createdById: z.string().nullable(),
   roomNumber: z.string(),
   blockName: z.string(),
-  studentName: z.string(),
+  /** Empty once the student was removed at year end. */
+  studentName: z.string().nullable(),
   status: z.string(),
   serviceType: z.string(),
   floor: z.number().int(),
@@ -158,6 +163,7 @@ export const analyticsQuerySchema = z
     from: dateParam.optional(),
     to: dateParam.optional(),
     blockId: z.string().uuid().optional(),
+    hostel: z.enum(HOSTELS).optional(),
   })
   .refine((q) => !q.from === !q.to, 'Send both from and to')
   .refine((q) => {
@@ -253,7 +259,11 @@ export function registerSupervisorRoutes(
 
       // Waiting requests first (oldest first), then the rest (newest first), paged in the
       // database: loading every row would grow without limit as the year goes on.
-      const include = { room: { select: { number: true } }, assignedCleaner: { select: { name: true } } } as const;
+      const include = {
+        room: { select: { number: true } },
+        assignedCleaner: { select: { name: true } },
+        floorGroup: { select: { minFloor: true, maxFloor: true, maxCapacity: true } },
+      } as const;
       const pendingWhere: Prisma.RequestWhereInput = { AND: [where, { status: 'PENDING' }] };
       const restWhere: Prisma.RequestWhereInput = { AND: [where, { status: { not: 'PENDING' } }] };
       const [pendingCount, total] = await Promise.all([prisma.request.count({ where: pendingWhere }), prisma.request.count({ where })]);
@@ -277,7 +287,7 @@ export function registerSupervisorRoutes(
         .map(({ room, assignedCleaner, ...rest }) => ({
           ...rest,
           assignedCleanerName: assignedCleaner?.name ?? null,
-          roomNumber: room?.number ?? `Floor ${rest.floor}`,
+          roomNumber: room?.number ?? floorLabel(rest.floor),
         }));
 
       return { items: paged, page, pageSize, total };
@@ -318,7 +328,7 @@ export function registerSupervisorRoutes(
       return {
         ...rest,
         assignedCleanerName: assignedCleaner?.name ?? null,
-        roomNumber: room?.number ?? `Floor ${rest.floor}`,
+        roomNumber: room?.number ?? floorLabel(rest.floor),
         feedbackCount: _count.feedback,
         roomUsage: rest.roomId ? await roomCleaningsThisYear(prisma, rest.roomId) : null,
       };
@@ -552,12 +562,12 @@ export function registerSupervisorRoutes(
     },
     async (request) => {
       const session = requireRole(request, ...DIRECTOR_ROLES);
-      const { blockId } = request.query;
+      const { blockId, hostel } = request.query;
       // Same range as the analytics, so the Request Records sheet matches the dashboard.
       const range = resolveAnalyticsRange(request.query);
       const days = rangeDays(range);
       const rows = await prisma.request.findMany({
-        where: { ...staffBlockWhere(session, blockId), createdAt: { gte: range.from, lte: range.to } },
+        where: { ...staffBlockWhere(session, blockId, hostel), createdAt: { gte: range.from, lte: range.to } },
         orderBy: { createdAt: 'asc' },
         take: 5_000,
         select: {
@@ -596,7 +606,7 @@ export function registerSupervisorRoutes(
           blockName: block?.name ?? room?.block.name ?? '',
           cleanerName: assignedCleaner?.name ?? null,
           roomNumber: room?.number ?? 'Corridor',
-          studentName: createdBy.name,
+          studentName: createdBy?.name ?? null,
           feedbackCount: _count.feedback,
         })),
       };
@@ -615,8 +625,8 @@ export function registerSupervisorRoutes(
     },
     async (request) => {
       const session = requireRole(request, ...DIRECTOR_ROLES);
-      const { blockId } = request.query;
-      const blockScope = staffBlockWhere(session, blockId);
+      const { blockId, hostel } = request.query;
+      const blockScope = staffBlockWhere(session, blockId, hostel);
       const range = resolveAnalyticsRange(request.query);
       const days = rangeDays(range);
 
@@ -747,9 +757,9 @@ export function registerSupervisorRoutes(
     },
     async (request) => {
       const session = requireRole(request, ...DIRECTOR_ROLES);
-      const { blockId } = request.query;
+      const { blockId, hostel } = request.query;
       const range = resolveAnalyticsRange(request.query);
-      const blockScope = staffBlockWhere(session, blockId);
+      const blockScope = staffBlockWhere(session, blockId, hostel);
       const scopedBlockId = blockId;
 
       const [rows, cleaners, rooms] = await Promise.all([

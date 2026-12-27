@@ -29,15 +29,9 @@ describe('CleanVIT 2.0 – Floor Allocation & Services', () => {
     const makeTx = (occupiedCount: number) =>
       ({
         floorGroup: {
-          findFirst: vi.fn().mockResolvedValue({
-            id: 'fg-1',
-            blockId: 'blk-1',
-            name: 'Floors 2-4',
-            minFloor: 2,
-            maxFloor: 4,
-            maxCapacity: 5,
-            isActive: true,
-          }),
+          findMany: vi.fn().mockResolvedValue([
+            { id: 'fg-1', blockId: 'blk-1', name: 'Floors 2-4', minFloor: 2, maxFloor: 4, maxCapacity: 5, isActive: true },
+          ]),
         },
         $queryRaw: vi.fn().mockResolvedValue([{ id: 'fg-1' }]),
         request: {

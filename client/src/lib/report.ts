@@ -1,6 +1,6 @@
 import { statusLabel } from '@/components/ui'
 import { areasLabel, t } from '@/lib/i18n'
-import { SERVICE_TYPE_LABEL, type BlockOverview, type CleaningRequest, type Insights, type OperationsAnalytics, type RequestStatus } from '@/lib/types'
+import { SERVICE_TYPE_LABEL, type BlockOverview, type CleaningRequest, type Insights, type OperationsAnalytics, type RequestStatus, type StudentExport } from '@/lib/types'
 import { formatFreeTimes, localDate, shortId } from '@/lib/utils'
 import { downloadXlsx, type Sheet } from '@/lib/xlsx'
 
@@ -292,6 +292,38 @@ export function reportSheets({ scope, insights, analytics, requests, blocks, blo
     })
   }
   return sheets
+}
+
+const TURNED_OFF = 'Turned off students'
+
+/** Students in the shape the import takes. Turned off ones are apart, as importing a student turns their account on. */
+function studentSheets(students: StudentExport[]): Sheet[] {
+  const sorted = [...students].sort(
+    (a, b) => (a.blockName ?? '').localeCompare(b.blockName ?? '') || (a.roomNumber ?? '').localeCompare(b.roomNumber ?? '', undefined, { numeric: true }) || a.name.localeCompare(b.name),
+  )
+  const list = (name: string, isActive: boolean): Sheet => ({
+    name,
+    filter: true,
+    columns: [
+      { header: 'Reg No', width: 15 },
+      { header: 'Email', width: 38 },
+      { header: 'Name', width: 28 },
+      { header: 'Block', width: 12 },
+      { header: 'Room', width: 12 },
+    ],
+    rows: sorted.filter((s) => s.isActive === isActive).map((s) => [s.regNo, s.email, s.name, s.blockName, s.roomNumber]),
+  })
+  const off = students.some((s) => !s.isActive) ? [list(TURNED_OFF, false)] : []
+  return [list('Students', true), ...off]
+}
+
+export function downloadStudents(students: StudentExport[], scope: string) {
+  downloadXlsx(`CleanVIT-students${scope && `-${scope.replace(/[^\w-]+/g, '-')}`}-${localDate()}.xlsx`, studentSheets(students))
+}
+
+/** The whole year in one file: every student, then the usual report. */
+export function downloadYear(input: ReportInput, students: StudentExport[]) {
+  downloadXlsx(`CleanVIT-year-until-${localDate()}.xlsx`, [...studentSheets(students), ...reportSheets(input)])
 }
 
 export function downloadReport(input: ReportInput) {

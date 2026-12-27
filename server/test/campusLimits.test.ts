@@ -5,16 +5,18 @@ import { setupTestEnv } from './helpers/testEnv.js';
 import { authHeadersForUser, createBlockAndRoom, createStaff, createStudent, resetDb } from './helpers/factories.js';
 import { buildApp } from '../src/app.js';
 import { roomChecker } from '../src/modules/blocks/campus.js';
+import { extractFloorFromRoom } from '../src/modules/requests/allocation.js';
 import { importRooms, importStudents } from '../src/modules/admin/importService.js';
 
 type Method = 'GET' | 'POST' | 'PATCH' | 'PUT';
 
 describe('which rooms a block can have', () => {
+  const saved = (numbers: string[]) => numbers.map((number) => ({ number, floor: extractFloorFromRoom(number) }));
   const floors = (rows: Record<string, number>) =>
-    Object.entries(rows).flatMap(([floor, n]) => Array.from({ length: n }, (_, i) => `${floor}${String(i + 1).padStart(2, '0')}`));
+    saved(Object.entries(rows).flatMap(([floor, n]) => Array.from({ length: n }, (_, i) => `${floor}${String(i + 1).padStart(2, '0')}`)));
 
   it('uses each floor of the block itself, so blocks can differ', () => {
-    const t = roomChecker('T', floors({ G: 10, 5: 45, 17: 40 }).filter((r) => r !== '513'));
+    const t = roomChecker('T', floors({ G: 10, 5: 45, 17: 40 }).filter((r) => r.number !== '513'));
     for (const ok of ['513', '545', 'G10', '1740', '501']) expect(t(ok), ok).toBeNull();
     for (const bad of ['546', '1741', '5010', '601', '1801', 'G11', '99999', 'ABCDE', '0513', '513A', 'G5', '500']) expect(t(bad), bad).toContain(`no room ${bad}`);
     expect(t('546')).toBe('Block T has no room 546: that floor has 501 to 545');
@@ -23,7 +25,7 @@ describe('which rooms a block can have', () => {
   });
 
   it('keeps to the way a block writes its rooms', () => {
-    const wings = roomChecker('W', ['A-101', 'A-120', '201A', '209A']);
+    const wings = roomChecker('W', saved(['A-101', 'A-120', '201A', '209A']));
     expect(wings('A-115')).toBeNull();
     expect(wings('205A')).toBeNull();
     for (const bad of ['B-115', '115', '205', '205B']) expect(wings(bad), bad).not.toBeNull();
@@ -31,8 +33,8 @@ describe('which rooms a block can have', () => {
 
   it('takes the first list of an empty block, but not nonsense', () => {
     const empty = roomChecker('Z', []);
-    for (const ok of ['101', '1745', 'G04']) expect(empty(ok), ok).toBeNull();
-    for (const bad of ['99999', '5010', 'ABCDE', '100']) expect(empty(bad), bad).not.toBeNull();
+    for (const ok of ['101', '1745', 'G04', '5010']) expect(empty(ok), ok).toBeNull();
+    for (const bad of ['99999', 'ABCDE', '100']) expect(empty(bad), bad).not.toBeNull();
   });
 });
 
@@ -47,7 +49,7 @@ describe('Campus limits', () => {
   const code = (res: { json(): { error: { code: string } } }) => res.json().error.code;
   const block = async (name: string, rooms: string[], beds: number | null = null) => {
     const b = await prisma.block.create({ data: { name } });
-    await prisma.room.createMany({ data: rooms.map((number) => ({ blockId: b.id, number, beds })) });
+    await prisma.room.createMany({ data: rooms.map((number) => ({ blockId: b.id, number, beds, floor: extractFloorFromRoom(number) })) });
     return b;
   };
   const roomId = async (number: string) => (await prisma.room.findFirstOrThrow({ where: { number } })).id;
@@ -74,13 +76,16 @@ describe('Campus limits', () => {
 
   it('adds a missing room but refuses the whole list if any room does not exist', async () => {
     const t = await block('T', ['101', '110', '201', '210']);
-    const add = (numbers: string[]) => send('POST', `/superadmin/blocks/${t.id}/rooms`, { numbers, beds: 3 });
+    const add = (numbers: string[], addRooms = false) => send('PUT', `/superadmin/blocks/${t.id}/layout`, { numbers, beds: 3, addRooms });
     const bad = await add(['105', '111', '5010']);
     expect(bad.statusCode).toBe(400);
     expect(code(bad)).toBe('ROOM_OUT_OF_RANGE');
-    expect(bad.json().error.message).toBe('Block T has no room 111: that floor has 101 to 110 (and 1 more that do not exist)');
+    expect(bad.json().error.message).toBe('Block T has no room 111: that floor has 101 to 110 (and 2 more that do not exist)');
     expect(await prisma.room.count()).toBe(4);
-    expect((await add(['105', '101'])).json()).toEqual({ created: 1, skipped: 1 });
+    // Even one that would fit has to be added on purpose.
+    expect((await add(['105'])).json().error.message).toBe('Block T has no room 105');
+    expect((await prisma.room.findMany()).every((r) => r.beds === null)).toBe(true);
+    expect((await add(['105', '101'], true)).json()).toEqual({ created: 1, updated: 1 });
     expect((await prisma.room.findFirstOrThrow({ where: { number: '105' } })).beds).toBe(3);
   });
 
@@ -94,20 +99,20 @@ describe('Campus limits', () => {
         { block: 'T', number: '110' },
         { block: 'T', number: '5010' },
         { block: 'T', number: '106', beds: 'many' },
-        { block: 'N', number: '101', beds: '8' },
-        { block: 'N', number: '1745' },
-        { block: 'N', number: '99999' },
+        { block: 'MH N', number: '101', beds: '8' },
+        { block: 'MH N', number: '1745' },
+        { block: 'MH N', number: '99999' },
       ],
     });
     expect(res.json()).toMatchObject({ created: 3, updated: 1, skipped: 1 });
     expect(res.json().failed).toEqual([
       { row: 4, reason: 'Block T has no room 5010: its only floor is 1' },
       { row: 5, reason: 'Beds must be a number from 1 to 20' },
-      { row: 8, reason: '99999 is not a room number. They look like 418 or G04, up to floor 30' },
+      { row: 8, reason: '99999 is not a room number. They look like 418 or G04' },
     ]);
     const rooms = await prisma.room.findMany({ include: { block: true }, orderBy: [{ block: { name: 'asc' } }, { number: 'asc' }] });
     expect(rooms.map((r) => [r.block.name, r.number, r.beds])).toEqual([
-      ['N', '101', 8], ['N', '1745', null], ['T', '101', 6], ['T', '105', 4], ['T', '110', 2],
+      ['MH N', '101', 8], ['MH N', '1745', null], ['T', '101', 6], ['T', '105', 4], ['T', '110', 2],
     ]);
     // The older import (also used by the command-line script) obeys the same limit.
     expect(await importRooms(prisma, [{ block: 'T', number: '5010' }, { block: 'T', number: '107' }], null)).toMatchObject({ created: 1, skipped: 1 });
@@ -117,10 +122,11 @@ describe('Campus limits', () => {
     const t = await block('T', ['101', '102', '103']);
     await student('asha', '101');
     await student('bala', '101');
-    const res = await send('PUT', `/superadmin/blocks/${t.id}/beds`, { numbers: ['101', '102', '150'], beds: 1 });
-    expect(res.json()).toEqual({ updated: 2, missing: ['150'] });
+    const res = await send('PUT', `/superadmin/blocks/${t.id}/layout`, { numbers: ['101', '102'], beds: 1 });
+    expect(res.json()).toEqual({ created: 0, updated: 2 });
+    expect(code(await send('PUT', `/superadmin/blocks/${t.id}/layout`, { numbers: ['101', '150'], beds: 4 }))).toBe('ROOM_OUT_OF_RANGE');
     expect((await send('GET', '/superadmin/campus')).json().blocks[0]).toMatchObject({ roomsWithoutBeds: 1, overfullRooms: 1, students: 2 });
-    expect((await send('PUT', `/superadmin/blocks/${t.id}/beds`, { numbers: ['101'], beds: 0 })).statusCode).toBe(400);
+    expect((await send('PUT', `/superadmin/blocks/${t.id}/layout`, { numbers: ['101'], beds: 0 })).statusCode).toBe(400);
     const { rooms } = (await send('GET', `/superadmin/blocks/${t.id}/rooms`)).json();
     expect(rooms.map((r: { beds: number | null }) => r.beds)).toEqual([1, 1, null]);
   });
@@ -251,12 +257,12 @@ describe('Campus limits', () => {
   });
 
   it('keeps block names and booking limits short', async () => {
-    expect((await send('POST', '/superadmin/blocks', { name: 'ABCDEFGHIJ' })).statusCode).toBe(201);
-    expect((await send('POST', '/superadmin/blocks', { name: 'ABCDEFGHIJK' })).statusCode).toBe(400);
+    expect((await send('POST', '/superadmin/blocks', { name: 'MH ABCDEFGHIJ' })).statusCode).toBe(201);
+    expect((await send('POST', '/superadmin/blocks', { name: 'MH ABCDEFGHIJK' })).statusCode).toBe(400);
     const { block: a } = await createBlockAndRoom(prisma, 'A', '101');
     const limit = (maxCapacity: number) =>
-      send('PUT' as Method, '/superadmin/floor-groups', { blockId: a.id, name: 'Floors 0-1', minFloor: 0, maxFloor: 1, maxCapacity, isActive: true });
-    expect((await limit(20)).statusCode).toBe(200);
-    expect((await limit(21)).statusCode).toBe(400);
+      send('PUT', `/superadmin/blocks/${a.id}/floor-groups`, { groups: [{ minFloor: 0, maxFloor: 1, maxCapacity }] });
+    expect((await limit(100)).statusCode).toBe(200);
+    expect((await limit(101)).statusCode).toBe(400);
   });
 });

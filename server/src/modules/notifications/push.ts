@@ -1,3 +1,4 @@
+import { floorLabel } from '../requests/allocation.js';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -209,16 +210,16 @@ export class PushNotifier implements Notifier {
         fromRole: payload.fromRole,
         askingDoneCheck: !!req.doneCheckAt && !!req.backupSlotDate,
       });
-      const vars = { room: req.room?.number ?? `Floor ${req.floor}`, stars: req.rating ?? undefined };
+      const vars = { room: req.room?.number ?? floorLabel(req.floor), stars: req.rating ?? undefined };
       const blockId = req.blockId ?? req.room?.blockId;
       const sends: Promise<void>[] = [];
       for (const audience of ['student', 'supervisors'] as const) {
         const step = steps[audience];
         if (!step) continue;
-        if (audience === 'supervisors' && !blockId) continue;
+        if (audience === 'supervisors' ? !blockId : !req.createdById) continue;
         const where =
           audience === 'student'
-            ? { userId: req.createdById }
+            ? { userId: req.createdById! }
             : { user: { role: 'SUPERVISOR' as const, blockId: blockId!, isActive: true } };
         sends.push(this.sendTo(where, (lang) => renderMessage(step.key, lang, vars, { id: req.id, audience }, step.body)));
       }

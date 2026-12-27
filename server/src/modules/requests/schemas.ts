@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_FLOOR } from '../blocks/campus.js';
 
 export const serviceTypeEnum = z.enum([
   'ROOM_CLEANING',
@@ -21,7 +22,7 @@ export const roleEnum = z.enum(['STUDENT', 'CLEANER', 'SUPERVISOR', 'ADMIN', 'SU
 
 export const createRequestBodySchema = z.object({
   serviceType: serviceTypeEnum.default('ROOM_CLEANING'),
-  floor: z.number().int().min(0).max(30).optional(),
+  floor: z.number().int().min(0).max(MAX_FLOOR).optional(),
   slotDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   slotStart: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   slotEnd: z.string().regex(/^\d{2}:\d{2}$/).optional(),
@@ -77,7 +78,8 @@ export const requestDtoSchema = z.object({
   id: z.string().uuid(),
   blockId: z.string().uuid().nullable().optional(),
   roomId: z.string().uuid().nullable(),
-  createdById: z.string().uuid(),
+  /** Empty for requests from before the last year-end. */
+  createdById: z.string().uuid().nullable(),
   serviceType: serviceTypeEnum.default('ROOM_CLEANING'),
   floor: z.number().int().default(1),
   floorGroupId: z.string().uuid().nullable().optional(),

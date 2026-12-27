@@ -1,3 +1,4 @@
+import { extractFloorFromRoom } from '../src/modules/requests/allocation.js';
 import type { Prisma, PrismaClient, RequestStatus } from '@prisma/client';
 import { blindIndex, encrypt } from '../src/lib/crypto.js';
 import { hashPassword } from '../src/lib/password.js';
@@ -307,15 +308,14 @@ export async function seedDemoData(
   }
 
   for (const name of BLOCK_NAMES) {
-    const block = await prisma.block.upsert({
-      where: { name },
-      create: { name },
-      update: {},
-    });
+    // Demo blocks are in the men's hostel. One seeded before names said so is still just "A".
+    const block =
+      (await prisma.block.findFirst({ where: { name: { in: [`MH ${name}`, name] } } })) ??
+      (await prisma.block.create({ data: { name: `MH ${name}`, supervisorUsername: supervisorUsername(name) } }));
     blockIds.set(name, block.id);
 
     await prisma.room.createMany({
-      data: ROOM_NUMBERS.map((number) => ({ blockId: block.id, number })),
+      data: ROOM_NUMBERS.map((number) => ({ blockId: block.id, number, floor: extractFloorFromRoom(number) })),
       skipDuplicates: true,
     });
     const rooms = await prisma.room.findMany({

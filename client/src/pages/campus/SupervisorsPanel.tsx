@@ -12,10 +12,10 @@ import {
   useSuperadminSupervisors,
   useUpdateSuperadminSupervisor,
 } from '@/lib/queries'
-import type { Block, SupervisorAccount } from '@/lib/types'
+import type { Block, CampusBlock, SupervisorAccount } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Button, Card, Chip, ErrorNote, Input, Spinner } from '@/components/ui'
-import { ConfirmSheet, Field, FormSheet, nextFormKey, type Ask } from './parts'
+import { ConfirmSheet, Field, FormSheet, nextFormKey, SearchBox, when, type Ask } from './parts'
 
 interface Handover {
   who: string
@@ -26,18 +26,21 @@ interface Handover {
 const blockIdsOf = (s: SupervisorAccount) => s.blocks?.map((b) => b.id) ?? (s.blockId ? [s.blockId] : [])
 
 /** Supervisors: everyone, or one block's. New and reset passwords are shown once. */
-export default function SupervisorsPanel({ block }: { block?: Block }) {
+export default function SupervisorsPanel({ block }: { block?: CampusBlock }) {
   const { data, isLoading, error } = useSuperadminSupervisors()
   const update = useUpdateSuperadminSupervisor()
   const reset = useResetSupervisorPassword()
   const remove = useDeleteSuperadminSupervisor()
   const [form, setForm] = useState<{ supervisor: SupervisorAccount | null; key: number } | null>(null)
   const [assigning, setAssigning] = useState(false)
+  const [q, setQ] = useState('')
   const [handover, setHandover] = useState<Handover | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
 
   const everyone = [...(data ?? [])].sort((a, b) => a.name.localeCompare(b.name))
-  const list = block ? everyone.filter((s) => blockIdsOf(s).includes(block.id)) : everyone
+  const list = block
+    ? everyone.filter((s) => blockIdsOf(s).includes(block.id))
+    : everyone.filter((s) => [s.name, s.username, s.email, ...(s.blocks ?? []).map((b) => b.name)].some((v) => v?.toLowerCase().includes(q.trim().toLowerCase())))
 
   const askReset = (s: SupervisorAccount) =>
     setAsk({
@@ -86,6 +89,8 @@ export default function SupervisorsPanel({ block }: { block?: Block }) {
         </Button>
       </div>
 
+      {!block && everyone.length > 8 && <SearchBox className="mt-3" label={t('Name, username, email or block')} value={q} onChange={setQ} />}
+
       {handover && (
         <Card className="mt-3 bg-emerald-50 ring-emerald-200">
           <div className="flex items-start gap-3">
@@ -97,6 +102,10 @@ export default function SupervisorsPanel({ block }: { block?: Block }) {
                 <Secret label={t('Username')} value={handover.username} onCopy={copy} />
                 <Secret label={t('Password')} value={handover.password} onCopy={copy} />
               </div>
+              <Button size="sm" variant="secondary" className="mt-3 w-full sm:w-auto" onClick={() => copy(`${t('Username')}: ${handover.username}\n${t('Password')}: ${handover.password}`)}>
+                <Copy className="size-4" aria-hidden />
+                {t('Copy both')}
+              </Button>
             </div>
             <button type="button" onClick={() => setHandover(null)} aria-label={t('Close')} className="grid size-9 place-items-center rounded-full text-emerald-800 hover:bg-emerald-100">
               <X className="size-4" />
@@ -110,7 +119,7 @@ export default function SupervisorsPanel({ block }: { block?: Block }) {
       ) : error ? (
         <div className="mt-3"><ErrorNote message={error.message} /></div>
       ) : list.length === 0 ? (
-        <p className="mt-3 rounded-3xl bg-white p-6 text-center text-sm text-muted ring-1 ring-line">{block ? t('Nobody looks after this block yet.') : t('No supervisors yet.')}</p>
+        <p className="mt-3 rounded-3xl bg-white p-6 text-center text-sm text-muted ring-1 ring-line">{block ? t('Nobody looks after this block yet.') : everyone.length ? t('Nobody found.') : t('No supervisors yet.')}</p>
       ) : (
         <ul className="mt-3 space-y-2.5">
           {list.map((s) => (
@@ -124,6 +133,7 @@ export default function SupervisorsPanel({ block }: { block?: Block }) {
                 <div className="text-sm text-muted">
                   {s.username ?? s.email} · {(s.blocks ?? []).map((b) => b.name).join(', ') || t('No block')}
                 </div>
+                {s.lastLoginAt !== undefined && <div className="text-xs text-muted">{s.lastLoginAt ? t('Last signed in {when}', { when: when(s.lastLoginAt) }) : t('Never signed in')}</div>}
               </div>
               <div className="flex w-full flex-wrap gap-2 sm:w-auto">
                 <Button size="sm" variant="secondary" className="flex-1 whitespace-nowrap sm:flex-none" onClick={() => setForm({ supervisor: s, key: nextFormKey() })}>
@@ -191,12 +201,12 @@ export default function SupervisorsPanel({ block }: { block?: Block }) {
   )
 }
 
-function SupervisorForm({ supervisor, block, taken, onDone, onCreated }: { supervisor: SupervisorAccount | null; block?: Block; taken: string[]; onDone: () => void; onCreated: (h: Handover) => void }) {
+function SupervisorForm({ supervisor, block, taken, onDone, onCreated }: { supervisor: SupervisorAccount | null; block?: CampusBlock; taken: string[]; onDone: () => void; onCreated: (h: Handover) => void }) {
   const blocks = useBlocks().data ?? []
   const create = useCreateSuperadminSupervisor()
   const update = useUpdateSuperadminSupervisor()
-  // supK for K-block, so the block's button on the sign-in page works for them.
-  const suggested = block ? blockUsername(blockCode(block.name)) : ''
+  // What the block's button on the sign-in page signs in with, so it works for them.
+  const suggested = block ? (block.supervisorUsername ?? blockUsername(blockCode(block.name))) : ''
   const [form, setForm] = useState({
     name: supervisor?.name ?? '',
     username: supervisor?.username ?? (taken.includes(suggested.toLowerCase()) ? '' : suggested),

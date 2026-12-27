@@ -1,3 +1,5 @@
+import { getFloorGroup } from '@/lib/api/seed'
+import { floorsName } from '@/lib/blocks'
 import { AlertTriangle, ArrowLeftRight, LogOut, MessageCircle, RefreshCw } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
@@ -101,44 +103,39 @@ function Row({ r, now }: { r: CleaningRequest; now: number }) {
   )
 }
 
-/** Same grouping as the server: floors 0-1, then threes (2-4, 5-7, ...). Each group has 5 places per slot. */
-function floorGroup(floor: number) {
-  if (floor <= 1) return { key: 0, label: t('Floors {range}', { range: '0-1' }) }
-  const min = 2 + Math.floor((floor - 2) / 3) * 3
-  return { key: min, label: t('Floors {range}', { range: `${min}-${min + 2}` }) }
-}
-const SLOT_CAPACITY = 5
 const USES_A_PLACE = new Set(['PENDING', 'ASSIGNED', 'CLEANING_PENDING', 'DONE', 'REPORTED_UNCLEANED', 'UNCONFIRMED'])
 
 /** Today's booked slots per floor group, so a full slot is obvious at a glance. */
 function SlotUsage({ requests }: { requests: CleaningRequest[] }) {
   const today = localDate()
-  const rows = new Map<string, { time: string; group: string; used: number }>()
+  const rows = new Map<string, { time: string; group: string; used: number; max: number }>()
   for (const r of requests) {
     if (!r.slotStart || !r.slotDate || r.slotDate.slice(0, 10) !== today || !USES_A_PLACE.has(r.status)) continue
-    const g = floorGroup(r.floor ?? 1)
-    const key = `${r.slotStart}|${g.key}`
-    const row = rows.get(key) ?? { time: formatRange(r.slotStart, r.slotEnd ?? r.slotStart), group: g.label, used: 0 }
+    // An older server does not send the group: the usual three floors with 5 places.
+    const g = r.floorGroup ?? { ...getFloorGroup(r.floor ?? 1), maxCapacity: 5 }
+    // A supervisor can have two blocks, and each has its own places.
+    const key = `${r.slotStart}|${String(g.minFloor).padStart(2, '0')}|${r.blockId}`
+    const row = rows.get(key) ?? { time: formatRange(r.slotStart, r.slotEnd ?? r.slotStart), group: floorsName(g.minFloor, g.maxFloor), used: 0, max: g.maxCapacity }
     row.used++
     rows.set(key, row)
   }
-  const list = [...rows.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, v]) => v)
+  const list = [...rows.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, v]) => ({ key, ...v }))
   if (list.length === 0) return null
   return (
     <section className="mt-4 rounded-3xl bg-white p-4 ring-1 ring-line md:max-w-xl">
       <h2 className="mb-3 font-bold">{t("Today's slots")}</h2>
       <ul className="space-y-3">
         {list.map((row) => {
-          const pct = Math.min(100, (row.used / SLOT_CAPACITY) * 100)
-          const full = row.used >= SLOT_CAPACITY
+          const pct = Math.min(100, (row.used / row.max) * 100)
+          const full = row.used >= row.max
           return (
-            <li key={`${row.time}${row.group}`}>
+            <li key={row.key}>
               <div className="flex justify-between gap-2 text-sm">
                 <span className="truncate">
                   <span className="font-semibold">{row.time}</span> <span className="text-muted">· {row.group}</span>
                 </span>
                 <span className={cn('shrink-0 font-semibold tabular-nums', full ? 'text-fuchsia-800' : 'text-muted')}>
-                  {full ? t('{n}/{max} full', { n: row.used, max: SLOT_CAPACITY }) : `${row.used}/${SLOT_CAPACITY}`}
+                  {full ? t('{n}/{max} full', { n: row.used, max: row.max }) : `${row.used}/${row.max}`}
                 </span>
               </div>
               <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-brand-50">

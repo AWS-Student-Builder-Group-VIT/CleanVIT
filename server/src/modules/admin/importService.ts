@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { blindIndex, encrypt } from '../../lib/crypto.js';
-import { cleanRoomNumber, newRoom, requireBed, roomChecker } from '../blocks/campus.js';
+import { blockNameProblem, cleanBlockName, cleanRoomNumber, createBlock, floorFinder, requireBed, roomChecker } from '../blocks/campus.js';
 import { nameProblem, regNoProblem } from '../../lib/limits.js';
 
 export interface RoomImportRow {
@@ -30,10 +30,10 @@ export async function importRooms(
   let created = 0;
   let skipped = 0;
 
-  const blockCache = new Map<string, { id: string; problem: (number: string) => string | null }>();
+  const blockCache = new Map<string, { id: string; problem: (number: string) => string | null; floorOf: (number: string) => number }>();
 
   for (const row of rows) {
-    const blockName = row.block.trim();
+    const blockName = cleanBlockName(row.block);
     const roomNumber = cleanRoomNumber(row.number);
     if (!blockName || !roomNumber) {
       skipped++;
@@ -42,13 +42,15 @@ export async function importRooms(
 
     let known = blockCache.get(blockName);
     if (!known) {
-      const block = await prisma.block.upsert({
-        where: { name: blockName },
-        create: { name: blockName },
-        update: {},
-        include: { rooms: { select: { number: true } } },
-      });
-      known = { id: block.id, problem: roomChecker(blockName, block.rooms.map((r) => r.number)) };
+      const block =
+        (await prisma.block.findUnique({ where: { name: blockName }, select: { id: true } })) ??
+        (blockNameProblem(blockName) ? null : await prisma.$transaction((tx) => createBlock(tx, blockName)));
+      if (!block) {
+        skipped++;
+        continue;
+      }
+      const rooms = await prisma.room.findMany({ where: { blockId: block.id }, select: { number: true, floor: true } });
+      known = { id: block.id, problem: roomChecker(blockName, rooms), floorOf: floorFinder(rooms) };
       blockCache.set(blockName, known);
     }
     const blockId = known.id;
@@ -66,7 +68,7 @@ export async function importRooms(
       skipped++;
     } else {
       await prisma.room.create({
-        data: newRoom(blockId, roomNumber),
+        data: { blockId, number: roomNumber, floor: known.floorOf(roomNumber) },
       });
       created++;
     }

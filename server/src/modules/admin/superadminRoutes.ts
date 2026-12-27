@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { Prisma, type PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient, type Role } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { getEnv } from '../../config/env.js';
@@ -12,6 +12,8 @@ import { DEFAULT_TIME_SLOTS } from '../requests/allocation.js';
 import { roleEnum } from '../requests/schemas.js';
 import { registerCampusRoutes } from './campusRoutes.js';
 import { registerSuperadminDirectoryRoutes } from './studentRoutes.js';
+
+const ACTIVITY_PAGE = 100;
 
 /** Creates the first Superadmin (SUPERADMIN) from env, if none exists. Returns true when it made one. */
 export async function bootstrapSuperadmin(prisma: PrismaClient): Promise<boolean> {
@@ -201,93 +203,6 @@ export function registerSuperadminRoutes(app: FastifyInstance, prisma: PrismaCli
   );
 
   typedApp.get(
-    '/superadmin/floor-groups',
-    {
-      schema: {
-        tags: ['Superadmin'],
-        summary: 'List configured floor groups',
-        querystring: z.object({ blockId: z.string().uuid().optional() }),
-        response: {
-          200: z.object({
-            items: z.array(
-              z.object({
-                id: z.string().uuid(),
-                blockId: z.string().uuid(),
-                name: z.string(),
-                minFloor: z.number().int(),
-                maxFloor: z.number().int(),
-                maxCapacity: z.number().int(),
-                isActive: z.boolean(),
-              }),
-            ),
-          }),
-        },
-      },
-    },
-    async (request) => {
-      requireRole(request, 'SUPERADMIN', 'ADMIN');
-      const items = await prisma.floorGroup.findMany({
-        where: request.query.blockId ? { blockId: request.query.blockId } : undefined,
-        orderBy: [{ blockId: 'asc' }, { minFloor: 'asc' }],
-      });
-      return { items };
-    },
-  );
-
-  typedApp.put(
-    '/superadmin/floor-groups',
-    {
-      schema: {
-        tags: ['Superadmin'],
-        summary: 'Create or update a floor group capacity rule',
-        body: z.object({
-          blockId: z.string().uuid(),
-          name: z.string().trim().min(1).max(60),
-          minFloor: z.number().int().min(0).max(30),
-          maxFloor: z.number().int().min(0).max(30),
-          maxCapacity: z.number().int().min(1).max(20).default(5),
-          isActive: z.boolean().default(true),
-        }),
-        response: {
-          200: z.object({
-            id: z.string().uuid(),
-            blockId: z.string().uuid(),
-            name: z.string(),
-            minFloor: z.number().int(),
-            maxFloor: z.number().int(),
-            maxCapacity: z.number().int(),
-            isActive: z.boolean(),
-          }),
-        },
-      },
-    },
-    async (request) => {
-      const session = requireRole(request, 'SUPERADMIN', 'ADMIN');
-      const { blockId, name, minFloor, maxFloor, maxCapacity, isActive } = request.body;
-      if (minFloor > maxFloor) {
-        throw Errors.badRequest('INVALID_FLOOR_RANGE', 'minFloor cannot exceed maxFloor');
-      }
-
-      const group = await prisma.floorGroup.upsert({
-        where: { blockId_minFloor_maxFloor: { blockId, minFloor, maxFloor } },
-        update: { name, maxCapacity, isActive },
-        create: { blockId, name, minFloor, maxFloor, maxCapacity, isActive },
-      });
-
-      await prisma.auditLog.create({
-        data: {
-          actorId: session.userId,
-          action: 'UPSERT_FLOOR_GROUP',
-          target: group.id,
-          meta: { blockId, name, minFloor, maxFloor, maxCapacity },
-        },
-      });
-
-      return group;
-    },
-  );
-
-  typedApp.get(
     '/superadmin/time-slots',
     {
       schema: {
@@ -427,13 +342,21 @@ export function registerSuperadminRoutes(app: FastifyInstance, prisma: PrismaCli
     {
       schema: {
         tags: ['Superadmin'],
-        summary: 'List recent administrative audit logs',
+        summary: 'Changes made to the setup, newest first, a page at a time',
+        querystring: z.object({
+          q: z.string().trim().max(100).optional().describe('Part of the name of who did it, or of the person or block it was done to'),
+          kind: z.enum(['blocks', 'students', 'supervisors', 'staff']).optional(),
+          before: z.string().max(100).optional().describe('Id of the last entry already shown'),
+        }),
         response: {
           200: z.object({
+            /** Whether there are older ones. */
+            more: z.boolean(),
             items: z.array(
               z.object({
-                id: z.string().uuid(),
-                actorId: z.string().uuid().nullable(),
+                // Plain text on purpose: one entry with an odd id must not hide the whole list.
+                id: z.string(),
+                actorId: z.string().nullable(),
                 actorName: z.string().nullable(),
                 action: z.string(),
                 target: z.string().nullable(),
@@ -450,25 +373,35 @@ export function registerSuperadminRoutes(app: FastifyInstance, prisma: PrismaCli
     },
     async (request) => {
       requireRole(request, 'SUPERADMIN', 'ADMIN');
-      const items = await prisma.auditLog.findMany({
-        orderBy: { at: 'desc' },
-        take: 100,
-        select: { id: true, actorId: true, action: true, target: true, meta: true, at: true },
-      });
-      const ids = [...new Set(items.flatMap((i) => [i.actorId, i.target]).filter((v): v is string => !!v))];
-      const [users, blocks] = await Promise.all([
-        prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }),
-        prisma.block.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }),
-      ]);
-      const names = new Map([...users, ...blocks].map((x) => [x.id, x.name]));
+      const { q, kind, before } = request.query;
+      // Turning on or off and lockouts are logged alike for everyone, so who it was done to decides.
+      const about = (role: Role) => Prisma.sql`(u.role = ${role}::"Role" AND l.action IN ('USER_ACTIVATE', 'USER_DEACTIVATE', 'ACTIVATE_USER', 'DEACTIVATE_USER', 'LOGIN_LOCKOUT'))`;
+      const kinds = {
+        blocks: Prisma.sql`(l.action LIKE 'BLOCK\\_%' OR l.action LIKE 'ROOM%' OR l.action LIKE 'UPSERT\\_%')`,
+        students: Prisma.sql`(l.action LIKE 'STUDENT%' OR l.action = 'YEAR_END' OR ${about('STUDENT')})`,
+        supervisors: Prisma.sql`(l.action LIKE 'SUPERVISOR%' OR ${about('SUPERVISOR')})`,
+        staff: Prisma.sql`(l.action LIKE 'STAFF\\_%' OR l.action = 'CREATE_CLEANER' OR ${about('CLEANER')})`,
+      };
+      const has = (column: Prisma.Sql) => Prisma.sql`position(lower(${q ?? ''}) in lower(${column})) > 0`;
+      const rows = await prisma.$queryRaw<{ id: string; actorId: string | null; actorName: string | null; action: string; target: string | null; targetName: string | null; meta: unknown; at: Date }[]>`
+        SELECT l.id, l."actorId", a.name AS "actorName", l.action, l.target, COALESCE(l.meta->>'name', u.name, b.name) AS "targetName", l.meta, l.at
+        FROM "AuditLog" l
+        LEFT JOIN "User" a ON a.id = l."actorId"
+        LEFT JOIN "User" u ON u.id = l.target
+        LEFT JOIN "Block" b ON b.id = l.target
+        WHERE ${kind ? kinds[kind] : Prisma.sql`true`}
+          AND ${q ? Prisma.sql`(${has(Prisma.sql`COALESCE(l.meta->>'name', u.name, b.name)`)} OR ${has(Prisma.sql`a.name`)})` : Prisma.sql`true`}
+          AND ${before ? Prisma.sql`(l.at, l.id) < (SELECT at, id FROM "AuditLog" WHERE id = ${before})` : Prisma.sql`true`}
+        ORDER BY l.at DESC, l.id DESC
+        LIMIT ${ACTIVITY_PAGE + 1}`;
+      const items = rows.slice(0, ACTIVITY_PAGE);
       return {
+        more: rows.length > ACTIVITY_PAGE,
         items: items.map(({ meta, ...i }) => {
-          const m = (meta ?? {}) as Record<string, unknown>;
+          const m = (meta && typeof meta === 'object' ? meta : {}) as Record<string, unknown>;
           const count = m.created ?? m.succeeded ?? m.count ?? m.rooms;
           return {
             ...i,
-            actorName: (i.actorId && names.get(i.actorId)) || null,
-            targetName: (typeof m.name === 'string' ? m.name : i.target && names.get(i.target)) || null,
             count: typeof count === 'number' ? count : null,
           };
         }),

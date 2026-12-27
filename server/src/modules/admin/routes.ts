@@ -4,7 +4,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { requireRole } from '../../guards/requireRole.js';
 import { DIRECTOR_ROLES } from '../../guards/blockScope.js';
-import { requireBedToTurnOn } from '../blocks/campus.js';
+import { blockNameProblem, cleanBlockName, createBlock, requireBedToTurnOn } from '../blocks/campus.js';
 import { Errors } from '../../lib/errors.js';
 import { paginationQuerySchema, toSkipTake } from '../../lib/pagination.js';
 import { generateTemporaryPassword, hashPassword } from '../../lib/password.js';
@@ -48,11 +48,11 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
     },
     async (request, reply) => {
       requireRole(request, ...DIRECTOR_ROLES);
+      const name = cleanBlockName(request.body.name);
+      const problem = blockNameProblem(name);
+      if (problem) throw Errors.badRequest('INVALID_BLOCK_NAME', problem);
       try {
-        const block = await prisma.block.create({
-          data: { name: request.body.name },
-          select: { id: true, name: true },
-        });
+        const block = await prisma.$transaction((tx) => createBlock(tx, name));
         return reply.status(201).send(block);
       } catch (err) {
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
@@ -369,8 +369,8 @@ export function registerAdminRoutes(app: FastifyInstance, prisma: PrismaClient):
           200: z.object({
             items: z.array(
               z.object({
-                id: z.string().uuid(),
-                actorId: z.string().uuid().nullable(),
+                id: z.string(),
+                actorId: z.string().nullable(),
                 action: z.string(),
                 target: z.string().nullable(),
                 meta: z.unknown().nullable(),

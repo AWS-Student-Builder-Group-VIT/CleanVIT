@@ -3,7 +3,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { getEnv } from '../../config/env.js';
-import { DIRECTOR_ROLES } from '../../guards/blockScope.js';
+import { DIRECTOR_ROLES, inHostel } from '../../guards/blockScope.js';
 import { requireRole } from '../../guards/requireRole.js';
 import { blindIndex, decrypt, encrypt } from '../../lib/crypto.js';
 import { Errors } from '../../lib/errors.js';
@@ -11,8 +11,10 @@ import { check, nameProblem, regNoProblem } from '../../lib/limits.js';
 import { paginationQuerySchema, toSkipTake } from '../../lib/pagination.js';
 import { generateTemporaryPassword, hashPassword } from '../../lib/password.js';
 import { revokeAllUserSessions } from '../../lib/session.js';
-import { findOpenRoom, requireBed, requireOpenBlock } from '../blocks/campus.js';
+import { HOSTELS, findOpenRoom, requireBed, requireOpenBlock } from '../blocks/campus.js';
 import { bulkImportStudents, IMPORT_BODY_LIMIT } from './bulkImport.js';
+import { endYear, yearEndCounts } from './yearEnd.js';
+import { importStaff, importSupervisors, USERNAME, type PeoplePreview, type PeopleResult } from './peopleImport.js';
 
 function safeDecrypt(cipher: string | null): string | null {
   if (!cipher) return null;
@@ -54,13 +56,15 @@ export function registerSuperadminDirectoryRoutes(
         querystring: paginationQuerySchema.extend({
           q: z.string().trim().max(100).optional(),
           blockId: z.string().uuid().optional(),
+          hostel: z.enum(HOSTELS).optional(),
           noRoom: z.enum(['true', 'false']).optional(),
+          roomId: z.string().uuid().optional().describe('Only who lives in this room, turned off or not'),
         }),
       },
     },
     async (request) => {
       requireRole(request, ...DIRECTOR_ROLES);
-      const { q, blockId, noRoom, page, pageSize } = request.query;
+      const { q, blockId, hostel, noRoom, roomId, page, pageSize } = request.query;
 
       // Emails and reg nos are stored encrypted, so they match only when typed in full. Looked up
       // on their own first: one query for everything is slow with a whole campus in the list.
@@ -72,12 +76,12 @@ export function registerSuperadminDirectoryRoutes(
       // Otherwise a search with a number in it means a room, anything else a name.
       const byRoom = !!q && !exact && noRoom !== 'true' && /\d/.test(q);
       const room = {
-        ...(blockId ? { blockId } : {}),
+        ...(blockId ? { blockId } : hostel ? { block: inHostel(hostel) } : {}),
         ...(byRoom ? { number: { contains: q, mode: 'insensitive' as const } } : {}),
       };
       const where = {
         role: 'STUDENT' as const,
-        ...(noRoom === 'true' ? { profile: null, isActive: true } : blockId || byRoom ? { profile: { room } } : {}),
+        ...(roomId ? { profile: { roomId } } : noRoom === 'true' ? { profile: null, isActive: true } : blockId || hostel || byRoom ? { profile: { room } } : {}),
         ...(exact ? { id: exact } : q && !byRoom ? { name: { contains: q, mode: 'insensitive' as const } } : {}),
       };
 
@@ -365,6 +369,13 @@ export function registerSuperadminDirectoryRoutes(
     },
   );
 
+  /**
+   * Every import has a twin ending in /check that saves nothing and says what would happen. It is its
+   * own address, not an option, so a server from before it existed can never save a preview.
+   */
+  const text = z.string().default('');
+  const studentRows = z.array(z.object({ regNo: text, email: text, name: text, block: text, room: text })).min(1).max(5000);
+
   typedApp.post(
     '/superadmin/students/import',
     {
@@ -372,25 +383,101 @@ export function registerSuperadminDirectoryRoutes(
       schema: {
         tags: ['Superadmin'],
         summary: 'Bulk upload students and block/room assignments with row-level validation summary',
-        body: z.object({
-          rows: z
-            .array(
-              z.object({
-                regNo: z.string().optional().default(''),
-                email: z.string().default(''),
-                name: z.string().default(''),
-                block: z.string().default(''),
-                room: z.string().default(''),
-              }),
-            )
-            .min(1)
-            .max(5000),
-        }),
+        body: z.object({ rows: studentRows }),
       },
     },
     async (request) => {
       const session = requireRole(request, ...DIRECTOR_ROLES);
       return bulkImportStudents(prisma, request.body.rows, session.userId);
+    },
+  );
+
+  typedApp.post(
+    '/superadmin/students/import/check',
+    {
+      bodyLimit: IMPORT_BODY_LIMIT,
+      schema: {
+        tags: ['Superadmin'],
+        summary: 'What importing these students would do. Saves nothing',
+        body: z.object({ rows: studentRows, rooms: z.array(z.object({ block: text, number: text, beds: text })).max(5000).default([]) }),
+      },
+    },
+    async (request) => {
+      const session = requireRole(request, ...DIRECTOR_ROLES);
+      return bulkImportStudents(prisma, request.body.rows, session.userId, { rooms: request.body.rooms });
+    },
+  );
+
+  const people = [
+    { path: 'staff', what: 'cleaning staff', rows: z.array(z.object({ name: text, empId: text, block: text })).min(1).max(5000), run: importStaff },
+    { path: 'supervisors', what: 'supervisors', rows: z.array(z.object({ name: text, username: text, email: text, blocks: text })).min(1).max(500), run: importSupervisors },
+  ] as const;
+  for (const { path, what, rows, run } of people) {
+    // Each `run` takes the rows its own schema describes.
+    const start = run as (prisma: PrismaClient, rows: unknown[], actorId: string, preview?: PeoplePreview) => Promise<PeopleResult>;
+    typedApp.post(
+      `/superadmin/${path}/import`,
+      {
+        bodyLimit: IMPORT_BODY_LIMIT,
+        schema: { tags: ['Superadmin'], summary: `Add or update ${what} from a file. Says which rows failed and why`, body: z.object({ rows }) },
+      },
+      async (request) => start(prisma, request.body.rows, requireRole(request, ...DIRECTOR_ROLES).userId),
+    );
+    typedApp.post(
+      `/superadmin/${path}/import/check`,
+      {
+        bodyLimit: IMPORT_BODY_LIMIT,
+        schema: { tags: ['Superadmin'], summary: `What importing these ${what} would do. Saves nothing`, body: z.object({ rows, blocks: z.array(z.string().max(50)).max(200).default([]) }) },
+      },
+      async (request) => start(prisma, request.body.rows, requireRole(request, ...DIRECTOR_ROLES).userId, { blocks: request.body.blocks }),
+    );
+  }
+
+  // ---------- Year end ----------
+
+  const yearEndSchema = z.object({ students: z.number().int(), openRequests: z.number().int(), requests: z.number().int(), since: z.date().nullable() });
+
+  typedApp.get(
+    '/superadmin/year-end',
+    { schema: { tags: ['Superadmin'], summary: 'How much ending the year would remove. Changes nothing', response: { 200: yearEndSchema } } },
+    async (request) => {
+      requireRole(request, ...DIRECTOR_ROLES);
+      return yearEndCounts(prisma);
+    },
+  );
+
+  typedApp.post(
+    '/superadmin/year-end',
+    {
+      schema: {
+        tags: ['Superadmin'],
+        summary: 'Remove every student and their details for good. Blocks, rooms, staff and request figures stay',
+        body: z.object({ students: z.number().int().min(1).describe('How many students there are, as typed to confirm. Refused if it is not the number right now') }),
+        response: { 200: yearEndSchema },
+      },
+    },
+    async (request) => endYear(prisma, requireRole(request, ...DIRECTOR_ROLES).userId, request.body.students),
+  );
+
+  typedApp.get(
+    '/superadmin/students/export',
+    { schema: { tags: ['Superadmin'], summary: 'Every student at once, for an Excel file' } },
+    async (request) => {
+      requireRole(request, ...DIRECTOR_ROLES);
+      const rows = await prisma.user.findMany({
+        where: { role: 'STUDENT' },
+        select: { name: true, emailEnc: true, isActive: true, profile: { select: { regNoEnc: true, room: { select: { number: true, block: { select: { name: true } } } } } } },
+      });
+      return {
+        items: rows.map((u) => ({
+          name: u.name,
+          email: safeDecrypt(u.emailEnc),
+          regNo: safeDecrypt(u.profile?.regNoEnc ?? null),
+          blockName: u.profile?.room.block.name ?? null,
+          roomNumber: u.profile?.room.number ?? null,
+          isActive: u.isActive,
+        })),
+      };
     },
   );
 
@@ -431,6 +518,7 @@ export function registerSuperadminDirectoryRoutes(
             blocks,
             isActive: u.isActive,
             mustChangePassword: u.mustChangePassword,
+            lastLoginAt: u.lastLoginAt,
             createdAt: u.createdAt,
           };
         }),
@@ -446,7 +534,7 @@ export function registerSuperadminDirectoryRoutes(
         summary: 'Create a supervisor/vendor account with username, temporary password, and multiple blocks',
         body: z.object({
           name: z.string().trim().min(1).max(120),
-          username: z.string().trim().regex(/^[A-Za-z0-9._-]{3,30}$/, 'Username: 3-30 letters/numbers/._-'),
+          username: z.string().trim().regex(USERNAME, 'Username: 3-30 letters/numbers/._-'),
           email: z.string().trim().email().optional(),
           blockIds: z.array(z.string().uuid()).min(1),
         }),

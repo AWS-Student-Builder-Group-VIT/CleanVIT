@@ -96,7 +96,7 @@ export function AstryxLogin() {
               <Divider label="Try the demo · no sign-in" />
               <div className="demo-grid">
                 <DemoCard icon={<GraduationCap size={20} />} title="Student" sub={`${DEMO_STUDENT.name.split(' ')[0]} · A-${DEMO_STUDENT.roomNo}`} onClick={() => demo('student')} />
-                <DemoCard icon={<ClipboardList size={20} />} title="Supervisor" sub="A-block" onClick={() => demo('supervisor')} />
+                <DemoCard icon={<ClipboardList size={20} />} title="Supervisor" sub="MH A" onClick={() => demo('supervisor')} />
               </div>
             </>
           )}

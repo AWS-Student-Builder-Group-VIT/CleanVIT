@@ -1,7 +1,7 @@
-import { Pencil, Plus, Power, Search, Trash2 } from 'lucide-react'
+import { Download, Pencil, Plus, Power, Trash2 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
-import { blockCode, roomChecker } from '@/lib/blocks'
+import { blockCode, HOSTELS, hostelOf, roomChecker } from '@/lib/blocks'
 import { t } from '@/lib/i18n'
 import { nameProblem, regNoProblem } from '@/lib/limits'
 import {
@@ -9,18 +9,19 @@ import {
   useBlocks,
   useCreateSuperadminStudent,
   useDeleteSuperadminStudent,
+  useDownloadStudents,
   useSuperadminStudents,
   useUpdateSuperadminStudent,
 } from '@/lib/queries'
 import type { Block, StudentAccount } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Button, ErrorNote, Input, Spinner } from '@/components/ui'
-import { ConfirmSheet, Field, FormSheet, nextFormKey, selectClass, type Ask } from './parts'
+import { ConfirmSheet, Field, filterClass, FormSheet, nextFormKey, SearchBox, selectClass, type Ask } from './parts'
 
 const PAGE = 50
 const NO_ROOM = 'no-room'
 
-/** Students: everyone, or one block's. Add, edit, move to another room or block, turn off, delete. */
+/** Students: everyone, or one block's. Add, edit, move to another room or block, delete. */
 export default function StudentsPanel({ block, startWithoutRoom }: { block?: Block; startWithoutRoom?: boolean }) {
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState(startWithoutRoom ? NO_ROOM : '')
@@ -42,18 +43,21 @@ export default function StudentsPanel({ block, startWithoutRoom }: { block?: Blo
   const [form, setForm] = useState<{ student: StudentAccount | null; key: number } | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
   const items = data?.items ?? []
-  const pages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE))
+  const total = data?.total ?? 0
+  const download = useDownloadStudents()
+  const saveExcel = () =>
+    download.mutate(
+      { q: search, noRoom: !block && filter === NO_ROOM, block: block?.name ?? blocks.find((b) => b.id === blockId)?.name ?? blockId },
+      {
+        onSuccess: (n) => (n ? toast.success(t('Excel saved. Students in it: {n}', { n })) : toast.error(t('No students found.'))),
+        onError: (err) => toast.error((err as { status?: number }).status === 404 ? t('The CleanVIT server is older than this page and cannot make this Excel yet.') : err.message),
+      },
+    )
+  const pages = Math.max(1, Math.ceil(total / PAGE))
 
-  const setActive = (s: StudentAccount, isActive: boolean) => update.mutateAsync({ id: s.id, input: { isActive } }).then(() => toast.success(isActive ? t('{name} turned on', { name: s.name }) : t('{name} turned off', { name: s.name })))
-  const toggle = (s: StudentAccount) => {
-    if (!s.isActive) return void setActive(s, true).catch((err: Error) => toast.error(err.message))
-    setAsk({
-      title: t('Turn off {name}?', { name: s.name }),
-      body: t('They are signed out and cannot book until you turn them back on.'),
-      action: t('Turn off'),
-      run: () => setActive(s, false),
-    })
-  }
+  /** Nobody is turned off from here. Deleting someone with past requests does it, and this undoes that. */
+  const turnOn = (s: StudentAccount) =>
+    update.mutate({ id: s.id, input: { isActive: true } }, { onSuccess: () => toast.success(t('{name} turned on', { name: s.name })), onError: (err) => toast.error(err.message) })
   const askDelete = (s: StudentAccount) =>
     setAsk({
       title: t('Delete {name}?', { name: s.name }),
@@ -65,7 +69,7 @@ export default function StudentsPanel({ block, startWithoutRoom }: { block?: Blo
 
   return (
     <section className="max-w-3xl">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 className="flex-1 text-lg font-bold">{t('Students')}</h2>
         <Button size="sm" variant={block ? 'secondary' : 'primary'} className="w-auto" onClick={() => setForm({ student: null, key: nextFormKey() })}>
           <Plus className="size-4" aria-hidden />
@@ -73,16 +77,7 @@ export default function StudentsPanel({ block, startWithoutRoom }: { block?: Blo
         </Button>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        <div className="relative min-w-[200px] flex-1">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
-          <Input
-            className="pl-10"
-            aria-label={t('Search students')}
-            placeholder={t('Name, room, full email or reg no')}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </div>
+        <SearchBox className="min-w-[200px] flex-1" label={t('Name, room, full email or reg no')} value={q} onChange={setQ} />
         {!block && (
           <select
             aria-label={t('Hostel block')}
@@ -91,10 +86,15 @@ export default function StudentsPanel({ block, startWithoutRoom }: { block?: Blo
               setFilter(e.target.value)
               setPage(1)
             }}
-            className="h-12 rounded-2xl bg-white px-4 text-sm font-semibold ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-brand-400"
+            className={filterClass}
           >
             <option value="">{t('All blocks')}</option>
             <option value={NO_ROOM}>{t('No room')}</option>
+            {HOSTELS.filter((h) => blocks.some((b) => hostelOf(b.name) === h)).map((h) => (
+              <option key={h} value={h}>
+                {t('All {hostel} blocks', { hostel: h })}
+              </option>
+            ))}
             {blocks.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
@@ -104,8 +104,14 @@ export default function StudentsPanel({ block, startWithoutRoom }: { block?: Blo
         )}
       </div>
 
-      {!!data?.total && (
-        <p className="mt-3 text-sm text-muted">{data.total === 1 ? t('1 student') : t('{n} students', { n: data.total.toLocaleString('en-IN') })}</p>
+      {total > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <p className="flex-1 text-sm text-muted">{total === 1 ? t('1 student') : t('{n} students', { n: total.toLocaleString('en-IN') })}</p>
+          <Button size="sm" variant="ghost" className="w-auto whitespace-nowrap" loading={download.isPending} onClick={saveExcel}>
+            <Download className="size-4" aria-hidden />
+            {t('Download Excel')}
+          </Button>
+        </div>
       )}
       {isLoading ? (
         <Spinner />
@@ -133,10 +139,12 @@ export default function StudentsPanel({ block, startWithoutRoom }: { block?: Blo
                   <Pencil className="size-4" aria-hidden />
                   {t('Edit or move')}
                 </Button>
-                <Button size="sm" variant={s.isActive ? 'ghost' : 'soft'} className="flex-1 whitespace-nowrap sm:flex-none" onClick={() => toggle(s)}>
-                  <Power className="size-4" aria-hidden />
-                  {s.isActive ? t('Turn off') : t('Turn on')}
-                </Button>
+                {!s.isActive && (
+                  <Button size="sm" variant="soft" className="flex-1 whitespace-nowrap sm:flex-none" disabled={update.isPending} onClick={() => turnOn(s)}>
+                    <Power className="size-4" aria-hidden />
+                    {t('Turn on')}
+                  </Button>
+                )}
                 <Button size="sm" variant="ghost" className="w-auto px-3 text-red-600 hover:bg-red-50" aria-label={t('Delete {name}', { name: s.name })} onClick={() => askDelete(s)}>
                   <Trash2 className="size-4" aria-hidden />
                 </Button>
@@ -164,10 +172,10 @@ export default function StudentsPanel({ block, startWithoutRoom }: { block?: Blo
   )
 }
 
-function StudentForm({ student, blocks, startBlock, onDone }: { student: StudentAccount | null; blocks: Block[]; startBlock: string; onDone: () => void }) {
+export function StudentForm({ student, blocks, startBlock, startRoom = '', onDone }: { student: StudentAccount | null; blocks: Block[]; startBlock: string; startRoom?: string; onDone: () => void }) {
   const create = useCreateSuperadminStudent()
   const update = useUpdateSuperadminStudent()
-  const [form, setForm] = useState({ name: student?.name ?? '', email: student?.email ?? '', regNo: student?.regNo ?? '', blockId: student?.blockId ?? startBlock, room: student?.roomNumber ?? '' })
+  const [form, setForm] = useState({ name: student?.name ?? '', email: student?.email ?? '', regNo: student?.regNo ?? '', blockId: student?.blockId ?? startBlock, room: student ? (student.roomNumber ?? '') : startRoom })
   const [error, setError] = useState('')
   const rooms = useBlockRooms(form.blockId).data?.rooms ?? []
   const set = (part: Partial<typeof form>) => setForm((f) => ({ ...f, ...part }))
@@ -179,7 +187,7 @@ function StudentForm({ student, blocks, startBlock, onDone }: { student: Student
   const roomNote = !typed || !rooms.length
     ? null
     : !found
-      ? { bad: true, text: roomChecker(rooms.map((r) => r.number))(typed) ?? t('Room {room} has not been added to this block.', { room: typed }) }
+      ? { bad: true, text: roomChecker(rooms)(typed) ?? t('Room {room} has not been added to this block.', { room: typed }) }
       : found.beds === null
         ? null
         : { bad: found.students >= found.beds && !livesHere && student?.isActive !== false, text: t('{n} of {beds} beds taken', { n: found.students, beds: found.beds }) }

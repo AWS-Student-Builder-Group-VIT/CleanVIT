@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '@/lib/api'
 import { DEMO_SUPERVISOR_PASSWORD, SEED_BLOCKS, SEED_STUDENTS, SEED_SUPERADMIN } from '@/lib/api/seed'
 import { useAuth } from '@/lib/auth'
-import { blockUsername } from '@/lib/blocks'
+import { blockLabel, blockUsername, HOSTELS, hostelOf, type Hostel } from '@/lib/blocks'
 import { demoLogin, DEMO_NEW_STUDENT } from '@/lib/demo'
 import { t } from '@/lib/i18n'
 import { useBlockNames } from '@/lib/queries'
@@ -41,6 +41,10 @@ function DemoButton({ icon, title, sub, disabled, onClick }: { icon: ReactNode; 
     </button>
   )
 }
+
+/** Shown until the server answers. The men's hostel ones: they have been there from the start. */
+const USUAL = SEED_BLOCKS.filter((b) => hostelOf(b.name) === 'MH')
+const USUAL_BLOCKS = { items: USUAL.map((b) => b.name), usernames: Object.fromEntries(USUAL.map((b) => [b.name, blockUsername(b.id)])) as Record<string, string> }
 
 type Mode = 'start' | 'student' | 'supervisor' | 'director' | 'newPassword'
 
@@ -88,7 +92,11 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [directorId, setDirectorId] = useState('')
   // Until the server answers (or if it can't), the usual blocks are shown.
-  const names = useBlockNames().data ?? SEED_BLOCKS.map((b) => b.id)
+  const { items: names, usernames } = useBlockNames().data ?? USUAL_BLOCKS
+  // With both hostels there are too many buttons for a phone, so MH or LH is picked first.
+  const hostels = HOSTELS.filter((h) => names.some((n) => hostelOf(n) === h))
+  const [pickedHostel, setHostel] = useState<Hostel | null>(() => hostelOf(block))
+  const hostel = hostels.length > 1 ? (pickedHostel ?? hostels[0]!) : null
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState<PendingSignIn | null>(null)
@@ -156,7 +164,7 @@ export default function Login() {
     // server still keeps every block separate. A block's own ID (supA, supB …) also still works.
     const common = username.trim().toLowerCase() === COMMON_SUPERVISOR_ID
     if (common && !names.includes(block)) return setError(t('Pick your hostel block.'))
-    const account = common ? blockUsername(block) : username
+    const account = common ? (usernames[block] ?? blockUsername(block)) : username
     setBusy(true)
     setError('')
     try {
@@ -328,20 +336,38 @@ export default function Login() {
             <motion.form key="sup" onSubmit={supervisorSubmit} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-8 space-y-3">
               <fieldset>
                 <legend className="mb-2 block text-sm font-semibold">{t('Hostel block')}</legend>
-                <div className="grid grid-cols-5 gap-2">
-                  {names.map((b) => (
+                {hostel && (
+                  <div role="group" aria-label={t('Hostel')} className="mb-3 grid grid-cols-2 gap-1 rounded-2xl bg-white p-1 ring-1 ring-line">
+                    {hostels.map((h) => (
+                      <button
+                        key={h}
+                        type="button"
+                        aria-pressed={hostel === h}
+                        onClick={() => {
+                          setHostel(h)
+                          setBlock('')
+                        }}
+                        className={cn('h-10 rounded-xl font-bold transition', hostel === h ? 'bg-ink text-white' : 'hover:bg-brand-50')}
+                      >
+                        {h}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="grid grid-cols-4 gap-2">
+                  {names.filter((b) => !hostel || (hostelOf(b) ?? hostel) === hostel).map((b) => (
                     <button
                       key={b}
                       type="button"
                       aria-pressed={block === b}
-                      aria-label={t('{block}-block', { block: b })}
+                      aria-label={blockLabel(b)}
                       onClick={() => {
                         setBlock(b)
                         setError('')
                       }}
                       className={cn(
                         'h-12 truncate rounded-2xl px-1 font-bold transition active:scale-[0.97]',
-                        b.length > 3 ? 'col-span-2 text-sm' : 'text-[17px]',
+                        b.length > 6 ? 'col-span-2 text-sm' : 'text-[16px]',
                         block === b ? 'bg-brand-500 text-ink shadow-md shadow-brand-500/25' : 'bg-white text-ink ring-1 ring-line hover:bg-brand-50',
                       )}
                     >
@@ -366,7 +392,7 @@ export default function Login() {
               {error && <ErrorNote message={error} />}
               {slow && <p className="text-center text-sm text-muted">{t('Waking up the server. The first sign-in can take up to a minute.')}</p>}
               <Button size="lg" type="submit" loading={busy} className="h-14">
-                {block && username.trim().toLowerCase() === COMMON_SUPERVISOR_ID ? t('Sign in to {block}-block', { block }) : t('Sign in')}
+                {block && username.trim().toLowerCase() === COMMON_SUPERVISOR_ID ? t('Sign in to {name}', { name: blockLabel(block) }) : t('Sign in')}
               </Button>
               <Button size="lg" variant="ghost" type="button" onClick={() => go('start')}>
                 <ArrowLeft className="size-4" aria-hidden />

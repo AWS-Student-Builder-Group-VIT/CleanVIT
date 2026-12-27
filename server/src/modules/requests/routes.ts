@@ -7,7 +7,8 @@ import { requireAuth } from '../../guards/requireAuth.js';
 import { Errors } from '../../lib/errors.js';
 import { toSkipTake } from '../../lib/pagination.js';
 import { getSlotAvailability } from './allocation.js';
-import { createRequest, moveToBackup, releaseBackup, transition } from './stateMachine.js';
+import { MAX_FLOOR } from '../blocks/campus.js';
+import { createRequest, moveToBackup, ofStudent, releaseBackup, transition } from './stateMachine.js';
 import { roomCleaningsThisYear } from './roomQuota.js';
 import type { Notifier } from '../notifications/notifier.js';
 import {
@@ -46,10 +47,10 @@ export function registerRequestRoutes(
     {
       schema: {
         tags: ['Requests'],
-        summary: 'Get 3-floor group slot capacity for a block, floor, and date',
+        summary: 'Get booking group slot capacity for a block, floor, and date',
         querystring: z.object({
           blockId: z.string().uuid(),
-          floor: z.coerce.number().int().min(0).max(30),
+          floor: z.coerce.number().int().min(0).max(MAX_FLOOR),
           date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
         }),
         response: {
@@ -145,7 +146,7 @@ export function registerRequestRoutes(
       const { session, roomId } = requireVerifiedStudent(request);
       const { status, page, pageSize } = request.query;
       const where = {
-        OR: [{ roomId }, { roomId: null, createdById: session.userId }],
+        ...ofStudent(roomId, session.userId),
         ...(status ? { status } : {}),
       };
 
@@ -178,7 +179,7 @@ export function registerRequestRoutes(
       const found = await prisma.request.findFirst({
         where: {
           id: request.params.id,
-          OR: [{ roomId }, { roomId: null, createdById: session.userId }],
+          ...ofStudent(roomId, session.userId),
         },
         include: {
           assignedCleaner: { select: { name: true } },
@@ -321,7 +322,7 @@ export function registerRequestRoutes(
       const existing = await prisma.request.findFirst({
         where: {
           id: request.params.id,
-          OR: [{ roomId }, { roomId: null, createdById: session.userId }],
+          ...ofStudent(roomId, session.userId),
         },
       });
       if (!existing) throw Errors.notFound('Request not found');
@@ -417,7 +418,7 @@ export function registerRequestRoutes(
       const { session, roomId } = requireVerifiedStudent(request);
       const actor = { type: 'STUDENT' as const, userId: session.userId, roomId };
       const existing = await prisma.request.findFirst({
-        where: { id: request.params.id, OR: [{ roomId }, { roomId: null, createdById: session.userId }] },
+        where: { id: request.params.id, ...ofStudent(roomId, session.userId) },
         select: { status: true },
       });
       if (!existing) throw Errors.notFound('Request not found');
