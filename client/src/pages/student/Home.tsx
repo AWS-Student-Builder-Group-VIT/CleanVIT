@@ -113,6 +113,8 @@ export default function Home() {
 
       <NotifyCard who="student" className="mb-4" />
 
+      {data && !active && user.profileStatus !== 'PENDING_APPROVAL' && <CleanNudge lastAt={data[0]?.createdAt} />}
+
       {roomUsage && (
         <Card className="mb-4">
           <RoomUsageBar usage={roomUsage} dashboard />
@@ -205,8 +207,6 @@ export default function Home() {
           </div>
         </section>
       )}
-
-      {data && !active && !needsCheck && user.profileStatus !== 'PENDING_APPROVAL' && <CleanNudge lastAt={data[0]?.createdAt} />}
 
       <Sheet open={asking} onClose={() => setAsking(false)}>
         <h2 className="text-2xl font-extrabold">{t('Is your room clean?')}</h2>
