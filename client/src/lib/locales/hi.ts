@@ -1033,5 +1033,5 @@ export const hi: Record<string, string> = {
   "so busy times in your room are left out.": "ताकि आपके कमरे के व्यस्त समय हटा दिए जाएँ।",
   "None available in the room": "कमरे में कोई उपलब्ध नहीं",
   "None available in the room at that time. Pick another slot.": "उस समय कमरे में कोई उपलब्ध नहीं है। दूसरा स्लॉट चुनें।",
-  "Import your VTOP registered-course table. CleanVIT uses the weekly classes of everyone in your room to show only the cleaning slots when nobody has class.": "अपनी VTOP की रजिस्टर्ड-कोर्स तालिका इम्पोर्ट करें। CleanVIT आपके कमरे में सबकी साप्ताहिक क्लास देखकर सिर्फ़ वही सफ़ाई स्लॉट दिखाता है जब किसी की क्लास नहीं होती।",
+  "Import your VTOP registered-course table. CleanVIT greys out cleaning slots when everyone in your room who uploaded a timetable has class.": "अपनी VTOP की रजिस्टर्ड-कोर्स तालिका इम्पोर्ट करें। जिन सफ़ाई स्लॉट में कमरे के टाइमटेबल अपलोड करने वाले सभी की क्लास होती है, CleanVIT उन्हें धूसर दिखाता है।",
 }

@@ -138,7 +138,7 @@ export default function NewRequest() {
   const mainParts = useDayParts((availability?.slots ?? []).filter((s) => !hasStarted(s)).map((s) => ({ ...s, blocked: slotClashes(roomBusy, slotDate, s) })), dayPart, selectedSlot?.startTime)
   const backupParts = useDayParts((backupAvailability?.slots ?? []).map((s) => ({ ...s, blocked: slotClashes(roomBusy, backupDate, s) })), backupDayPart, backupSlot?.startTime)
 
-  // Nobody in the room may have class at the time: those slots are greyed out and listed below the free ones.
+  // Slots when everyone in the room who uploaded has class are greyed out and listed below the free ones.
   const conflictsWithClass = (slot: { startTime: string; endTime: string }, date = slotDate) => slotClashes(roomBusy, date, slot)
   const freeSlots = (availability?.slots ?? []).filter((slot) => !slot.isFull && !hasStarted(slot) && !conflictsWithClass(slot)).length
   const recommendedCount = freeSlots
