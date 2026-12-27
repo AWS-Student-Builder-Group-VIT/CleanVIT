@@ -10,6 +10,7 @@ import type {
   RoomImportSummary,
   StaffInput,
   StaffMember,
+  RoomTimetable,
   Student,
   SlotLimit,
   CleanerWorkload,
@@ -67,6 +68,8 @@ export interface Api {
   /** Short names of the open blocks ("A"), for the sign-in page: works signed out. */
   blockNames(): Promise<string[]>
   getTimetable(token: string): Promise<StudentTimetable | null>
+  /** Roommates who uploaded a timetable, and everyone's class times merged (no names). */
+  roomTimetable(token: string): Promise<RoomTimetable>
   importTimetable(token: string, input: { sourceText: string; semester?: string }): Promise<StudentTimetable>
   saveTimetableEntries(token: string, entries: TimetableEntryInput[]): Promise<StudentTimetable>
   deleteTimetable(token: string): Promise<void>
