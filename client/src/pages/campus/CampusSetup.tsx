@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { blockCode, blockNameProblem, cleanBlockName, fullBlockName, HOSTELS, hostelOf, MAX_FLOOR, type Hostel } from '@/lib/blocks'
 import { t } from '@/lib/i18n'
-import { useCampus, useCreateBlock, useRenameBlock, useReopenBlock, useSuperadminStudents, useSuperadminSupervisors } from '@/lib/queries'
+import { useCampus, useCreateBlock, useRenameBlocks, useReopenBlock, useSuperadminStudents, useSuperadminSupervisors } from '@/lib/queries'
 import type { Campus, CampusBlock } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Button, Card, ErrorNote, Input, Page, Spinner } from '@/components/ui'
@@ -232,23 +232,18 @@ function Attention({ blocks, studentsWithoutRoom }: { blocks: CampusBlock[]; stu
 
 /** Puts MH or LH in front of every old block name in one go. */
 function NameHostels({ blocks, onDone }: { blocks: CampusBlock[]; onDone: () => void }) {
-  const rename = useRenameBlock()
+  const rename = useRenameBlocks()
   const [picked, setPicked] = useState<Record<string, Hostel>>({})
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const busy = rename.isPending
   const nameOf = (b: CampusBlock) => `${picked[b.id] ?? 'MH'} ${cleanBlockName(b.name)}`
 
   const save = async () => {
-    setBusy(true)
-    setError('')
     try {
-      for (const b of blocks) await rename.mutateAsync({ id: b.id, name: nameOf(b) })
+      await rename.mutateAsync(blocks.map((b) => ({ id: b.id, name: nameOf(b) })))
       toast.success(t('Blocks renamed'))
       onDone()
-    } catch (err) {
-      setError((err as Error).message)
-    } finally {
-      setBusy(false)
+    } catch {
+      /* shown below the list */
     }
   }
 
@@ -271,7 +266,7 @@ function NameHostels({ blocks, onDone }: { blocks: CampusBlock[]; onDone: () => 
           </li>
         ))}
       </ul>
-      {error && <div className="mt-3"><ErrorNote message={error} /></div>}
+      {rename.error && <div className="mt-3"><ErrorNote message={rename.error.message} /></div>}
       <Button className="mt-4 w-full" loading={busy} onClick={save}>
         {blocks.length === 1 ? t('Rename 1 block') : t('Rename {n} blocks', { n: blocks.length })}
       </Button>

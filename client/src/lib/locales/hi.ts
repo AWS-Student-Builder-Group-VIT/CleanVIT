@@ -586,7 +586,6 @@ export const hi: Record<string, string> = {
   "Ask student to request again": "विद्यार्थी से दोबारा अनुरोध करने को कहें",
   "{slot} is over, so nobody can be assigned to it. Ask the student to request again and pick a new free slot.": "{slot} बीत चुका है, इसलिए किसी को असाइन नहीं किया जा सकता। विद्यार्थी से दोबारा अनुरोध करने और नया खाली स्लॉट चुनने को कहें।",
   "Overview": "सारांश",
-  "This month": "इस महीने",
   "Custom dates": "अपनी तारीख़ें",
   "From date": "शुरू की तारीख़",
   "To date": "आख़िरी तारीख़",
