@@ -11,6 +11,7 @@ import { t } from '@/lib/i18n'
 import { useBlockNames } from '@/lib/queries'
 import { cn, COMMON_SUPERVISOR_ID, isVitEmail, LAST_BLOCK_KEY, OPEN_SUPERVISOR_KEY, VIT_EMAIL_DOMAIN } from '@/lib/utils'
 import { GOOGLE_CLIENT_ID, GoogleSignIn } from '@/components/GoogleSignIn'
+import { LanguagePicker } from '@/components/LanguagePicker'
 import { Partners } from '@/components/Partners'
 import { Button, ErrorNote, Input, Page } from '@/components/ui'
 
@@ -236,7 +237,8 @@ export default function Login() {
       <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-brand-100/70" />
       <div aria-hidden className="pointer-events-none absolute -right-6 top-40 size-24 rounded-full bg-brand-200/60" />
 
-      <div className="relative mt-8">
+      <LanguagePicker className="relative mt-5 justify-end" />
+      <div className="relative mt-6">
         <img src="/logo-full.png" alt={t('CleanVIT: your room, sorted')} className="h-16 w-auto max-w-full" />
       </div>
 

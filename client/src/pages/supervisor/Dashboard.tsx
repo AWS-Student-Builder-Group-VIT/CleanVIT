@@ -11,6 +11,7 @@ import { isCleaned, isOpen, tabOf, type CleaningRequest, type TabStatus } from '
 import { cn, formatDay, formatRange, formatTime, localDate, minutesSince, waitingLabel } from '@/lib/utils'
 import { supervisorTabs, useSupervisorTab, useSwitchBlock } from '@/components/layouts'
 import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
+import { LanguagePicker } from '@/components/LanguagePicker'
 import { NotifyCard } from '@/components/NotifyCard'
 import { AssignSheet, slotEnded } from '@/components/AssignSheet'
 import { Button, Logo, Page, Spinner, StatusPill } from '@/components/ui'
@@ -195,6 +196,8 @@ export default function Dashboard() {
           </button>
         </div>
       </header>
+
+      <LanguagePicker className="mt-4 md:hidden" />
 
       <div className="mt-6 grid grid-cols-3 gap-2 md:mt-10 md:max-w-xl">
         {supervisorTabs.map(({ status, label }) => (
