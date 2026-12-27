@@ -27,6 +27,7 @@ import {
   type TimeSlotConfig,
   type RoomUsage,
   type StaffMember,
+  type RoomTimetable,
 } from '@/lib/types'
 import { canStudentCancel, isVitEmail, localDate, VIT_EMAIL_DOMAIN } from '@/lib/utils'
 import {
@@ -42,8 +43,14 @@ import {
 import { blockLabel, blockNameProblem, blockUsername, cleanBlockName as cleanBlock, floorFinder, floorName, floorOf, hostelOf, isHostel, parseFloor, roomChecker, roomNumberProblem } from '@/lib/blocks'
 import { t } from '@/lib/i18n'
 import { bedsProblem, empIdProblem, nameProblem, regNoProblem } from '@/lib/limits'
+import { classifySentiment } from '@/lib/sentiment'
 import { ApiError, type Api } from './types'
 import { parseVtopTimetable, WEEKDAYS } from '../timetable/vtopTimetable'
+
+const autoSentiment = (text: string): 'good' | 'bad' | null => {
+  const s = classifySentiment(text)
+  return s === 'GOOD' ? 'good' : s === 'BAD' ? 'bad' : null
+}
 
 // A fake backend that lives in localStorage, so the app works before Sohum's API is ready.
 // It follows the same rules the real backend must enforce (block access, one open request per room).
@@ -129,7 +136,7 @@ function seed(): Db {
     ],
     timetables: {},
     feedback: [
-      { id: 'f1', requestId: '1036', authorRole: 'student', authorName: 'Sahil Rao', message: 'Thanks, quick work today.', createdAt: daysAgo(1, 17, 50) },
+      { id: 'f1', requestId: '1036', authorRole: 'student', authorName: 'Sahil Rao', message: 'Thanks, quick work today.', sentiment: 'good', createdAt: daysAgo(1, 17, 50) },
       { id: 'f2', requestId: '1039', authorRole: 'supervisor', authorName: 'MH A supervisor', message: 'Ravi will come by around 11.', createdAt: minsAgo(58) },
     ],
     nextId: 1042,
@@ -428,6 +435,28 @@ export const mockApi: Api = {
       items: open.map((b) => cleanBlock(b.name)).sort(),
       usernames: Object.fromEntries(open.map((b) => [cleanBlock(b.name), b.supervisorUsername])),
     }
+  },
+
+  async roomTimetable(token) {
+    const db = load()
+    const who = whoami(db, token)
+    if (who.role !== 'student') throw new ApiError('Only students can see their room timetable.', 403)
+    const me = who.user
+    // Same block and room number, approved students only (the asking student always counts).
+    const mates = db.students.filter((s) => s.id === me.id || (s.blockId && s.roomNo && s.blockId === me.blockId && s.roomNo === me.roomNo && s.profileStatus === 'VERIFIED'))
+    const sheets = mates.map((s) => ({ id: s.id, tt: db.timetables[s.id] })).filter((x) => x.tt)
+    const schedules: RoomTimetable['schedules'] = sheets.map((x) => {
+      const sorted = x.tt!.entries.map((e) => ({ dayOfWeek: e.dayOfWeek, startMinute: e.startMinute, endMinute: e.endMinute }))
+        .sort((p, q) => p.dayOfWeek - q.dayOfWeek || p.startMinute - q.startMinute)
+      const merged: RoomTimetable['schedules'][number] = []
+      for (const w of sorted) {
+        const last = merged[merged.length - 1]
+        if (last && last.dayOfWeek === w.dayOfWeek && w.startMinute <= last.endMinute) last.endMinute = Math.max(last.endMinute, w.endMinute)
+        else merged.push({ ...w })
+      }
+      return merged
+    })
+    return { roommates: mates.length, uploaded: sheets.length, selfUploaded: sheets.some((x) => x.id === me.id), schedules }
   },
 
   async getTimetable(token) {
@@ -1051,7 +1080,9 @@ export const mockApi: Api = {
     const who = whoami(db, token)
     const r = db.requests.find((x) => x.id === requestId)
     if (!r || !canSee(who, r)) throw new ApiError('Request not found.', 404)
-    return db.feedback.filter((f) => f.requestId === requestId).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    const items = db.feedback.filter((f) => f.requestId === requestId).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    // The automatic good/bad mark is for the supervisor side only.
+    return who.role === 'student' ? items.map(({ sentiment: _hidden, ...rest }) => rest) : items
   },
 
   async postFeedback(token, requestId, message) {
@@ -1068,11 +1099,13 @@ export const mockApi: Api = {
       authorRole: who.role,
       authorName: who.user.name,
       message: text.slice(0, 500),
+      sentiment: who.role === 'student' ? autoSentiment(text) : null,
       createdAt: new Date().toISOString(),
     }
     db.feedback.push(f)
     save(db)
-    return f
+    const { sentiment: _hidden, ...forViewer } = f
+    return who.role === 'student' ? forViewer : f
   },
 
   async directorOverview(token, range, hostel) {

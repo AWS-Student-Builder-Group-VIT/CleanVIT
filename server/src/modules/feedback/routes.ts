@@ -6,6 +6,7 @@ import { requireAuth } from '../../guards/requireAuth.js';
 import { Errors } from '../../lib/errors.js';
 import { requestIdParamSchema } from '../requests/schemas.js';
 import type { Notifier } from '../notifications/notifier.js';
+import { classifySentiment } from './sentiment.js';
 
 const feedbackBodySchema = z.object({
   body: z.string().trim().min(1).max(1000).refine(
@@ -20,8 +21,17 @@ const feedbackItemSchema = z.object({
   authorId: z.string().uuid(),
   authorRole: z.enum(['STUDENT', 'CLEANER', 'SUPERVISOR', 'ADMIN', 'SUPERADMIN']),
   body: z.string(),
+  /** Only present for supervisor-side viewers. Students never receive it. */
+  sentiment: z.enum(['GOOD', 'BAD']).nullable().optional(),
   createdAt: z.date(),
 });
+
+/** Strips the automatic review mark unless the viewer is on the supervisor side. */
+function forViewer<T extends { sentiment?: unknown }>(item: T, role: string): T {
+  if (role !== 'STUDENT') return item;
+  const { sentiment: _hidden, ...rest } = item;
+  return rest as T;
+}
 
 type SessionUser = NonNullable<FastifyRequest['session']>['user'];
 
@@ -89,6 +99,7 @@ export function registerFeedbackRoutes(
           authorId: session.userId,
           authorRole: session.user.role,
           body: request.body.body,
+          sentiment: session.user.role === 'STUDENT' ? classifySentiment(request.body.body) : null,
         },
       });
 
@@ -99,7 +110,7 @@ export function registerFeedbackRoutes(
         fromRole: session.user.role,
       });
 
-      return reply.status(201).send(created);
+      return reply.status(201).send(forViewer(created, session.user.role));
     },
   );
 
@@ -126,7 +137,7 @@ export function registerFeedbackRoutes(
         orderBy: { createdAt: 'asc' },
       });
 
-      return { items };
+      return { items: items.map((i) => forViewer(i, session.user.role)) };
     },
   );
 }

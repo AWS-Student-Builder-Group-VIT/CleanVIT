@@ -12,6 +12,7 @@ import type {
   CleaningRequest,
   Feedback,
   FloorGroup,
+  RoomTimetable,
   FreeTime,
   Insights,
   ManagedUser,
@@ -120,6 +121,7 @@ interface ApiFeedback {
   authorId: string
   authorRole: ApiMe['role']
   body: string
+  sentiment?: 'GOOD' | 'BAD' | null
   createdAt: string
 }
 
@@ -360,6 +362,7 @@ const toFeedback = (f: ApiFeedback): Feedback => ({
   authorRole: f.authorRole === 'STUDENT' ? 'student' : 'supervisor',
   authorName: null,
   message: f.body,
+  sentiment: f.sentiment === 'GOOD' ? 'good' : f.sentiment === 'BAD' ? 'bad' : null,
   createdAt: f.createdAt,
 })
 
@@ -431,6 +434,10 @@ export const httpApi: Api = {
   async blockNames() {
     const { items, usernames } = await call<{ items: string[]; usernames?: Record<string, string> }>('/blocks/names')
     return { items, usernames: usernames ?? {} }
+  },
+
+  async roomTimetable() {
+    return call<RoomTimetable>('/me/room-timetable')
   },
 
   async getTimetable() {
