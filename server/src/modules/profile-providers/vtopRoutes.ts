@@ -1,3 +1,4 @@
+import { asSystem } from '../../lib/rls.js';
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -98,7 +99,7 @@ export function registerVtopRoutes(
         }
       }
 
-      const saved = await prisma.studentProfile.upsert({
+      const saved = await asSystem(() => prisma.studentProfile.upsert({
         where: { userId: session.userId },
         create: {
           userId: session.userId,
@@ -119,7 +120,7 @@ export function registerVtopRoutes(
         include: {
           room: { include: { block: { select: { name: true } } } },
         },
-      });
+      }));
 
       return {
         roomId: saved.roomId,

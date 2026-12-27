@@ -1,3 +1,4 @@
+import { asSystem } from '../../lib/rls.js';
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -139,7 +140,8 @@ export function registerTimetableRoutes(app: FastifyInstance, prisma: PrismaClie
     },
     async (request) => {
       const session = requireRole(request, 'STUDENT');
-      return roomTimetableSummary(prisma, session.userId, session.user.profile?.roomId ?? null);
+      // Reads roommates' class times; no names or courses go out.
+      return asSystem(() => roomTimetableSummary(prisma, session.userId, session.user.profile?.roomId ?? null));
     },
   );
 

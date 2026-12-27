@@ -1,3 +1,4 @@
+import { asSystem } from '../../lib/rls.js';
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -81,10 +82,13 @@ export function registerMeRoutes(app: FastifyInstance, prisma: PrismaClient): vo
       const session = requireRole(request, 'STUDENT');
       const { roomId } = request.body;
       // Only the room they were shown: the office may have moved them in the meantime.
-      const { count } = await prisma.studentProfile.updateMany({
-        where: { userId: session.userId, roomId, status: 'VERIFIED' },
-        data: { confirmedRoomId: roomId },
-      });
+      // Students can't write profiles directly; this one field, on their own row, is allowed.
+      const { count } = await asSystem(() =>
+        prisma.studentProfile.updateMany({
+          where: { userId: session.userId, roomId, status: 'VERIFIED' },
+          data: { confirmedRoomId: roomId },
+        }),
+      );
       if (!count) throw Errors.conflict('DETAILS_CHANGED', 'Your details have changed. Open the app again to see them.');
       return reply.status(204).send(null);
     },

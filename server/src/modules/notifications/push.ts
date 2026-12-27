@@ -1,3 +1,4 @@
+import { asSystem } from '../../lib/rls.js';
 import { floorLabel } from '../requests/allocation.js';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
@@ -309,11 +310,13 @@ export function registerPushRoutes(app: FastifyInstance, prisma: PrismaClient): 
       const session = requireAuth(request);
       const { endpoint, keys } = request.body;
       // The same phone may switch accounts: the newest sign-in owns the subscription.
-      await prisma.pushSubscription.upsert({
-        where: { endpoint },
-        create: { userId: session.userId, endpoint, p256dh: keys.p256dh, auth: keys.auth },
-        update: { userId: session.userId, p256dh: keys.p256dh, auth: keys.auth },
-      });
+      await asSystem(() =>
+        prisma.pushSubscription.upsert({
+          where: { endpoint },
+          create: { userId: session.userId, endpoint, p256dh: keys.p256dh, auth: keys.auth },
+          update: { userId: session.userId, p256dh: keys.p256dh, auth: keys.auth },
+        }),
+      );
       // Keep only the newest few phones per account.
       const extra = await prisma.pushSubscription.findMany({
         where: { userId: session.userId },
