@@ -252,6 +252,11 @@ model AssignmentHistory {
   @@index([workerKey, assignedAt])
 }
 
+enum FeedbackSentiment {
+  GOOD
+  BAD
+}
+
 model Feedback {
   id         String   @id @default(uuid())
   requestId  String
@@ -259,6 +264,8 @@ model Feedback {
   authorId   String
   authorRole Role
   body       String
+  /// Decided automatically from a student's message; only supervisors ever see it.
+  sentiment  FeedbackSentiment?
   createdAt  DateTime @default(now())
 
   @@index([requestId, createdAt])
