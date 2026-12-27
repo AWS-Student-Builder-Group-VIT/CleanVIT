@@ -368,10 +368,19 @@ const DEV_LOGIN = import.meta.env.VITE_DEV_LOGIN === 'true'
 
 // ---------- API ----------
 
+/**
+ * The sign-out still on its way to the server, if any. The server ends whichever account the browser's
+ * cookie belongs to, so a new sign-in has to wait for it: otherwise the new account is signed out instead.
+ */
+let leaving: Promise<unknown> = Promise.resolve()
+/** Longest a sign-out waits for its clean-up, so a bad connection can't hold up the next sign-in. */
+const CLEAN_UP_MS = 3000
+
 export const httpApi: Api = {
   mode: 'http',
 
   async loginStudent(credential) {
+    await leaving
     // An email only works against a local backend with DEV_LOGIN_ENABLED=true (seeded students).
     if (credential.includes('@')) {
       if (!DEV_LOGIN) throw new ApiError('Use the Google button to sign in.', 400)
@@ -383,6 +392,7 @@ export const httpApi: Api = {
   },
 
   async loginSupervisor(username, password, portal) {
+    await leaving
     let res: ApiStaffLogin
     try {
       res = await call<ApiStaffLogin>('/auth/staff/login', { method: 'POST', body: { username: username.trim(), password, portal } })
@@ -415,9 +425,13 @@ export const httpApi: Api = {
 
   getSession: () => loadSession(),
 
-  async logout() {
+  async logout(_token, cleanUp) {
     current = null
-    await call('/auth/logout', { method: 'POST' }).catch(() => undefined)
+    leaving = Promise.race([cleanUp, new Promise((r) => setTimeout(r, CLEAN_UP_MS))])
+      .catch(() => undefined)
+      .then(() => call('/auth/logout', { method: 'POST' }))
+      .catch(() => undefined)
+    await leaving
   },
 
   async getBlocks() {
