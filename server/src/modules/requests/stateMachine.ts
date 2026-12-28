@@ -1,3 +1,4 @@
+import { asSystemIn } from '../../lib/rls.js';
 import { requireOpenBlock } from '../blocks/campus.js';
 import {
   Prisma,
@@ -80,7 +81,8 @@ async function validateSlot(
 
   // The slot is refused when everyone in the room who uploaded a timetable has class then.
   if (actor) {
-    const { schedules } = await roomTimetableSummary(tx, actor.userId, actor.roomId);
+    // Roommates' class times are not the student's to read; only whether someone is free comes out.
+    const { schedules } = await asSystemIn(tx, () => roomTimetableSummary(tx, actor.userId, actor.roomId));
     const clash = (date?: string, start?: string, end?: string) => !!date && !!start && !!end && slotUnavailable(schedules, date, start, end);
     if (
       clash(payload.slotDate, payload.slotStart, payload.slotEnd) ||
