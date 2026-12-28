@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { setupTestEnv } from './helpers/testEnv.js';
 import { authHeadersForUser, createBlockAndRoom, createStaff, createStudent, resetDb } from './helpers/factories.js';
 import { buildApp } from '../src/app.js';
-import { runBackupSlots } from '../src/modules/jobs/autoClose.js';
+import { runAutoClose, runBackupSlots } from '../src/modules/jobs/autoClose.js';
 import type { NotificationEvent, NotificationPayload, Notifier } from '../src/modules/notifications/notifier.js';
 
 const DAY = 86_400_000;
@@ -191,23 +191,37 @@ describe('Two slots (today + backup), the done check, and cancelling', () => {
     expect(mine.json()).toMatchObject({ status: 'CANCELLED', closeReason: 'Water supply is off in A-block today', completedByRole: 'SUPERVISOR' });
   });
 
-  it('timer: asks once after today’s slot ends, then moves an unconfirmed request when the backup day starts', async () => {
-    const { id } = (await book()).json();
-    await assign(id);
-    // Today's slot was yesterday and is over; the backup is today.
-    await prisma.request.update({
+  // Puts the booked slot `minutes` in the past (India time).
+  const startedAgo = (id: string, minutes: number) => {
+    const ist = (ms: number) => new Date(Date.now() + 5.5 * 3_600_000 - ms).toISOString();
+    const at = ist(minutes * 60_000);
+    return prisma.request.update({
       where: { id },
-      data: { slotDate: new Date(`${day(-1)}T00:00:00.000Z`), slotEnd: '10:15', backupSlotDate: new Date(`${day(5)}T00:00:00.000Z`) },
+      data: { slotDate: new Date(`${at.slice(0, 10)}T00:00:00.000Z`), slotStart: at.slice(11, 16), slotEnd: ist((minutes - 1) * 60_000).slice(11, 16) },
     });
-    expect((await runBackupSlots(prisma, notifier)).asked).toBe(1);
-    expect(sent.at(-1)?.event).toBe('done-check');
-    expect((await runBackupSlots(prisma, notifier)).asked).toBe(0);
+  };
+  const row = (id: string) => prisma.request.findUniqueOrThrow({ where: { id } });
 
-    await prisma.request.update({ where: { id }, data: { backupSlotDate: new Date(`${day(-1)}T00:00:00.000Z`) } });
-    expect((await runBackupSlots(prisma, notifier)).moved).toBe(1);
-    const moved = await prisma.request.findUniqueOrThrow({ where: { id } });
-    expect(moved).toMatchObject({ status: 'PENDING', slotStart: '14:00', backupSlotDate: null });
-    expect(sent.at(-1)).toMatchObject({ event: 'moved-to-backup' });
+  it('timer: unassigned at the start moves to the backup slot, and missing that cancels', async () => {
+    const { id } = (await book()).json();
+    await startedAgo(id, 5);
+    await runAutoClose(prisma, notifier);
+    expect(await row(id)).toMatchObject({ status: 'PENDING', slotStart: '14:00', backupSlotDate: null });
+    await startedAgo(id, 5);
+    await runAutoClose(prisma, notifier);
+    expect(await row(id)).toMatchObject({ status: 'CANCELLED' });
+    expect(sent.at(-1)).toMatchObject({ event: 'expire' });
+    expect((await book()).statusCode).toBe(201);
+  });
+
+  it('timer: cancels an assigned backup slot that ends without the cleaning', async () => {
+    const { id } = (await book()).json();
+    await startedAgo(id, 5);
+    await runAutoClose(prisma, notifier);
+    await assign(id);
+    await startedAgo(id, 5);
+    await runAutoClose(prisma, notifier);
+    expect(await row(id)).toMatchObject({ status: 'CANCELLED' });
   });
 
   it('timer: a request the supervisor marked done lets its backup go when the backup day starts', async () => {

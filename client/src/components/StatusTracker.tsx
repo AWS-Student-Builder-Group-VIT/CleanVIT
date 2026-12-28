@@ -49,7 +49,7 @@ export function StatusTracker({ request, compact }: { request: CleaningRequest; 
         animate={{ opacity: 1, y: 0 }}
         className={cn('mt-1 font-bold tracking-tight text-brand-900', compact ? 'text-xl' : 'text-2xl')}
       >
-        {open ? formatFreeTime(active) : t(cancelledByStaff ? 'Your supervisor cancelled this request' : copy[request.status])}
+        {open ? formatFreeTime(active) : t(cancelledByStaff ? 'Your supervisor cancelled this request' : request.status === 'CANCELLED' && !request.completedByRole && request.closeReason ? 'Cancelled automatically' : copy[request.status])}
       </motion.div>
       {open && next && <p className="text-sm text-brand-700">{t('Backup: {time}', { time: formatFreeTime(next) })}</p>}
       {open && <p className="mt-0.5 text-sm text-brand-700">{t(copy[request.status])}</p>}

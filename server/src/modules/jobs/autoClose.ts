@@ -2,7 +2,7 @@ import cron, { type ScheduledTask } from 'node-cron';
 import type { PrismaClient } from '@prisma/client';
 import type { FastifyBaseLogger } from 'fastify';
 import { getEnv } from '../../config/env.js';
-import { moveToBackup, releaseBackup, transition } from '../requests/stateMachine.js';
+import { MOVED_REASON, moveToBackup, releaseBackup, transition } from '../requests/stateMachine.js';
 import type { Notifier } from '../notifications/notifier.js';
 
 // Hostels are in India, so the "day" a request was assigned is an India (IST, UTC+5:30) day.
@@ -59,26 +59,20 @@ export async function runAutoClose(
   const now = new Date();
   const today = istDateKey(now);
 
-  // Expire PENDING requests whose booked slot duration has ended without assignment (and no pending backup slot),
-  // as well as legacy slotless PENDING requests past the AUTO_CLOSE_DAYS cutoff.
+  // Booked slots that were missed, with no backup slot left.
+  const missedCount = await cancelMissed(prisma, notifier, logger);
+
+  // Expire legacy slotless PENDING requests past the AUTO_CLOSE_DAYS cutoff.
   const pendingCandidates = await prisma.request.findMany({
     where: {
       status: 'PENDING',
-      OR: [
-        { createdAt: { lt: cutoff }, OR: [{ slotDate: null }, { slotDate: { lt: today } }] },
-        { backupSlotDate: null, slotDate: { not: null, lte: today }, slotEnd: { not: null } },
-      ],
+      createdAt: { lt: cutoff },
+      OR: [{ slotDate: null }, { slotDate: { lt: today } }],
     },
     include: { room: { select: { blockId: true } } },
   });
-  const expired = pendingCandidates.filter((req) => {
-    if (req.slotDate && req.slotEnd && !req.backupSlotDate) {
-      return slotEndInstant(req.slotDate, req.slotEnd) <= now;
-    }
-    return req.createdAt < cutoff;
-  });
-  let expiredCount = 0;
-  for (const req of expired) {
+  let expiredCount = missedCount;
+  for (const req of pendingCandidates) {
     try {
       await transition(prisma, req.id, 'expire', { type: 'SYSTEM' });
       await notifier.notify('expire', {
@@ -96,12 +90,47 @@ export async function runAutoClose(
   return { closedCount, expiredCount, remindedCount, backup };
 }
 
+/**
+ * Cancels booked requests with no backup slot left: still unassigned when the slot starts, or
+ * (after moving to the backup slot) still not cleaned when it ends.
+ */
+async function cancelMissed(prisma: PrismaClient, notifier: Notifier, logger?: FastifyBaseLogger): Promise<number> {
+  const now = new Date();
+  const open = await prisma.request.findMany({
+    where: {
+      status: { in: ['PENDING', 'ASSIGNED', 'CLEANING_PENDING'] },
+      backupSlotDate: null,
+      slotDate: { not: null, lte: istDateKey(now) },
+      slotStart: { not: null },
+    },
+    include: { room: { select: { blockId: true } }, events: { select: { meta: true } } },
+  });
+  let count = 0;
+  for (const req of open) {
+    const pending = req.status === 'PENDING';
+    const onBackup = req.events.some((e) => !!(e.meta as { movedToBackup?: string } | null)?.movedToBackup);
+    const deadline = pending ? req.slotStart : onBackup ? req.slotEnd : null;
+    if (!deadline || slotInstant(req.slotDate!, deadline) > now) continue;
+    try {
+      await transition(prisma, req.id, 'slot-missed', { type: 'SYSTEM' });
+      await notifier.notify('expire', { requestId: req.id, roomId: req.roomId, blockId: req.blockId ?? req.room?.blockId });
+      count++;
+    } catch (err) {
+      logger?.warn({ err, requestId: req.id }, 'Missed slot skipped request');
+    }
+  }
+  return count;
+}
+
 /** Today's India date as the midnight-UTC Date that slot dates are stored as. */
 export function istDateKey(now: Date): Date {
   return new Date(`${new Date(now.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10)}T00:00:00.000Z`);
 }
 
-/** When a slot ends, as a real instant: slot times are India times. */
+/** A slot time as a real instant: slot times are India times. */
+const slotInstant = (slotDate: Date, time: string) => new Date(`${slotDate.toISOString().slice(0, 10)}T${time}:00+05:30`);
+
+/** When a slot ends, as a real instant. */
 export function slotEndInstant(slotDate: Date, slotEnd: string): Date {
   return new Date(`${slotDate.toISOString().slice(0, 10)}T${slotEnd}:00+05:30`);
 }
@@ -128,17 +157,22 @@ export async function runBackupSlots(prisma: PrismaClient, notifier: Notifier, l
     select: { id: true },
     take: 200,
   });
-  // Nobody was assigned and the first slot is over: it was missed, so don't wait for the backup day.
+  // Nobody was assigned before the first slot started: it was missed, so don't wait for the backup day.
   const unassigned = await prisma.request.findMany({
-    where: { status: 'PENDING', backupSlotDate: { gt: today }, slotDate: { lte: today }, slotEnd: { not: null } },
-    select: { id: true, slotDate: true, slotEnd: true },
+    where: { status: 'PENDING', backupSlotDate: { gt: today }, slotDate: { lte: today }, slotStart: { not: null } },
+    select: { id: true, slotDate: true, slotStart: true },
     take: 200,
   });
-  due.push(...unassigned.filter((r) => slotEndInstant(r.slotDate!, r.slotEnd!) <= now));
+  due.push(...unassigned.filter((r) => slotInstant(r.slotDate!, r.slotStart!) <= now));
   for (const { id } of due) {
     try {
       const { request } = await moveToBackup(prisma, id, { type: 'SYSTEM' });
-      await notifier.notify('moved-to-backup', { requestId: request.id, roomId: request.roomId, blockId: request.blockId ?? undefined });
+      await notifier.notify('moved-to-backup', {
+        requestId: request.id,
+        roomId: request.roomId,
+        blockId: request.blockId ?? undefined,
+        ...(request.closeReason === MOVED_REASON ? { reason: MOVED_REASON } : {}),
+      });
       result.moved++;
     } catch (err) {
       logger?.warn({ err, requestId: id }, 'Backup move skipped request');
@@ -225,7 +259,7 @@ export function startAutoCloseJob(
   notifier: Notifier,
   logger: FastifyBaseLogger,
 ): ScheduledTask {
-  return cron.schedule('*/15 * * * *', () => {
+  return cron.schedule('* * * * *', () => {
     void runAutoClose(prisma, notifier, logger).catch((err) => {
       logger.error({ err }, 'Auto-close job failed');
     });

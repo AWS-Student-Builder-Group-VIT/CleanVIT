@@ -31,9 +31,9 @@ function saveRecent(blockId: string, worker: Worker) {
   }
 }
 
-/** True once the request's booked slot has ended: nobody can be assigned to it any more. */
+/** True once the request's booked slot has started: nobody can be assigned to it any more. */
 export function slotEnded(r: CleaningRequest, now = Date.now()) {
-  return !!(r.slotDate && r.slotEnd && new Date(`${r.slotDate.slice(0, 10)}T${r.slotEnd}`).getTime() <= now)
+  return !!(r.slotDate && r.slotStart && new Date(`${r.slotDate.slice(0, 10)}T${r.slotStart}:00+05:30`).getTime() <= now)
 }
 
 /** The request's booked slot, or the student's free times for older requests. */
@@ -120,7 +120,7 @@ function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: (
       <div>
         <h2 className="text-2xl font-extrabold">{t("The student's slot has passed")}</h2>
         <p className="mt-2 text-muted">
-          {t('{slot} is over, so nobody can be assigned to it. Ask the student to request again and pick a new free slot.', { slot: slotLabel(request) || t('Anytime') })}
+          {t('{slot} has started, so nobody can be assigned to it. Ask the student to request again and pick a new free slot.', { slot: slotLabel(request) || t('Anytime') })}
         </p>
         {error && (
           <div className="mt-4">

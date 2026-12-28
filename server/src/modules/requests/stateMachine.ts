@@ -32,6 +32,7 @@ export type TransitionAction =
   | 'could-not-complete'
   | 'auto-close'
   | 'expire'
+  | 'slot-missed'
   | 'reopen';
 
 export type TransitionActor =
@@ -145,6 +146,8 @@ const TRANSITION_SPEC: Record<
   },
   'auto-close': { from: ['ASSIGNED', 'CLEANING_PENDING'], to: 'UNCONFIRMED', allowedActor: 'SYSTEM' },
   expire: { from: ['PENDING'], to: 'COULD_NOT_COMPLETE', allowedActor: 'SYSTEM' },
+  // A booked slot was missed: cancel, so the student can request again at once.
+  'slot-missed': { from: ['PENDING', 'ASSIGNED', 'CLEANING_PENDING'], to: 'CANCELLED', allowedActor: 'SYSTEM' },
   reopen: { from: ['CLEANING_DONE', 'REPORTED_UNCLEANED'], to: 'PENDING', allowedActor: 'STUDENT' },
 };
 
@@ -153,6 +156,11 @@ const NO_BACKUP = { backupSlotDate: null, backupSlotStart: null, backupSlotEnd: 
 
 /** Shown to the student and supervisor on a Pending request the system closed. */
 export const EXPIRED_REASON = 'No housekeeper was assigned in time. Please request again.';
+
+/** Why the timers moved or cancelled a request. The app shows these, and translates them by text. */
+export const MOVED_REASON = 'No housekeeper was assigned before the slot started, so it moved to the backup slot.';
+export const UNASSIGNED_REASON = 'No housekeeper was assigned before the slot started. Please request again.';
+export const NOT_DONE_REASON = 'The backup slot ended without the cleaning being done. Please request again.';
 
 function isUniqueViolation(err: unknown): boolean {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
@@ -423,18 +431,20 @@ export async function transition(
         picked = cleaner;
       }
 
-      // Nobody can be sent for a slot that has already ended; the student has to request again.
-      if (action === 'assign' && existing.slotDate && existing.slotEnd) {
-        const istNow = new Date(now.getTime() + IST_OFFSET_MS).toISOString();
-        const slotDay = existing.slotDate.toISOString().slice(0, 10);
-        if (slotDay < istNow.slice(0, 10) || (slotDay === istNow.slice(0, 10) && existing.slotEnd <= istNow.slice(11, 16))) {
-          throw Errors.conflict('SLOT_PASSED', 'This slot has already ended. Ask the student to request again');
+      // A housekeeper has to be assigned before the slot starts.
+      if (action === 'assign' && existing.slotDate && existing.slotStart) {
+        const start = new Date(`${existing.slotDate.toISOString().slice(0, 10)}T${existing.slotStart}:00+05:30`);
+        if (start <= now) {
+          throw Errors.conflict('SLOT_PASSED', 'This slot has already started. A housekeeper has to be assigned before it starts');
         }
       }
 
       const updateData: Prisma.RequestUncheckedUpdateManyInput = {
         status: spec.to,
       };
+
+      // The "moved to backup" note has been acted on once anything else happens.
+      if (existing.closeReason === MOVED_REASON) updateData.closeReason = null;
 
       if (action === 'assign' || action === 'reassign') {
         updateData.assignedAt = now;
@@ -450,6 +460,9 @@ export async function transition(
         if (actor.type === 'SUPERVISOR') {
           updateData.assignedById = actor.userId;
         }
+      } else if (action === 'slot-missed') {
+        updateData.closedAt = now;
+        updateData.closeReason = existing.status === 'PENDING' ? UNASSIGNED_REASON : NOT_DONE_REASON;
       } else if (action === 'cancel' || action === 'auto-close') {
         updateData.closedAt = now;
         if (action === 'cancel' && payload.reason?.trim()) updateData.closeReason = payload.reason.trim();
@@ -564,7 +577,7 @@ export async function transition(
           where: { requestId, status: 'ACTIVE' },
           data: { status: 'COMPLETED', endedAt: now },
         });
-      } else if (action === 'could-not-complete' || action === 'report-uncleaned') {
+      } else if (action === 'could-not-complete' || action === 'report-uncleaned' || action === 'slot-missed') {
         await tx.assignmentHistory.updateMany({
           where: { requestId, status: 'ACTIVE' },
           data: { status: 'FAILED', endedAt: now },
@@ -645,7 +658,8 @@ export async function moveToBackup(
           completedAt: null,
           completedById: null,
           completedByRole: null,
-          closeReason: null,
+          // Still PENDING when the timer moves it: nobody was sent in time.
+          closeReason: actor.type === 'SYSTEM' && existing.status === 'PENDING' ? MOVED_REASON : null,
           remindedAt: null,
         },
       });

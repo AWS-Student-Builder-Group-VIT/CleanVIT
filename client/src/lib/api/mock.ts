@@ -77,7 +77,7 @@ interface Db {
   floorGroups: FloorGroupConfig[]
   timeSlots: TimeSlotConfig[]
   auditLogs: AuditLogItem[]
-  requests: Omit<CleaningRequest, 'feedbackCount'>[]
+  requests: (Omit<CleaningRequest, 'feedbackCount'> & { movedToBackup?: boolean })[]
   feedback: Feedback[]
   timetables: Record<string, StudentTimetable>
   nextId: number
@@ -222,6 +222,7 @@ let knownBlocks: Block[] = SEED_BLOCKS
 function load(): Db {
   const db = read()
   knownBlocks = db.blocks
+  settleMissedSlots(db)
   return db
 }
 
@@ -334,10 +335,36 @@ function holdsSlot(r: Db['requests'][number], date: string, start: string) {
 }
 
 /** Today wasn't cleaned (or the student can't make it): use the backup slot, back in Pending. */
+const MOVED_REASON = 'No housekeeper was assigned before the slot started, so it moved to the backup slot.'
+
+/** The server's missed-slot timers, run whenever demo data is read. */
+function settleMissedSlots(db: Db) {
+  const now = Date.now()
+  const at = (date: string, time: string) => new Date(`${date.slice(0, 10)}T${time}:00+05:30`).getTime()
+  let changed = false
+  for (const r of db.requests) {
+    if (!['PENDING', 'ASSIGNED', 'CLEANING_PENDING'].includes(r.status) || !r.slotDate || !r.slotStart || at(r.slotDate, r.slotStart) > now) continue
+    const pending = r.status === 'PENDING'
+    // Assigned but never confirmed by the backup day: use the backup slot, as the server does.
+    if (r.backupSlotDate && (pending || r.backupSlotDate <= localDate())) {
+      moveToBackupIn(r)
+      if (pending) r.closeReason = MOVED_REASON
+      changed = true
+      if (!r.slotDate || !r.slotStart || at(r.slotDate, r.slotStart) > now) continue
+    }
+    const missed = r.status === 'PENDING' || (!!r.movedToBackup && !!r.slotEnd && at(r.slotDate!, r.slotEnd) <= now)
+    if (r.backupSlotDate || !missed) continue
+    const closeReason = r.status === 'PENDING' ? 'No housekeeper was assigned before the slot started. Please request again.' : 'The backup slot ended without the cleaning being done. Please request again.'
+    Object.assign(r, { status: 'CANCELLED', doneAt: new Date().toISOString(), closeReason, completedByRole: null })
+    changed = true
+  }
+  if (changed) save(db)
+}
+
 function moveToBackupIn(r: Db['requests'][number]) {
   if (!r.backupSlotDate || !r.backupSlotStart || !r.backupSlotEnd) throw new ApiError('This request has no backup slot left.', 409, 'NO_BACKUP_SLOT')
   const slot = { date: r.backupSlotDate, from: r.backupSlotStart, to: r.backupSlotEnd }
-  Object.assign(r, { status: 'PENDING', slotDate: slot.date, slotStart: slot.from, slotEnd: slot.to, freeTimes: [slot] }, NO_BACKUP, {
+  Object.assign(r, { status: 'PENDING', movedToBackup: true, slotDate: slot.date, slotStart: slot.from, slotEnd: slot.to, freeTimes: [slot] }, NO_BACKUP, {
     assignedAt: null,
     assignedCleanerId: null,
     assignedCleanerName: null,
@@ -912,10 +939,11 @@ export const mockApi: Api = {
     const r = db.requests.find((x) => x.id === id)
     if (!r || !wardenOf(who, r.blockId)) throw new ApiError('Request not found.', 404)
     if (r.status !== 'PENDING') throw new ApiError('This request is already assigned.', 409)
-    if (r.slotDate && r.slotEnd && new Date(`${r.slotDate.slice(0, 10)}T${r.slotEnd}`).getTime() <= Date.now()) {
-      throw new ApiError('This slot has already ended. Ask the student to request again.', 409, 'SLOT_PASSED')
+    if (r.slotDate && r.slotStart && new Date(`${r.slotDate.slice(0, 10)}T${r.slotStart}:00+05:30`).getTime() <= Date.now()) {
+      throw new ApiError('This slot has already started. A housekeeper has to be assigned before it starts.', 409, 'SLOT_PASSED')
     }
     r.status = 'ASSIGNED'
+    if (r.closeReason === MOVED_REASON) r.closeReason = null
     r.assignedAt = new Date().toISOString()
     const listed = worker?.id ? db.cleaners.find((c) => c.id === worker.id && c.isActive && (!c.blockId || c.blockId === r.blockId)) : null
     if (worker?.id && !listed) throw new ApiError('Selected cleaner is not active', 400, 'INVALID_CLEANER')

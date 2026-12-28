@@ -15,7 +15,7 @@ import { runAutoClose } from './modules/jobs/autoClose.js';
 // is overdue, and closing the same request twice is harmless (the second try is
 // refused by the state machine and only logged).
 
-const AUTO_CLOSE_EVERY_MS = 15 * 60 * 1000;
+const AUTO_CLOSE_EVERY_MS = 60 * 1000;
 
 let appPromise: Promise<FastifyInstance> | null = null;
 let lastAutoClose = 0;

@@ -1,3 +1,4 @@
+import { MOVED_REASON, NOT_DONE_REASON } from '../requests/stateMachine.js';
 import { asSystem } from '../../lib/rls.js';
 import { floorLabel } from '../requests/allocation.js';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
@@ -47,6 +48,26 @@ const TEXT = {
     en: ['Request closed', 'It closed by itself because it was not marked done.'],
     hi: ['अनुरोध बंद हुआ', 'यह अपने आप बंद हो गया क्योंकि इसे पूरा नहीं किया गया।'],
     ta: ['கோரிக்கை மூடப்பட்டது', 'முடிந்ததாகக் குறிக்கப்படாததால் இது தானாக மூடப்பட்டது.'],
+  },
+  missedMoved: {
+    en: ["Moved to your backup slot", "No housekeeper was assigned in time, so your request moved to your backup slot."],
+    hi: ["आपके दूसरे स्लॉट पर गया", "समय पर सफ़ाई कर्मचारी नहीं भेजा गया, इसलिए अनुरोध आपके दूसरे स्लॉट पर गया।"],
+    ta: ["உங்கள் இரண்டாவது நேரத்துக்கு மாற்றப்பட்டது", "சரியான நேரத்தில் யாரும் ஒதுக்கப்படாததால் கோரிக்கை இரண்டாவது நேரத்துக்கு மாற்றப்பட்டது."],
+  },
+  missedMovedSupervisor: {
+    en: ["Missed slot: moved to backup", "Room {room} was not assigned in time. Assign before the backup slot starts."],
+    hi: ["स्लॉट छूटा: दूसरे स्लॉट पर गया", "कमरा {room} के लिए समय पर किसी को नहीं भेजा गया। दूसरे स्लॉट से पहले भेजें।"],
+    ta: ["நேரம் தவறியது: இரண்டாவது நேரத்துக்கு மாற்றம்", "அறை {room}க்கு சரியான நேரத்தில் யாரும் ஒதுக்கப்படவில்லை. இரண்டாவது நேரத்திற்கு முன் ஒதுக்கவும்."],
+  },
+  missedNotDone: {
+    en: ["Request cancelled", "Your backup slot ended without the cleaning being done. Please request again."],
+    hi: ["अनुरोध रद्द", "दूसरा स्लॉट बिना सफ़ाई के ख़त्म हो गया। कृपया फिर से अनुरोध करें।"],
+    ta: ["கோரிக்கை ரத்து", "சுத்தம் செய்யப்படாமல் இரண்டாவது நேரம் முடிந்தது. மீண்டும் கோருங்கள்."],
+  },
+  missedNotDoneSupervisor: {
+    en: ["Request cancelled", "Room {room} was not cleaned in the backup slot."],
+    hi: ["अनुरोध रद्द", "कमरा {room} की दूसरे स्लॉट में सफ़ाई नहीं हुई।"],
+    ta: ["கோரிக்கை ரத்து", "அறை {room} இரண்டாவது நேரத்தில் சுத்தம் செய்யப்படவில்லை."],
   },
   expiredStudent: {
     en: ['Request closed', 'No housekeeper was assigned in time. Please request again.'],
@@ -129,6 +150,7 @@ function plan(
     case 'done-check':
       return { student: { key: 'doneCheck' } };
     case 'moved-to-backup':
+      if (ctx.reason === MOVED_REASON) return { student: { key: 'missedMoved' }, supervisors: { key: 'missedMovedSupervisor' } };
       return ctx.fromRole === 'STUDENT'
         ? { supervisors: { key: 'movedToBackup', body: withRoom(ctx.reason) } }
         : { student: { key: 'movedStudent' }, supervisors: { key: 'movedToBackup' } };
@@ -148,6 +170,7 @@ function plan(
     case 'auto-close':
       return { student: { key: 'autoClosed' } };
     case 'expire':
+      if (ctx.reason === NOT_DONE_REASON) return { student: { key: 'missedNotDone' }, supervisors: { key: 'missedNotDoneSupervisor' } };
       return { student: { key: 'expiredStudent' }, supervisors: { key: 'expiredSupervisor' } };
     case 'feedback':
       return ctx.fromRole === 'SUPERVISOR' ? { student: { key: 'messageFromSupervisor' } } : { supervisors: { key: 'messageFromRoom' } };

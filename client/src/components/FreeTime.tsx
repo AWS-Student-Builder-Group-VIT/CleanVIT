@@ -98,6 +98,19 @@ export function AutoCloseNote({ request, who, className }: { request: CleaningRe
   const pending = request.status === 'PENDING'
   const from = pending ? request.createdAt : request.status === 'ASSIGNED' ? request.assignedAt : null
   if (!from) return null
+  // A booked slot has to be assigned before it starts.
+  if (pending && request.slotDate && request.slotStart) {
+    const start = `${request.slotDate.slice(0, 10)}T${request.slotStart}:00+05:30`
+    const time = `${formatDay(start)}, ${formatTime(start)}`
+    return (
+      <p className={cn('flex items-center gap-1.5 text-xs text-muted', className)}>
+        <Clock className="size-3.5 shrink-0" aria-hidden />
+        {request.backupSlotDate
+          ? t('If no housekeeper is assigned by {time}, this moves to the backup slot.', { time })
+          : t('If no housekeeper is assigned by {time}, this is cancelled.', { time })}
+      </p>
+    )
+  }
   const at = new Date(autoCloseAt(from)).toISOString()
   const when = `${formatDay(at)}, ${formatTime(at)}`
   return (
