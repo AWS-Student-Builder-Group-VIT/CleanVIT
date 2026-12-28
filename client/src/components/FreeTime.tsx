@@ -49,7 +49,7 @@ export function BeInRoomNote({ request, compact }: { request: CleaningRequest; c
             {state === 'now'
               ? t("That's now. The housekeeper comes in this window.")
               : state === 'past'
-                ? t("Tell your supervisor when you'll be in the room next.")
+                ? t('The time you picked is over.')
                 : state === 'anytime'
                   ? t('The housekeeper may come between 8 AM and 6 PM.')
                   : t('The housekeeper comes in this window.')}
@@ -72,7 +72,7 @@ export function BeInRoomNote({ request, compact }: { request: CleaningRequest; c
         ) : state === 'past' ? (
           <>
             <p className="font-bold">{t('Your free time has passed')}</p>
-            <p className="text-muted">{t("You picked {time}. Tell your supervisor below when you'll be in the room next.", { time: formatFreeTimes(request.freeTimes) })}</p>
+            <p className="text-muted">{t('You picked {time}.', { time: formatFreeTimes(request.freeTimes) })}</p>
           </>
         ) : (
           <>

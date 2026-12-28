@@ -13,7 +13,7 @@ const LINK_PATTERN = /\b(?:[a-z][a-z\d+.-]{1,20}:\/\/\S+|www\.\S+|(?<![@\w])(?:[
 const QUICK_FEEDBACK = ['Cleaned well', 'Missed a spot', 'Staff arrived late', 'Needs better cleaning']
 
 /** Messages between the student and the block supervisor about one request. */
-export function FeedbackThread({ requestId, viewer }: { requestId: string; viewer: Role }) {
+export function FeedbackThread({ requestId, viewer, canWrite = true }: { requestId: string; viewer: Role; canWrite?: boolean }) {
   const { data, isLoading } = useFeedback(requestId)
   const post = usePostFeedback(requestId)
   const [text, setText] = useState('')
@@ -32,6 +32,8 @@ export function FeedbackThread({ requestId, viewer }: { requestId: string; viewe
     })
   }
 
+  // Nothing to read and nothing to write: leave the section out.
+  if (!canWrite && !data?.length) return null
 
   return (
     <section aria-label={t('Feedback')}>
@@ -67,7 +69,7 @@ export function FeedbackThread({ requestId, viewer }: { requestId: string; viewe
       ) : (
         <p className="mb-4 text-sm text-muted">{viewer === 'student' ? t('No messages yet. Anything you write here goes to your supervisor.') : t('No messages yet. Anything you write here goes to the student.')}</p>
       )}
-      {viewer === 'student' && (
+      {canWrite && viewer === 'student' && (
         <div className="mb-3 flex flex-wrap gap-2">
           {QUICK_FEEDBACK.map((q) => (
             <Chip key={q} selected={text === t(q)} onClick={() => { setText(t(q)); setLinkError(false) }}>
@@ -76,26 +78,28 @@ export function FeedbackThread({ requestId, viewer }: { requestId: string; viewe
           ))}
         </div>
       )}
-      <form onSubmit={send} className="flex items-end gap-2">
-        <label htmlFor={`fb-${requestId}`} className="sr-only">
-          {t('Message')}
-        </label>
-        <textarea
-          id={`fb-${requestId}`}
-          rows={1}
-          value={text}
-          maxLength={500}
-          onChange={(e) => { setText(e.target.value); setLinkError(false) }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) send(e)
-          }}
-          placeholder={viewer === 'student' ? t('The bathroom was missed') : t('Housekeeper will come at 2 PM')}
-          className="max-h-32 min-h-12 flex-1 resize-none rounded-3xl bg-white px-4 py-3 text-base ring-1 ring-line placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-brand-400"
-        />
-        <Button type="submit" size="icon" loading={post.isPending} aria-label={t('Send message')}>
-          {!post.isPending && <SendHorizontal className="size-5" />}
-        </Button>
-      </form>
+      {canWrite && (
+        <form onSubmit={send} className="flex items-end gap-2">
+          <label htmlFor={`fb-${requestId}`} className="sr-only">
+            {t('Message')}
+          </label>
+          <textarea
+            id={`fb-${requestId}`}
+            rows={1}
+            value={text}
+            maxLength={500}
+            onChange={(e) => { setText(e.target.value); setLinkError(false) }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) send(e)
+            }}
+            placeholder={viewer === 'student' ? t('The bathroom was missed') : t('Housekeeper will come at 2 PM')}
+            className="max-h-32 min-h-12 flex-1 resize-none rounded-3xl bg-white px-4 py-3 text-base ring-1 ring-line placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-brand-400"
+          />
+          <Button type="submit" size="icon" loading={post.isPending} aria-label={t('Send message')}>
+            {!post.isPending && <SendHorizontal className="size-5" />}
+          </Button>
+        </form>
+      )}
       {linkError && <p role="alert" className="mt-2 text-sm text-red-700">Links aren't allowed in feedback messages.</p>}
     </section>
   )

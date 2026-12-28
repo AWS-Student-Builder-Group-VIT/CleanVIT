@@ -16,7 +16,6 @@ export const ta: Record<string, string> = {
   "Stay reachable today": "இன்று தொடர்பில் இருங்கள்",
   "You chose anytime, so the housekeeper may come between 8 AM and 6 PM. Be in room {room} or tell your supervisor when you're out.": "நீங்கள் 'எப்போது வேண்டுமானாலும்' தேர்ந்தெடுத்தீர்கள், எனவே சுத்தம் செய்பவர் 8 AM முதல் 6 PM வரை எப்போது வேண்டுமானாலும் வரலாம். அறை {room}-இல் இருங்கள், அல்லது வெளியே இருந்தால் மேற்பார்வையாளரிடம் சொல்லுங்கள்.",
   "Your free time has passed": "நீங்கள் தேர்ந்தெடுத்த நேரம் கடந்துவிட்டது",
-  "You picked {time}. Tell your supervisor below when you'll be in the room next.": "நீங்கள் {time} தேர்ந்தெடுத்தீர்கள். அடுத்து எப்போது அறையில் இருப்பீர்கள் என்று கீழே மேற்பார்வையாளரிடம் சொல்லுங்கள்.",
   "Be in room {room}: {time}": "அறை {room}-இல் இருங்கள்: {time}",
   "That's now.": "அது இப்போதுதான்.",
   "The housekeeper comes during this time. If no one is in the room, they may not be able to clean.": "சுத்தம் செய்பவர் இந்த நேரத்தில் வருவார். அறையில் யாரும் இல்லையென்றால், சுத்தம் செய்ய முடியாமல் போகலாம்.",
@@ -460,7 +459,6 @@ export const ta: Record<string, string> = {
   "Be in room {room}": "அறை {room}-இல் இருங்கள்",
   "That's now. The housekeeper comes in this window.": "அது இப்போது. இந்த நேரத்தில் ஹவுஸ்கீப்பர் வருவார்.",
   "The housekeeper comes in this window.": "இந்த நேரத்தில் ஹவுஸ்கீப்பர் வருவார்.",
-  "Tell your supervisor when you'll be in the room next.": "அடுத்து எப்போது அறையில் இருப்பீர்கள் என்று சூப்பர்வைசரிடம் சொல்லுங்கள்.",
   "The housekeeper may come between 8 AM and 6 PM.": "ஹவுஸ்கீப்பர் காலை 8 முதல் மாலை 6 மணிக்குள் வரலாம்.",
   "Today's slots": "இன்றைய நேரங்கள்",
   "{n}/{max} full": "{n}/{max} நிரம்பியது",
@@ -1047,4 +1045,7 @@ export const ta: Record<string, string> = {
   "Cancelled automatically": "தானாக ரத்து செய்யப்பட்டது",
   "If no housekeeper is assigned by {time}, this moves to the backup slot.": "{time} க்குள் யாரும் ஒதுக்கப்படாவிட்டால் இரண்டாவது நேரத்துக்கு மாறும்.",
   "If no housekeeper is assigned by {time}, this is cancelled.": "{time} க்குள் யாரும் ஒதுக்கப்படாவிட்டால் ரத்து செய்யப்படும்.",
+  "The time you picked is over.": "நீங்கள் தேர்ந்தெடுத்த நேரம் முடிந்துவிட்டது.",
+  "You picked {time}.": "நீங்கள் {time} தேர்ந்தெடுத்தீர்கள்.",
+  "You can send feedback only after the cleaning is done.": "சுத்தம் முடிந்த பிறகே கருத்து அனுப்ப முடியும்.",
 }

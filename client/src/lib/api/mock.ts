@@ -1127,6 +1127,7 @@ export const mockApi: Api = {
     const r = db.requests.find((x) => x.id === requestId)
     if (!r || !canSee(who, r)) throw new ApiError('Request not found.', 404)
     const text = message.trim()
+    if (who.role === 'student' && r.status !== 'DONE') throw new ApiError('You can send feedback only after the cleaning is done.', 409, 'FEEDBACK_NOT_ALLOWED')
     if (!text) throw new ApiError('Write a message first.')
     const f: Feedback = {
       id: `f${Date.now().toString(36)}`,

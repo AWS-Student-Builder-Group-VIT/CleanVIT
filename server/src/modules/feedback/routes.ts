@@ -94,6 +94,11 @@ export function registerFeedbackRoutes(
       const session = requireAuth(request);
       const reqRecord = await resolveAuthorizedRequest(prisma, request.params.id, session.user);
 
+      // Students give feedback on a finished cleaning only; staff can message at any stage.
+      if (session.user.role === 'STUDENT' && reqRecord.status !== 'CLEANING_DONE') {
+        throw Errors.conflict('FEEDBACK_NOT_ALLOWED', 'You can send feedback only after the cleaning is done.');
+      }
+
       const created = await prisma.feedback.create({
         data: {
           requestId: reqRecord.id,

@@ -16,7 +16,6 @@ export const hi: Record<string, string> = {
   "Stay reachable today": "आज संपर्क में रहें",
   "You chose anytime, so the housekeeper may come between 8 AM and 6 PM. Be in room {room} or tell your supervisor when you're out.": "आपने 'कभी भी' चुना है, इसलिए सफ़ाई कर्मचारी 8 AM से 6 PM के बीच कभी भी आ सकते हैं। कमरा {room} में रहें, या बाहर हों तो सुपरवाइज़र को बताएँ।",
   "Your free time has passed": "आपका चुना हुआ समय निकल गया",
-  "You picked {time}. Tell your supervisor below when you'll be in the room next.": "आपने {time} चुना था। नीचे सुपरवाइज़र को बताएँ कि आप अगली बार कमरे में कब होंगे।",
   "Be in room {room}: {time}": "कमरा {room} में रहें: {time}",
   "That's now.": "वह अभी है।",
   "The housekeeper comes during this time. If no one is in the room, they may not be able to clean.": "सफ़ाई कर्मचारी इसी समय आएँगे। अगर कमरे में कोई नहीं होगा, तो शायद सफ़ाई न हो पाए।",
@@ -460,7 +459,6 @@ export const hi: Record<string, string> = {
   "Be in room {room}": "कमरा {room} में रहें",
   "That's now. The housekeeper comes in this window.": "यह अभी है। हाउसकीपर इसी समय में आएगा।",
   "The housekeeper comes in this window.": "हाउसकीपर इसी समय में आएगा।",
-  "Tell your supervisor when you'll be in the room next.": "सुपरवाइज़र को बताएँ कि आप अगली बार कमरे में कब होंगे।",
   "The housekeeper may come between 8 AM and 6 PM.": "हाउसकीपर सुबह 8 से शाम 6 बजे के बीच आ सकता है।",
   "Today's slots": "आज के स्लॉट",
   "{n}/{max} full": "{n}/{max} भरा",
@@ -1047,4 +1045,7 @@ export const hi: Record<string, string> = {
   "Cancelled automatically": "अपने-आप रद्द हुआ",
   "If no housekeeper is assigned by {time}, this moves to the backup slot.": "{time} तक किसी को नहीं भेजा गया तो यह दूसरे स्लॉट पर जाएगा।",
   "If no housekeeper is assigned by {time}, this is cancelled.": "{time} तक किसी को नहीं भेजा गया तो यह रद्द हो जाएगा।",
+  "The time you picked is over.": "आपका चुना हुआ समय बीत चुका है।",
+  "You picked {time}.": "आपने {time} चुना था।",
+  "You can send feedback only after the cleaning is done.": "सफ़ाई पूरी होने के बाद ही फ़ीडबैक भेज सकते हैं।",
 }

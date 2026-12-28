@@ -116,14 +116,14 @@ describe('Phase 2: Feedback, Full Lifecycle, Admin, Imports, and Auto-Close', ()
     expect(cncRes.json().status).toBe('COULD_NOT_COMPLETE');
     expect(cncRes.json().closeReason).toBe('Room was locked');
 
-    // Feedback from student + supervisor A; blocked for s2 and supB
+    // The supervisor can message, the student can't until it is cleaned; s2 and supB are blocked
     const fb1 = await app.inject({
       method: 'POST',
       url: `/requests/${req2Id}/feedback`,
       headers: { authorization: s1Auth.authorization },
       payload: { body: 'Sorry, we were in class' },
     });
-    expect(fb1.statusCode).toBe(201);
+    expect(fb1.json().error.code).toBe('FEEDBACK_NOT_ALLOWED'); // not cleaned
 
     const fbLink = await app.inject({
       method: 'POST',
@@ -147,9 +147,8 @@ describe('Phase 2: Feedback, Full Lifecycle, Admin, Imports, and Auto-Close', ()
       headers: { authorization: s1Auth.authorization },
     });
     expect(fbList.statusCode).toBe(200);
-    expect(fbList.json().items).toHaveLength(2);
-    expect(fbList.json().items[0].authorRole).toBe('STUDENT');
-    expect(fbList.json().items[1].authorRole).toBe('SUPERVISOR');
+    expect(fbList.json().items).toHaveLength(1);
+    expect(fbList.json().items[0].authorRole).toBe('SUPERVISOR');
 
     const fbOtherStudent = await app.inject({
       method: 'GET',
@@ -173,7 +172,7 @@ describe('Phase 2: Feedback, Full Lifecycle, Admin, Imports, and Auto-Close', ()
       headers: { authorization: supAAuth.authorization },
     });
     expect(detail.statusCode).toBe(200);
-    expect(detail.json().feedbackCount).toBe(2);
+    expect(detail.json().feedbackCount).toBe(1);
 
     const stats = await app.inject({
       method: 'GET',

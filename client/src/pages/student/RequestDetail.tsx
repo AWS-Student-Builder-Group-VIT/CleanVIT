@@ -171,7 +171,7 @@ export default function RequestDetail() {
             </div>
           </Card>
           <div id="feedback" className="pt-2">
-            <FeedbackThread requestId={r.id} viewer="student" />
+            <FeedbackThread requestId={r.id} viewer="student" canWrite={r.status === 'DONE'} />
           </div>
         </div>
       )}
