@@ -53,6 +53,7 @@ const isOf = (r: { roomId: string | null; createdById: string | null }, student:
 
 const SLOT_DAYS_AHEAD = 7;
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const MIN_LEAD_MS = 2 * 60 * 60 * 1000;
 
 /**
  * A booked slot must be a real configured slot (start and end together), dated from today
@@ -77,6 +78,13 @@ async function validateSlot(
   const last = new Date(Date.now() + IST_OFFSET_MS + SLOT_DAYS_AHEAD * 86_400_000).toISOString().slice(0, 10);
   if (payload.slotDate! < today || payload.slotDate! > last) {
     throw Errors.badRequest('INVALID_SLOT', `Pick a slot from today up to ${SLOT_DAYS_AHEAD} days ahead`);
+  }
+
+  // Both slots need notice; compared as instants, so it also holds across midnight.
+  const tooSoon = (date?: string, start?: string) =>
+    !!date && !!start && new Date(`${date}T${start}:00+05:30`).getTime() - Date.now() < MIN_LEAD_MS;
+  if (tooSoon(payload.slotDate, payload.slotStart) || tooSoon(payload.backupSlotDate, payload.backupSlotStart)) {
+    throw Errors.badRequest('SLOT_TOO_SOON', 'Slots must be booked at least 2 hours ahead');
   }
 
   // The slot is refused when everyone in the room who uploaded a timetable has class then.

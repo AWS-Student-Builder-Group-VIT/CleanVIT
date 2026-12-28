@@ -13,7 +13,7 @@ import { RoomUsageBar } from '@/components/RoomUsage'
 import { RoomUploadNote } from '@/components/RoomUploadNote'
 import { slotClashes } from '@/lib/roomBusy'
 import { Button, ErrorNote, Page, Textarea } from '@/components/ui'
-import { cn, formatDay, localDate, shortId } from '@/lib/utils'
+import { cn, formatDay, localDate, shortId, tooSoonToBook } from '@/lib/utils'
 import { isOpen, SERVICE_TYPE_LABEL, type CleaningRequest, type ServiceType } from '@/lib/types'
 import { blockName } from './Home'
 
@@ -122,13 +122,9 @@ export default function NewRequest() {
   })
   const roomBusy = roomQuery.data?.schedules
 
-  // Slots run all day, so hide today's slots that have already started.
+  // Slots need 2 hours' notice, so hide the ones that are sooner (late at night, tomorrow's too).
   const now = useNow()
-  const hasStarted = (slot: { startTime: string }) => {
-    if (slotDate !== localDate()) return false
-    const d = new Date(now)
-    return Number(slot.startTime.slice(0, 2)) * 60 + Number(slot.startTime.slice(3, 5)) <= d.getHours() * 60 + d.getMinutes()
-  }
+  const hasStarted = (slot: { startTime: string }, date = slotDate) => tooSoonToBook(date, slot.startTime, now)
 
   const { data: roomUsage } = useRoomUsage()
   // About 3 room cleanings a week: once the room has used its 156 for the year, only dustbin and corridor are left.
@@ -136,7 +132,7 @@ export default function NewRequest() {
   const [dayPart, setDayPart] = useState<DayPart | null>(null)
   const [backupDayPart, setBackupDayPart] = useState<DayPart | null>(null)
   const mainParts = useDayParts((availability?.slots ?? []).filter((s) => !hasStarted(s)).map((s) => ({ ...s, blocked: slotClashes(roomBusy, slotDate, s) })), dayPart, selectedSlot?.startTime)
-  const backupParts = useDayParts((backupAvailability?.slots ?? []).map((s) => ({ ...s, blocked: slotClashes(roomBusy, backupDate, s) })), backupDayPart, backupSlot?.startTime)
+  const backupParts = useDayParts((backupAvailability?.slots ?? []).filter((s) => !hasStarted(s, backupDate)).map((s) => ({ ...s, blocked: slotClashes(roomBusy, backupDate, s) })), backupDayPart, backupSlot?.startTime)
 
   // Slots when everyone in the room who uploaded has class are greyed out and listed below the free ones.
   const conflictsWithClass = (slot: { startTime: string; endTime: string }, date = slotDate) => slotClashes(roomBusy, date, slot)
@@ -161,6 +157,11 @@ export default function NewRequest() {
     if (serviceType === 'ROOM_CLEANING' && washroom && !wing) return setError(t('Pick which washroom: Wing A or Wing B.'))
     if (serviceType === 'DUSTBIN_CLEANING' && !dustbinWing) return setError(t('Pick which dustbin: Wing A or Wing B.'))
     if (!selectedSlot) return setError(t('Pick an available 15-minute time slot.'))
+    if (hasStarted(selectedSlot) || (backupSlot && hasStarted(backupSlot, backupDate))) {
+      setSelectedSlot(null)
+      setBackupSlot(null)
+      return setError(t('Slots must be booked at least 2 hours ahead.'))
+    }
     if (conflictsWithClass(selectedSlot)) return setError(t('None available in the room at that time. Pick another slot.'))
 
     create.mutate(
@@ -384,6 +385,7 @@ export default function NewRequest() {
               </div>
             )}
 
+            {availability && mainParts.parts.length === 0 && <p className="text-xs text-muted">{t('No slots left for this day. Slots must be booked at least 2 hours ahead.')}</p>}
             <DayPartTabs parts={mainParts.parts} active={mainParts.active} onPick={setDayPart} />
             {mainParts.parts.length > 0 && (
               <p className="text-xs text-muted">{t(DAY_PARTS.find((p) => p.key === mainParts.active)?.hours ?? '')}</p>

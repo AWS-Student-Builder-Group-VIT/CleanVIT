@@ -135,3 +135,8 @@ export function sharePercents(values: number[]): number[] {
 /** Students can cancel only until 2 hours before the slot starts (India time), as the server does. */
 export const canStudentCancel = (r: { slotDate?: string | null; slotStart?: string | null }, now = Date.now()) =>
   !r.slotDate || !r.slotStart || new Date(`${r.slotDate.slice(0, 10)}T${r.slotStart}:00+05:30`).getTime() - now >= 2 * 60 * 60 * 1000
+
+/** True when a slot (India time) starts less than 2 hours from now: too late to book it. */
+export function tooSoonToBook(date: string, from: string, now: number) {
+  return new Date(`${date}T${from}:00+05:30`).getTime() - now < 2 * 60 * 60 * 1000
+}

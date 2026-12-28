@@ -30,7 +30,7 @@ import {
   type StaffMember,
   type RoomTimetable,
 } from '@/lib/types'
-import { canStudentCancel, isVitEmail, localDate, VIT_EMAIL_DOMAIN } from '@/lib/utils'
+import { canStudentCancel, isVitEmail, localDate, VIT_EMAIL_DOMAIN, tooSoonToBook } from '@/lib/utils'
 import {
   DEFAULT_SLOTS,
   getFloorGroup,
@@ -594,6 +594,7 @@ export const mockApi: Api = {
     if (backupSlotDate && slotDate && backupSlotDate <= slotDate) throw new ApiError('The backup slot must be on a later day than the first slot.', 400, 'BACKUP_SLOT_DAY')
     for (const [date, start] of [[slotDate, slotStart], [backupSlotDate, backupSlotStart]]) {
       if (!date || !start) continue
+      if (tooSoonToBook(date, start, Date.now())) throw new ApiError(t('Slots must be booked at least 2 hours ahead.'), 400, 'SLOT_TOO_SOON')
       const occupied = db.requests.filter((r) => {
         const rFloor = r.floor ?? roomFloor(db, r.blockId, r.roomNo)
         return r.blockId === s.blockId && rFloor >= minF && rFloor <= maxF && holdsSlot(r, date, start)

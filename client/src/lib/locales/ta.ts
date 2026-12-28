@@ -1039,4 +1039,6 @@ export const ta: Record<string, string> = {
   "None available in the room": "அறையில் யாரும் கிடைக்கவில்லை",
   "None available in the room at that time. Pick another slot.": "அந்த நேரத்தில் அறையில் யாரும் கிடைக்கவில்லை. வேறு நேரத்தைத் தேர்ந்தெடுக்கவும்.",
   "Import your VTOP registered-course table. CleanVIT greys out cleaning slots when everyone in your room who uploaded a timetable has class.": "உங்கள் VTOP பதிவு செய்த பாடங்களின் அட்டவணையை இறக்குமதி செய்யவும். உங்கள் அறையில் நேர அட்டவணை பதிவேற்றிய அனைவருக்கும் வகுப்பு உள்ள சுத்தம் செய்யும் நேரங்களை CleanVIT சாம்பல் நிறத்தில் காட்டும்.",
+  "Slots must be booked at least 2 hours ahead.": "நேரத்தைக் குறைந்தது 2 மணி நேரம் முன்பே பதிவு செய்ய வேண்டும்.",
+  "No slots left for this day. Slots must be booked at least 2 hours ahead.": "இந்த நாளுக்கு நேரம் எதுவும் இல்லை. குறைந்தது 2 மணி நேரம் முன்பே பதிவு செய்ய வேண்டும்.",
 }
