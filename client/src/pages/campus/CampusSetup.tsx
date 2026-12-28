@@ -84,7 +84,8 @@ export default function CampusSetup() {
               )}
             </div>
           )}
-          {tab === 'blocks' && (isLoading ? <Spinner /> : error ? <ErrorNote message={error.message} /> : data && <Blocks campus={data} />)}
+          {/* A failed refresh must not hide the list that is already here. */}
+          {tab === 'blocks' && (isLoading ? <Spinner /> : data ? <Blocks campus={data} /> : error && <ErrorNote message={error.message} />)}
           {tab === 'supervisors' && <SupervisorsPanel />}
           {tab === 'staff' && <StaffPanel />}
           {tab === 'students' && <StudentsPanel key={params.get('show') ?? ''} startWithoutRoom={params.get('show') === 'no-room'} />}

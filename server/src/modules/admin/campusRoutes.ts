@@ -103,29 +103,51 @@ async function countsForBlocks(db: PrismaClient | Prisma.TransactionClient, bloc
       history: number;
     }[]
   >`
+    WITH per_room AS (
+      SELECT r.id, r."blockId", r.beds, count(p."userId")::int AS profiles,
+        count(u.id) FILTER (WHERE u."isActive")::int AS students
+      FROM "Room" r
+      LEFT JOIN "StudentProfile" p ON p."roomId" = r.id
+      LEFT JOIN "User" u ON u.id = p."userId"
+      GROUP BY r.id
+    ), rooms AS (
+      SELECT "blockId", count(*)::int AS rooms,
+        (count(*) FILTER (WHERE beds IS NULL))::int AS "roomsWithoutBeds",
+        (count(*) FILTER (WHERE beds < students))::int AS "overfullRooms",
+        sum(students)::int AS students, sum(profiles)::int AS profiles
+      FROM per_room GROUP BY "blockId"
+    ), request_blocks AS (
+      SELECT q.id, q.status, q."blockId" FROM "Request" q WHERE q."blockId" IS NOT NULL
+      UNION
+      SELECT q.id, q.status, r."blockId" FROM "Request" q JOIN "Room" r ON r.id = q."roomId"
+    ), requests AS (
+      SELECT "blockId", count(*)::int AS total,
+        (count(*) FILTER (WHERE status IN ('PENDING', 'ASSIGNED', 'CLEANING_PENDING')))::int AS open
+      FROM request_blocks GROUP BY "blockId"
+    ), moves AS (
+      SELECT r."blockId", count(*)::int AS total
+      FROM "RoomChangeRequest" c JOIN "Room" r ON r.id = c."requestedRoomId" GROUP BY r."blockId"
+    ), people AS (
+      SELECT "blockId", count(*)::int AS total FROM "User"
+      WHERE "blockId" IS NOT NULL AND role <> 'SUPERVISOR' GROUP BY "blockId"
+    )
     SELECT b.id, b.name, b."closedAt", b."supervisorUsername",
-      (SELECT count(*)::int FROM "Room" r WHERE r."blockId" = b.id) AS rooms,
-      (SELECT count(*)::int FROM "Room" r WHERE r."blockId" = b.id AND r.beds IS NULL) AS "roomsWithoutBeds",
-      (SELECT count(*)::int FROM "Room" r
-        WHERE r."blockId" = b.id AND r.beds < (
-          SELECT count(*) FROM "StudentProfile" p JOIN "User" u ON u.id = p."userId"
-           WHERE p."roomId" = r.id AND u."isActive")) AS "overfullRooms",
-      (SELECT count(*)::int FROM "StudentProfile" p
-         JOIN "Room" r ON r.id = p."roomId" JOIN "User" u ON u.id = p."userId"
-        WHERE r."blockId" = b.id AND u."isActive") AS students,
+      COALESCE(rooms.rooms, 0) AS rooms,
+      COALESCE(rooms."roomsWithoutBeds", 0) AS "roomsWithoutBeds",
+      COALESCE(rooms."overfullRooms", 0) AS "overfullRooms",
+      COALESCE(rooms.students, 0) AS students,
       (SELECT count(*)::int FROM "User" u
         WHERE u.role = 'SUPERVISOR' AND u."isActive"
           AND (u."blockId" = b.id OR EXISTS (
             SELECT 1 FROM "SupervisorBlock" s WHERE s."userId" = u.id AND s."blockId" = b.id))) AS supervisors,
-      (SELECT count(*)::int FROM "Request" q LEFT JOIN "Room" r ON r.id = q."roomId"
-        WHERE (q."blockId" = b.id OR r."blockId" = b.id)
-          AND q.status IN ('PENDING', 'ASSIGNED', 'CLEANING_PENDING')) AS "openRequests",
-      (SELECT count(*)::int FROM "Request" q LEFT JOIN "Room" r ON r.id = q."roomId"
-        WHERE q."blockId" = b.id OR r."blockId" = b.id)
-      + (SELECT count(*)::int FROM "StudentProfile" p JOIN "Room" r ON r.id = p."roomId" WHERE r."blockId" = b.id)
-      + (SELECT count(*)::int FROM "RoomChangeRequest" c JOIN "Room" r ON r.id = c."requestedRoomId" WHERE r."blockId" = b.id)
-      + (SELECT count(*)::int FROM "User" u WHERE u."blockId" = b.id AND u.role <> 'SUPERVISOR') AS history
-    FROM "Block" b ${only}
+      COALESCE(requests.open, 0) AS "openRequests",
+      COALESCE(requests.total, 0) + COALESCE(rooms.profiles, 0) + COALESCE(moves.total, 0) + COALESCE(people.total, 0) AS history
+    FROM "Block" b
+    LEFT JOIN rooms ON rooms."blockId" = b.id
+    LEFT JOIN requests ON requests."blockId" = b.id
+    LEFT JOIN moves ON moves."blockId" = b.id
+    LEFT JOIN people ON people."blockId" = b.id
+    ${only}
     ORDER BY b.name`;
 }
 
