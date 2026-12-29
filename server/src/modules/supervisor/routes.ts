@@ -3,10 +3,11 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { requireRole } from '../../guards/requireRole.js';
-import { actingBlockId, DIRECTOR_ROLES, getSupervisorBlockId, isDirector, staffBlockWhere } from '../../guards/blockScope.js';
+import { actingBlockId, DIRECTOR_ROLES, getSupervisorBlockId, getSupervisorBlockIds, isDirector, staffBlockWhere } from '../../guards/blockScope.js';
 import { empIdProblem, nameProblem } from '../../lib/limits.js';
 import { Errors } from '../../lib/errors.js';
 import { toSkipTake } from '../../lib/pagination.js';
+import { asSystem } from '../../lib/rls.js';
 import { HOSTELS, MAX_FLOOR } from '../blocks/campus.js';
 import { floorLabel } from '../requests/allocation.js';
 import type { Notifier } from '../notifications/notifier.js';
@@ -435,7 +436,12 @@ export function registerSupervisorRoutes(
       schema: {
         tags: ['Supervisor'],
         summary: 'List active cleaners and their current workload',
-        querystring: z.object({ blockId: z.string().uuid().optional() }),
+        querystring: z.object({
+          blockId: z.string().uuid().optional(),
+          /** The slot someone is needed for: says who already has a room then. */
+          slotDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+          slotStart: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+        }),
         response: {
           200: z.object({
             items: z.array(
@@ -445,6 +451,11 @@ export function registerSupervisorRoutes(
                 username: z.string().nullable(),
                 blockId: z.string().uuid().nullable(),
                 activeCount: z.number().int(),
+                /** The floors they usually work on, or null. Only a suggestion. */
+                minFloor: z.number().int().nullable(),
+                maxFloor: z.number().int().nullable(),
+                /** Already has a room in the slot asked about. */
+                busy: z.boolean(),
               }),
             ),
           }),
@@ -453,9 +464,16 @@ export function registerSupervisorRoutes(
     },
     async (request) => {
       const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      const { slotDate, slotStart } = request.query;
+      let { blockId } = request.query;
       // The Director picks a block (the request's); without one they see every cleaner.
-      const blockId = isDirector(session) ? request.query.blockId : getSupervisorBlockId(session);
-      const cleaners = await prisma.user.findMany({
+      if (!isDirector(session)) {
+        if (blockId && !getSupervisorBlockIds(session).includes(blockId)) throw Errors.notFound();
+        blockId ??= getSupervisorBlockId(session);
+      }
+      const active: Prisma.RequestWhereInput = { status: { in: ['ASSIGNED', 'CLEANING_PENDING'] } };
+      // Someone who works in several blocks can be busy in one this supervisor can't see.
+      const cleaners = await asSystem(() => prisma.user.findMany({
         where: {
           role: 'CLEANER',
           isActive: true,
@@ -466,21 +484,23 @@ export function registerSupervisorRoutes(
           name: true,
           username: true,
           blockId: true,
-          _count: {
-            select: {
-              assignedCleanerRequests: {
-                where: { status: { in: ['ASSIGNED', 'CLEANING_PENDING'] } },
-              },
-            },
+          minFloor: true,
+          maxFloor: true,
+          _count: { select: { assignedCleanerRequests: { where: active } } },
+          assignedCleanerRequests: {
+            where: slotDate && slotStart ? { ...active, slotDate: new Date(`${slotDate}T00:00:00.000Z`), slotStart } : { id: { in: [] } },
+            select: { id: true },
+            take: 1,
           },
         },
         orderBy: { name: 'asc' },
-      });
+      }));
 
       return {
-        items: cleaners.map(({ _count, ...c }) => ({
+        items: cleaners.map(({ _count, assignedCleanerRequests, ...c }) => ({
           ...c,
           activeCount: _count.assignedCleanerRequests,
+          busy: assignedCleanerRequests.length > 0,
         })),
       };
     },

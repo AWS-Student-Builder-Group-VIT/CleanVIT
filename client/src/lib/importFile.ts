@@ -46,11 +46,12 @@ export const LISTS: { kind: Kind; title: string; example: string; columns: Colum
   {
     kind: 'staff',
     title: 'Cleaning staff',
-    example: 'Suresh Kumar, HK-0421, MH J',
+    example: 'Suresh Kumar, HK-0421, MH J, 2 to 4',
     columns: [
       { key: 'name', header: 'Name', also: ['staffname', 'fullname', 'employeename'], width: 28, hint: 'Full name.' },
       { key: 'empId', header: 'Employee ID', also: ['empid', 'employeeno', 'staffid', 'empno', 'employeecode'], width: 18, hint: 'Their ID at work. It has to be different for everyone.' },
       { key: 'block', header: 'Block', also: ['hostelblock', 'hostel', 'blockname'], optional: true, width: 14, hint: 'Where they work. Empty or All: every block.' },
+      { key: 'floors', header: 'Floors', also: ['floor', 'floorgroup', 'floorrange'], optional: true, width: 14, hint: 'The floors they usually work on, like 2 to 4. Write "to": Excel turns 2-4 into a date.' },
     ],
   },
   {

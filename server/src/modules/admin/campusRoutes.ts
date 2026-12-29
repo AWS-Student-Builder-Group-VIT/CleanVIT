@@ -681,9 +681,19 @@ export function registerCampusRoutes(app: FastifyInstance, prisma: PrismaClient)
     /** Null: they work in every block. */
     blockId: z.string().nullable(),
     blockName: z.string().nullable(),
+    /** The floors they usually work on, or null. Supervisors see them first for those floors, but can pick anyone. */
+    minFloor: z.number().int().nullable(),
+    maxFloor: z.number().int().nullable(),
     isActive: z.boolean(),
   });
-  const staffSelect = { id: true, name: true, username: true, blockId: true, isActive: true, block: { select: { name: true } } } as const;
+  const staffFloors = z
+    .object({ minFloor: floorNumber, maxFloor: floorNumber })
+    .refine((f) => f.minFloor <= f.maxFloor, 'The lowest floor comes first')
+    .nullable()
+    .optional();
+  /** Undefined leaves the floors as they are, null clears them. */
+  const floorData = (floors: { minFloor: number; maxFloor: number } | null | undefined) => (floors === null ? { minFloor: null, maxFloor: null } : (floors ?? {}));
+  const staffSelect = { id: true, name: true, username: true, blockId: true, minFloor: true, maxFloor: true, isActive: true, block: { select: { name: true } } } as const;
   const toStaff = ({ username, block, ...u }: Prisma.UserGetPayload<{ select: typeof staffSelect }>) => ({
     ...u,
     empId: username,
@@ -718,20 +728,20 @@ export function registerCampusRoutes(app: FastifyInstance, prisma: PrismaClient)
       schema: {
         tags: ['Superadmin'],
         summary: 'Add someone to the cleaning staff list',
-        body: z.object({ name: z.string().trim(), empId: z.string().trim().toUpperCase(), blockId: z.string().uuid().nullable() }),
+        body: z.object({ name: z.string().trim(), empId: z.string().trim().toUpperCase(), blockId: z.string().uuid().nullable(), floors: staffFloors }),
         response: { 201: staffSchema },
       },
     },
     async (request, reply) => {
       const session = requireRole(request, ...DIRECTOR_ROLES);
-      const { name, empId, blockId } = request.body;
+      const { name, empId, blockId, floors } = request.body;
       if (nameProblem(name)) throw Errors.badRequest('INVALID_VALUE', nameProblem(name)!);
       if (empIdProblem(empId)) throw Errors.badRequest('INVALID_VALUE', empIdProblem(empId)!);
       const made = await prisma
         .$transaction(async (tx) => {
           if (blockId) await requireOpenBlock(tx, blockId);
           await empIdFree(tx, empId);
-          const user = await tx.user.create({ data: { role: 'CLEANER', name, username: empId, blockId }, select: staffSelect });
+          const user = await tx.user.create({ data: { role: 'CLEANER', name, username: empId, blockId, ...floorData(floors) }, select: staffSelect });
           await tx.auditLog.create({ data: { actorId: session.userId, action: 'STAFF_CREATE', target: user.id, meta: { name } } });
           return user;
         })
@@ -753,6 +763,7 @@ export function registerCampusRoutes(app: FastifyInstance, prisma: PrismaClient)
           name: z.string().trim().min(1).optional(),
           empId: z.string().trim().min(1).toUpperCase().optional(),
           blockId: z.string().uuid().nullable().optional(),
+          floors: staffFloors,
           isActive: z.boolean().optional(),
         }),
         response: { 200: staffSchema },
@@ -760,7 +771,7 @@ export function registerCampusRoutes(app: FastifyInstance, prisma: PrismaClient)
     },
     async (request) => {
       const session = requireRole(request, ...DIRECTOR_ROLES);
-      const { name, empId, blockId, isActive } = request.body;
+      const { name, empId, blockId, floors, isActive } = request.body;
       const saved = await prisma.user.findFirst({ where: { id: request.params.id, role: 'CLEANER' }, select: staffSelect });
       if (!saved) throw Errors.notFound('This person is not on the staff list');
       const newEmpId = empId === saved.username?.toUpperCase() ? undefined : empId;
@@ -772,7 +783,7 @@ export function registerCampusRoutes(app: FastifyInstance, prisma: PrismaClient)
           if (newEmpId) await empIdFree(tx, newEmpId, saved.id);
           const next = await tx.user.update({
             where: { id: saved.id },
-            data: { name, username: newEmpId, blockId, isActive },
+            data: { name, username: newEmpId, blockId, ...floorData(floors), isActive },
             select: staffSelect,
           });
           const action = isActive === undefined || isActive === saved.isActive ? 'STAFF_UPDATE' : isActive ? 'USER_ACTIVATE' : 'USER_DEACTIVATE';

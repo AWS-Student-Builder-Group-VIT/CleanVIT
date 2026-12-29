@@ -1,6 +1,7 @@
 import { Pencil, Plus, Power } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
+import { floorsName, parseFloors } from '@/lib/blocks'
 import { t } from '@/lib/i18n'
 import { empIdProblem, nameProblem } from '@/lib/limits'
 import { useBlocks, useSaveStaff, useStaff } from '@/lib/queries'
@@ -69,7 +70,7 @@ export default function StaffPanel() {
                   <span className="truncate font-bold">{p.name}</span>
                   {!p.isActive && <span className="rounded-full bg-sand px-2 py-0.5 text-xs font-semibold text-muted">{t('Turned off')}</span>}
                 </div>
-                <div className="text-sm text-muted">{[p.empId, p.blockName ?? t('All blocks')].filter(Boolean).join(' · ')}</div>
+                <div className="text-sm text-muted">{[p.empId, p.blockName ?? t('All blocks'), p.minFloor != null && p.maxFloor != null && floorsName(p.minFloor, p.maxFloor)].filter(Boolean).join(' · ')}</div>
               </div>
               <div className="flex w-full gap-2 sm:w-auto">
                 <Button size="sm" variant="secondary" className="flex-1 whitespace-nowrap sm:flex-none" onClick={() => setForm({ person: p, key: nextFormKey() })}>
@@ -96,7 +97,7 @@ export default function StaffPanel() {
 function StaffForm({ person, onDone }: { person: StaffMember | null; onDone: () => void }) {
   const blocks = useBlocks().data ?? []
   const save = useSaveStaff()
-  const [form, setForm] = useState({ name: person?.name ?? '', empId: person?.empId ?? '', blockId: person?.blockId ?? '' })
+  const [form, setForm] = useState({ name: person?.name ?? '', empId: person?.empId ?? '', blockId: person?.blockId ?? '', from: person?.minFloor?.toString() ?? '', to: person?.maxFloor?.toString() ?? '' })
   const [error, setError] = useState('')
   const set = (part: Partial<typeof form>) => setForm((f) => ({ ...f, ...part }))
   const submit = (e: FormEvent) => {
@@ -105,9 +106,13 @@ function StaffForm({ person, onDone }: { person: StaffMember | null; onDone: () 
     const empId = form.empId.trim().toUpperCase()
     const problem = (name !== person?.name && nameProblem(name)) || (empId !== person?.empId?.toUpperCase() && empIdProblem(empId))
     if (problem) return setError(problem)
+    // Only one of the two boxes filled in means just that floor.
+    const [from, to] = [form.from.trim() || form.to.trim(), form.to.trim() || form.from.trim()]
+    const floors = from ? parseFloors(`${from} to ${to}`) : null
+    if (from && !floors) return setError(t('Type the floors as numbers, lowest first. The ground floor is 0.'))
     setError('')
     save.mutate(
-      { id: person?.id, input: { name, empId, blockId: form.blockId || null } },
+      { id: person?.id, input: { name, empId, blockId: form.blockId || null, floors } },
       { onSuccess: () => { toast.success(person ? t('Saved') : t('{name} added', { name })); onDone() }, onError: (err) => setError(err.message) },
     )
   }
@@ -128,6 +133,13 @@ function StaffForm({ person, onDone }: { person: StaffMember | null; onDone: () 
             </option>
           ))}
         </select>
+      </Field>
+      <Field label={t('Floors (optional)')} hint={t('Supervisors see them first for these floors, but can still send them anywhere. The ground floor is 0.')} group>
+        <div className="flex items-center gap-2 font-normal">
+          <Input aria-label={t('First floor')} inputMode="numeric" maxLength={2} className="w-20 text-center" value={form.from} onChange={(e) => set({ from: e.target.value })} />
+          <span className="text-muted">{t('to')}</span>
+          <Input aria-label={t('Last floor')} inputMode="numeric" maxLength={2} className="w-20 text-center" value={form.to} onChange={(e) => set({ to: e.target.value })} />
+        </div>
       </Field>
       {error && <ErrorNote message={error} />}
       <Button type="submit" className="w-full" loading={save.isPending}>

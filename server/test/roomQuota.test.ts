@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type RequestStatus } from '@prisma/client';
 import type { FastifyInstance } from 'fastify';
 import { setupTestEnv } from './helpers/testEnv.js';
 import { authHeadersForUser, createBlockAndRoom, createStaff, createStudent, resetDb } from './helpers/factories.js';
@@ -41,7 +41,7 @@ describe('Room cleaning: 3 a week, so 156 a year per room', () => {
   });
 
   /** Past requests for the room, closed, created this year (or `at`). */
-  const past = (n: number, data: { status?: 'CLEANING_DONE' | 'CANCELLED'; serviceType?: 'ROOM_CLEANING' | 'DUSTBIN_CLEANING'; at?: Date } = {}) =>
+  const past = (n: number, data: { status?: RequestStatus; serviceType?: 'ROOM_CLEANING' | 'DUSTBIN_CLEANING'; at?: Date } = {}) =>
     prisma.request.createMany({
       data: Array.from({ length: n }, () => ({
         createdById: studentId,
@@ -68,9 +68,12 @@ describe('Room cleaning: 3 a week, so 156 a year per room', () => {
     expect(YEARLY_ROOM_CLEANING_LIMIT).toBe(156);
   });
 
-  it('counts this year’s room cleanings, not cancelled ones, dustbins, or last year', async () => {
-    await past(10);
+  it('counts this year’s real room cleanings, not ones that did not happen, dustbins, or last year', async () => {
+    await past(9);
+    await past(1, { status: 'UNCONFIRMED' });
     await past(4, { status: 'CANCELLED' });
+    await past(2, { status: 'COULD_NOT_COMPLETE' });
+    await past(2, { status: 'REPORTED_UNCLEANED' });
     await past(3, { serviceType: 'DUSTBIN_CLEANING' });
     await past(5, { at: new Date(istYear().start.getTime() - 86_400_000) });
     expect(await usage()).toEqual({ year: istYear().year, used: 10, limit: 156 });
@@ -89,12 +92,24 @@ describe('Room cleaning: 3 a week, so 156 a year per room', () => {
     expect((await book('DUSTBIN_CLEANING')).statusCode).toBe(201);
   });
 
+  it('an open request does not count until the room is cleaned, and roommates share one count', async () => {
+    await past(7);
+    expect((await book()).statusCode).toBe(201);
+    expect((await usage()).used).toBe(7);
+    const roommate = await createStudent(prisma, { email: 'mate.room2026@vitstudent.ac.in', roomId });
+    const mate = (await authHeadersForUser(prisma, roommate.id)).authorization;
+    const seen = await app.inject({ method: 'GET', url: '/requests/room-usage', headers: { authorization: mate } });
+    expect(seen.json().used).toBe(7);
+    await prisma.request.updateMany({ where: { status: 'PENDING' }, data: { status: 'CLEANING_DONE' } });
+    expect((await usage()).used).toBe(8);
+  });
+
   it('the supervisor sees the room’s count on the request', async () => {
     await past(7);
     const created = await book();
     const supervisor = await createStaff(prisma, { role: 'SUPERVISOR', username: 'supquota', blockId });
     const supAuth = (await authHeadersForUser(prisma, supervisor.id)).authorization;
     const detail = await app.inject({ method: 'GET', url: `/supervisor/requests/${created.json().id}`, headers: { authorization: supAuth } });
-    expect(detail.json().roomUsage).toEqual({ year: istYear().year, used: 8, limit: 156 });
+    expect(detail.json().roomUsage).toEqual({ year: istYear().year, used: 7, limit: 156 });
   });
 });

@@ -115,12 +115,17 @@ export function registerRequestRoutes(
     },
     async (request, reply) => {
       const { session, roomId } = requireVerifiedStudent(request);
+      const { parentRequestId } = request.body;
+      // A follow-up can only belong to one of the student's own requests.
+      if (parentRequestId && !(await prisma.request.findFirst({ where: { id: parentRequestId, ...ofStudent(roomId, session.userId) }, select: { id: true } }))) {
+        throw Errors.notFound('Request not found');
+      }
       const created = await createRequest(
         prisma,
         { userId: session.userId, roomId },
         request.body,
       );
-      await notifier.notify('new-request', {
+      await notifier.notify(parentRequestId ? 'follow-up-request' : 'new-request', {
         requestId: created.id,
         roomId: created.roomId,
         blockId: created.blockId ?? undefined,
@@ -270,7 +275,8 @@ export function registerRequestRoutes(
       });
 
       let followUp = null;
-      if (request.body.createFollowUp) {
+      // Without a slot nobody knows when to come, so the student books the follow-up on the booking page instead.
+      if (request.body.createFollowUp && request.body.slotDate && request.body.slotStart) {
         followUp = await createRequest(
           prisma,
           { userId: session.userId, roomId: reported.roomId, blockId: reported.blockId ?? undefined },

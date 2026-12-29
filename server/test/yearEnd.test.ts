@@ -173,6 +173,9 @@ describe('Year end', () => {
     const made = await call('POST', '/requests', me, { serviceType: 'ROOM_CLEANING' });
     expect(made.statusCode, made.body).toBe(201);
     expect((await call('GET', '/requests', me)).json().total).toBe(1);
+    // It counts once the room is cleaned, not while it is only booked.
+    expect((await call('GET', '/requests/room-usage', me)).json().used).toBe(0);
+    await prisma.request.update({ where: { id: made.json().id }, data: { status: 'CLEANING_DONE' } });
     expect((await call('GET', '/requests/room-usage', me)).json().used).toBe(1);
   });
 

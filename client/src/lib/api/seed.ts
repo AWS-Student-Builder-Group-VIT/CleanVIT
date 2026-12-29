@@ -22,9 +22,12 @@ export const SEED_SUPERVISORS = SEED_BLOCKS.map((b) => ({
 }))
 
 export const SEED_CLEANERS = [
-  { id: 'cln-ramesh', username: 'HK-0421', name: 'Ramesh Kumar', blockId: 'A', password: DEMO_SUPERVISOR_PASSWORD },
-  { id: 'cln-suresh', username: 'HK-0533', name: 'Suresh Babu', blockId: 'A', password: DEMO_SUPERVISOR_PASSWORD },
-  { id: 'cln-manoj', username: 'HK-0600', name: 'Manoj Yadav', blockId: 'B', password: DEMO_SUPERVISOR_PASSWORD },
+  { id: 'cln-ramesh', username: 'HK-0421', name: 'Ramesh Kumar', blockId: 'A', minFloor: 1, maxFloor: 3, password: DEMO_SUPERVISOR_PASSWORD },
+  { id: 'cln-suresh', username: 'HK-0533', name: 'Suresh Babu', blockId: 'A', minFloor: 4, maxFloor: 6, password: DEMO_SUPERVISOR_PASSWORD },
+  { id: 'cln-lakshmi', username: 'HK-0547', name: 'Lakshmi Devi', blockId: 'A', minFloor: 4, maxFloor: 6, password: DEMO_SUPERVISOR_PASSWORD },
+  { id: 'cln-arumugam', username: 'HK-0552', name: 'Arumugam Selvan', blockId: 'A', minFloor: 7, maxFloor: 9, password: DEMO_SUPERVISOR_PASSWORD },
+  { id: 'cln-meena', username: 'HK-0561', name: 'Meena Kumari', blockId: 'A', minFloor: null, maxFloor: null, password: DEMO_SUPERVISOR_PASSWORD },
+  { id: 'cln-manoj', username: 'HK-0600', name: 'Manoj Yadav', blockId: 'B', minFloor: null, maxFloor: null, password: DEMO_SUPERVISOR_PASSWORD },
 ]
 
 export const SEED_SUPERADMIN = {

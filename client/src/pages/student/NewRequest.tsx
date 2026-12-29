@@ -84,7 +84,8 @@ export default function NewRequest() {
   const mine = useMyRequests()
   const create = useCreateRequest()
   const navigate = useNavigate()
-  const repeat = (useLocation().state as { repeat?: CleaningRequest } | null)?.repeat
+  // `followUp`: `repeat` was just reported as not cleaned, and the new request is linked to it.
+  const { repeat, followUp } = (useLocation().state as { repeat?: CleaningRequest; followUp?: boolean } | null) ?? {}
   const repeatWing = WINGS.find((w) => repeat?.areas.includes(washroomArea(w)) || repeat?.areas.includes(OLD_WASHROOM_AREA[w])) ?? null
   const repeatDustbin = DUSTBIN_WINGS.find((w) => repeat?.areas.includes(dustbinArea(w))) ?? null
 
@@ -96,7 +97,7 @@ export default function NewRequest() {
   const [selectedSlot, setSelectedSlot] = useState<{ startTime: string; endTime: string } | null>(null)
   // Optional backup slot on the next day: holds a place until today's cleaning is confirmed.
   const [backupSlot, setBackupSlot] = useState<{ startTime: string; endTime: string } | null>(null)
-  const [note, setNote] = useState(repeat?.note ?? '')
+  const [note, setNote] = useState((followUp ? repeat?.closeReason : repeat?.note) ?? '')
   const [error, setError] = useState('')
 
   const roomFloor = user.roomNo ? (user.floor ?? extractFloor(user.roomNo)) : null
@@ -147,7 +148,8 @@ export default function NewRequest() {
         ? dustbinWing ? [dustbinArea(dustbinWing)] : []
         : washroom ? (wing ? [washroomArea(wing)] : []) : [FULL_ROOM]
 
-  const open = mine.data?.find((r) => isOpen(r.status))
+  // The one being repeated is closed, even if the saved list hasn't caught up yet.
+  const open = mine.data?.find((r) => isOpen(r.status) && r.id !== repeat?.id)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -173,6 +175,7 @@ export default function NewRequest() {
         slotEnd: selectedSlot.endTime,
         areas,
         note,
+        parentRequestId: followUp ? repeat?.id : undefined,
         ...(backupSlot ? { backupSlotDate: backupDate, backupSlotStart: backupSlot.startTime, backupSlotEnd: backupSlot.endTime } : {}),
         freeTimes: [
           { date: slotDate, from: selectedSlot.startTime, to: selectedSlot.endTime },
@@ -212,7 +215,7 @@ export default function NewRequest() {
           {repeat && (
             <p className="flex items-center gap-2 rounded-2xl bg-white px-4 py-3 text-sm ring-1 ring-line">
               <RotateCcw className="size-4 shrink-0 text-brand-600" aria-hidden />
-              {t('Filled in from request #{id}. Check the times, then send.', { id: shortId(repeat.id) })}
+              {followUp ? t('Reported. Now pick a time to have it cleaned again.') : t('Filled in from request #{id}. Check the times, then send.', { id: shortId(repeat.id) })}
             </p>
           )}
 
@@ -331,9 +334,7 @@ export default function NewRequest() {
           {/* Floor-Group Capacity Slot Picker */}
           <fieldset className="space-y-3">
             <div className="flex items-center justify-between">
-              <legend className="text-sm font-semibold">
-                Time slot · {availability?.floorGroupName ?? (roomFloor === null ? '' : floorName(roomFloor))}
-              </legend>
+              <legend className="text-sm font-semibold">{t('Time slot')}</legend>
               <div className="flex gap-1.5">
                 {[0, 1].map((offset) => {
                   const d = localDate(offset)
@@ -419,7 +420,7 @@ export default function NewRequest() {
                     {recommended && <span className="mt-1 w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">{t('Recommended')}</span>}
                     {classConflict && <span className="mt-1 w-fit rounded-full bg-stone-200 px-2 py-0.5 text-[10px] font-bold text-stone-600">{t('None available in the room')}</span>}
                     <span className={cn('mt-1 text-[11px] font-semibold', s.isFull ? 'text-red-600' : 'text-emerald-700')}>
-                      {s.isFull ? `FULL (${s.occupied}/${s.maxCapacity})` : `${s.occupied}/${s.maxCapacity} occupied`}
+                      {s.isFull ? t('Full') : t('Free')}
                     </span>
                   </button>
                 )
