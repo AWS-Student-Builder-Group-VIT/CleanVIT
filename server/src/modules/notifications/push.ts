@@ -165,6 +165,7 @@ function plan(
         ? { supervisors: { key: 'cancelledByStudent', body: withRoom(ctx.reason) } }
         : { student: { key: 'cancelledByStaff', body: ctx.reason ?? undefined } };
     case 'new-request':
+    case 'follow-up-request':
       return { supervisors: { key: 'newRequest' } };
     case 'pending-reminder':
       return { supervisors: { key: 'reminder' } };

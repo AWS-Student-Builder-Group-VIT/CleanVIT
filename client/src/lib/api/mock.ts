@@ -43,7 +43,7 @@ import {
   SEED_SUPERADMIN,
   SEED_SUPERVISORS,
 } from './seed'
-import { blockLabel, blockNameProblem, blockUsername, cleanBlockName as cleanBlock, floorFinder, floorName, floorOf, hostelOf, isHostel, parseFloor, roomChecker, roomNumberProblem } from '@/lib/blocks'
+import { blockLabel, blockNameProblem, blockUsername, cleanBlockName as cleanBlock, floorFinder, floorName, floorOf, hostelOf, isHostel, parseFloor, parseFloors, roomChecker, roomNumberProblem } from '@/lib/blocks'
 import { t } from '@/lib/i18n'
 import { bedsProblem, empIdProblem, nameProblem, regNoProblem } from '@/lib/limits'
 import { classifySentiment } from '@/lib/sentiment'
@@ -58,7 +58,7 @@ const autoSentiment = (text: string): 'good' | 'bad' | null => {
 // A fake backend that lives in localStorage, so the app works before Sohum's API is ready.
 // It follows the same rules the real backend must enforce (block access, one open request per room).
 
-const KEY = 'cleanvit-mock-db-v13' // v13: MH and LH blocks, saved floors and room types (v10 to v12 were used by an unmerged version)
+const KEY = 'cleanvit-mock-db-v14' // v14: floors for cleaning staff. v13: MH and LH blocks, saved floors and room types (v10 to v12 were used by an unmerged version)
 export const MOCK_DB_KEY = KEY
 
 type SupAccount = Supervisor & { password: string; isActive: boolean; mustChangePassword: boolean; blockIds?: string[]; email?: string | null; signedIn?: boolean; lastLoginAt?: string }
@@ -75,7 +75,7 @@ interface Db {
   students: (Student & { regNo?: string | null; isActive?: boolean })[]
   supervisors: SupAccount[]
   roomChanges: { id: string; userId: string; toBlockId: string; toRoom: string; createdAt: string }[]
-  cleaners: (StaffUser & { password: string; isActive: boolean })[]
+  cleaners: (StaffUser & { password: string; isActive: boolean; minFloor: number | null; maxFloor: number | null })[]
   floorGroups: FloorGroupConfig[]
   timeSlots: TimeSlotConfig[]
   auditLogs: AuditLogItem[]
@@ -327,6 +327,8 @@ function canSee(who: Who, r: Db['requests'][number]) {
 
 /** The supervisor who just signed in with a temporary password and must set a new one. */
 let mustChangeFor: string | null = null
+
+const NO_FLOORS = { minFloor: null, maxFloor: null }
 
 const NO_BACKUP = { backupSlotDate: null, backupSlotStart: null, backupSlotEnd: null, doneCheckAt: null }
 
@@ -633,6 +635,7 @@ export const mockApi: Api = {
       }
     }
 
+    if (parentRequestId && !db.requests.some((r) => r.id === parentRequestId && r.studentId === s.id)) throw new ApiError('Request not found.', 404)
     if (serviceType === 'ROOM_CLEANING') {
       const usage = roomUsageIn(db, s.blockId, s.roomNo)
       if (usage.used >= usage.limit) throw new ApiError(`This room has used all ${usage.limit} room cleanings for ${usage.year}.`, 409, 'YEARLY_LIMIT_REACHED')
@@ -736,7 +739,7 @@ export const mockApi: Api = {
     return withCount(db, r)
   },
 
-  async reportUncleaned(token, id, input) {
+  async reportUncleaned(token, id, reason) {
     await wait()
     const db = load()
     const who = whoami(db, token)
@@ -745,40 +748,10 @@ export const mockApi: Api = {
     if (!['ASSIGNED', 'CLEANING_PENDING', 'DONE'].includes(r.status)) throw new ApiError('Cannot report this request.', 409)
     r.status = 'REPORTED_UNCLEANED'
     Object.assign(r, NO_BACKUP)
-    r.closeReason = input.reason.trim()
+    r.closeReason = reason.trim()
     r.doneAt = new Date().toISOString()
-    let followUp: CleaningRequest | null = null
-    if (input.createFollowUp) {
-      const f: Db['requests'][number] = {
-        id: String(db.nextId++),
-        studentId: r.studentId,
-        studentName: r.studentName,
-        blockId: r.blockId,
-        roomNo: r.roomNo,
-        serviceType: r.serviceType ?? 'ROOM_CLEANING',
-        floor: r.floor ?? roomFloor(db, r.blockId, r.roomNo),
-        slotDate: input.slotDate ?? localDate(),
-        slotStart: input.slotStart ?? '10:00',
-        slotEnd: input.slotEnd ?? '10:30',
-        areas: r.areas,
-        note: `Follow-up for #${r.id}: ${input.reason.trim()}`,
-        freeTimes: [],
-        status: 'PENDING',
-        createdAt: new Date().toISOString(),
-        assignedAt: null,
-        assignedCleanerId: null,
-        assignedCleanerName: null,
-        completedByRole: null,
-        completedAt: null,
-        parentRequestId: r.id,
-        doneAt: null,
-        closeReason: null,
-      }
-      db.requests.push(f)
-      followUp = withCount(db, f)
-    }
     save(db)
-    return { reported: withCount(db, r), followUp }
+    return withCount(db, r)
   },
 
   async supervisorInsights(token, range, blockId) {
@@ -811,9 +784,10 @@ export const mockApi: Api = {
       .map((r) => ({ ...withCount(db, r), blockName: blockName(r.blockId) }))
   },
 
-  async completedCount(token, blockId) {
+  async closedCounts(token, blockId) {
     const db = load()
-    return db.requests.filter(inScope(whoami(db, token), blockId)).filter((r) => isCleaned(r.status)).length
+    const mine = db.requests.filter(inScope(whoami(db, token), blockId))
+    return { DONE: mine.filter((r) => isCleaned(r.status)).length, CANCELLED: mine.filter((r) => r.status === 'CANCELLED').length }
   },
 
   async supervisorRequests(token, blockId) {
@@ -939,12 +913,13 @@ export const mockApi: Api = {
     return withCount(db, r)
   },
 
-  async supervisorCleaners(token, blockId) {
+  async supervisorCleaners(token, block, slot) {
     await wait(100)
     const db = load()
     const who = whoami(db, token)
-    const block = who.role === 'superadmin' ? blockId : who.role === 'supervisor' ? who.user.blockId : null
     if (who.role !== 'supervisor' && who.role !== 'superadmin') throw new ApiError('Supervisors only.', 403)
+    if (who.role === 'supervisor' && !looksAfter(who, block)) throw new ApiError('Block not found.', 404)
+    const active = db.requests.filter((r) => r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING')
     return db.cleaners
       .filter((c) => c.isActive && (!block || !c.blockId || c.blockId === block))
       .map((c) => ({
@@ -952,7 +927,10 @@ export const mockApi: Api = {
         name: c.name,
         username: c.username,
         blockId: c.blockId,
-        activeCount: db.requests.filter((r) => r.assignedCleanerId === c.id && (r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING')).length,
+        activeCount: active.filter((r) => r.assignedCleanerId === c.id).length,
+        minFloor: c.minFloor,
+        maxFloor: c.maxFloor,
+        busy: !!slot && active.some((r) => r.assignedCleanerId === c.id && r.slotDate?.slice(0, 10) === slot.date && r.slotStart === slot.start),
       }))
   },
 
@@ -1057,7 +1035,7 @@ export const mockApi: Api = {
     const who = whoami(db, token)
     if (who.role !== 'superadmin') throw new ApiError('Superadmin only.', 403)
     const id = `cln-${Date.now().toString(36)}`
-    db.cleaners.push({ id, name: input.name, username: input.username, blockId: input.blockId ?? null, password: 'TempPass!123', isActive: true })
+    db.cleaners.push({ id, name: input.name, username: input.username, blockId: input.blockId ?? null, ...NO_FLOORS, password: 'TempPass!123', isActive: true })
     db.auditLogs.unshift({ id: `aud-${Date.now()}`, actorId: who.user.id, action: 'CREATE_CLEANER', target: input.username, at: new Date().toISOString() })
     save(db)
     return { id, name: input.name, username: input.username, temporaryPassword: 'TempPass!123' }
@@ -1429,9 +1407,14 @@ export const mockApi: Api = {
       need((name !== saved?.name && nameProblem(name)) || (!saved && empIdProblem(empId)))
       need(!saved && [...db.supervisors, SEED_SUPERADMIN].some((x) => x.username.toUpperCase() === empId) && t('Someone already has this employee ID.'))
       const blockId = /^(all|every|any)( blocks?)?$/i.test(row.block.trim()) ? null : row.block.trim() ? blockNamed(db, row.block).id : (saved?.blockId ?? null)
-      if (!saved) db.cleaners.push({ id: `cln-${db.nextId++}`, name, username: empId, blockId, password: tempPassword(), isActive: true })
-      const same = saved?.name === name && saved.blockId === blockId
-      if (saved) Object.assign(saved, { name, blockId })
+      const typed = row.floors?.trim() ?? ''
+      const cleared = /^(all|every|any)( floors?)?$/i.test(typed)
+      const read = typed && !cleared ? parseFloors(typed) : null
+      need(typed && !cleared && !read && t('Write floors like 2 to 4'))
+      const floors = read ?? (cleared ? NO_FLOORS : { minFloor: saved?.minFloor ?? null, maxFloor: saved?.maxFloor ?? null })
+      if (!saved) db.cleaners.push({ id: `cln-${db.nextId++}`, name, username: empId, blockId, ...floors, password: tempPassword(), isActive: true })
+      const same = saved?.name === name && saved.blockId === blockId && saved.minFloor === floors.minFloor && saved.maxFloor === floors.maxFloor
+      if (saved) Object.assign(saved, { name, blockId, ...floors })
       return { did: !saved ? 'created' : same ? 'unchanged' : 'updated' }
     }, t('This employee ID is in the file twice'), (created) => {
       log(db, token, 'STAFF_IMPORT', null, created)
@@ -1695,12 +1678,13 @@ export const mockApi: Api = {
     }
     let person = db.cleaners.find((c) => c.id === id)
     if (!person) {
-      person = { id: `cln-${db.nextId++}`, name: '', username: '', blockId: null, password: tempPassword(), isActive: true }
+      person = { id: `cln-${db.nextId++}`, name: '', username: '', blockId: null, ...NO_FLOORS, password: tempPassword(), isActive: true }
       db.cleaners.push(person)
     }
     if (input.name) person.name = input.name
     if (empId) person.username = empId
     if (input.blockId !== undefined) person.blockId = input.blockId
+    if (input.floors !== undefined) Object.assign(person, input.floors ?? NO_FLOORS)
     if (input.isActive !== undefined) person.isActive = input.isActive
     log(db, token, !id ? 'STAFF_CREATE' : input.isActive === undefined ? 'STAFF_UPDATE' : input.isActive ? 'USER_ACTIVATE' : 'USER_DEACTIVATE', person.name)
     save(db)
@@ -1857,7 +1841,7 @@ function vitEmail(email: string) {
   if (!email.endsWith(`@${VIT_EMAIL_DOMAIN}`)) throw new ApiError(`Students sign in with a VIT email (@${VIT_EMAIL_DOMAIN})`, 400, 'INVALID_VALUE')
 }
 
-const staffRow = (c: Db['cleaners'][number]): StaffMember => ({ id: c.id, name: c.name, empId: c.username, blockId: c.blockId, blockName: c.blockId ? blockName(c.blockId) : null, isActive: c.isActive })
+const staffRow = (c: Db['cleaners'][number]): StaffMember => ({ id: c.id, name: c.name, empId: c.username, blockId: c.blockId, blockName: c.blockId ? blockName(c.blockId) : null, minFloor: c.minFloor, maxFloor: c.maxFloor, isActive: c.isActive })
 
 function blockById(db: Db, id: string) {
   const b = db.blocks.find((x) => x.id === id)

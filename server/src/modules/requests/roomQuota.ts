@@ -13,8 +13,9 @@ export function istYear(now = new Date()): { year: number; start: Date } {
 }
 
 /**
- * Completed room cleanings for this room this year. Only CLEANING_DONE counts; dustbin and corridor requests are not room cleaning. Nor do last year's students' use up the new ones':
- * those have no student any more.
+ * How often this room was really cleaned this year, shared by everyone living in it. Only CLEANING_DONE
+ * counts: not open, cancelled, not-cleaned or never-confirmed requests. Dustbin and corridor requests are
+ * not room cleaning. Nor do last year's students' use up the new ones': those have no student any more.
  */
 export async function roomCleaningsThisYear(
   db: PrismaClient | Prisma.TransactionClient,

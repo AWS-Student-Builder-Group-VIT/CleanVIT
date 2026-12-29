@@ -90,11 +90,8 @@ export interface Api {
   myAlerts(token: string): Promise<StudentAlert[]>
   getRequest(token: string, id: string): Promise<CleaningRequest>
   confirmRequest(token: string, id: string): Promise<CleaningRequest>
-  reportUncleaned(
-    token: string,
-    id: string,
-    input: { reason: string; createFollowUp?: boolean; slotDate?: string; slotStart?: string; slotEnd?: string },
-  ): Promise<{ reported: CleaningRequest; followUp: CleaningRequest | null }>
+  /** Tell the supervisor it wasn't cleaned. A follow-up is booked like any other request, with `parentRequestId`. */
+  reportUncleaned(token: string, id: string, reason: string): Promise<CleaningRequest>
   /** Cancel an open request; the supervisor is told why. */
   cancelRequest(token: string, id: string, reason: string): Promise<CleaningRequest>
   /** Can't make today's slot: move to the backup slot (needs a reason). */
@@ -114,8 +111,9 @@ export interface Api {
    */
   supervisorRequests(token: string, blockId?: string): Promise<CleaningRequest[]>
   /** How many requests were cleaned so far, including the ones the list no longer shows. */
-  completedCount(token: string, blockId?: string): Promise<number>
-  supervisorCleaners(token: string, blockId?: string): Promise<CleanerWorkload[]>
+  closedCounts(token: string, blockId?: string): Promise<{ DONE: number; CANCELLED: number }>
+  /** Who can go to this block. With a slot, `busy` says who already has a room then. */
+  supervisorCleaners(token: string, blockId: string, slot?: { date: string; start: string }): Promise<CleanerWorkload[]>
   /** Mark assigned, with the housekeeper sent (name and employee ID). */
   assignRequest(token: string, id: string, worker?: Worker): Promise<CleaningRequest>
   reassignRequest(token: string, id: string, cleanerId: string, note?: string): Promise<CleaningRequest>

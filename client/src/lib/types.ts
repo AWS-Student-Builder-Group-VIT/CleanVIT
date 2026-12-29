@@ -23,15 +23,15 @@ export type RequestStatus =
   | 'NOT_DONE'
   | 'UNCONFIRMED'
 
-/** The three supervisor tabs. "DONE" lists every closed request. */
-export type TabStatus = 'PENDING' | 'ASSIGNED' | 'DONE'
+/** The four supervisor tabs. "DONE" lists every closed request that wasn't cancelled. */
+export type TabStatus = 'PENDING' | 'ASSIGNED' | 'DONE' | 'CANCELLED'
 
 export const isOpen = (s: RequestStatus) =>
   s === 'PENDING' || s === 'ASSIGNED' || s === 'CLEANING_PENDING'
 /** Cleaned, whether or not the student confirmed it: the same rule as the Superadmin's numbers and Excel. */
 export const isCleaned = (s: RequestStatus) => s === 'DONE' || s === 'UNCONFIRMED'
 export const tabOf = (s: RequestStatus): TabStatus =>
-  s === 'PENDING' ? 'PENDING' : s === 'ASSIGNED' || s === 'CLEANING_PENDING' ? 'ASSIGNED' : 'DONE'
+  s === 'PENDING' ? 'PENDING' : s === 'ASSIGNED' || s === 'CLEANING_PENDING' ? 'ASSIGNED' : s === 'CANCELLED' ? 'CANCELLED' : 'DONE'
 
 export type ProfileStatus = 'VERIFIED' | 'PENDING_APPROVAL' | 'REJECTED'
 
@@ -229,6 +229,11 @@ export interface CleanerWorkload {
   username: string | null
   blockId: string | null
   activeCount: number
+  /** The floors they usually work on. Missing from an older server. */
+  minFloor?: number | null
+  maxFloor?: number | null
+  /** Already has a room in the slot asked about. */
+  busy?: boolean
 }
 
 export interface FloorGroupConfig {
@@ -356,6 +361,9 @@ export interface StaffMember {
   /** Null: every block. */
   blockId: string | null
   blockName: string | null
+  /** The floors they usually work on, if set. Missing from an older server. */
+  minFloor?: number | null
+  maxFloor?: number | null
   isActive: boolean
 }
 
@@ -363,6 +371,8 @@ export interface StaffInput {
   name?: string
   empId?: string
   blockId?: string | null
+  /** Null clears them. */
+  floors?: { minFloor: number; maxFloor: number } | null
   isActive?: boolean
 }
 
@@ -483,6 +493,8 @@ export interface StaffImportRow {
   name: string
   empId: string
   block: string
+  /** "2 to 4" */
+  floors?: string
 }
 
 export interface SupervisorImportRow {
