@@ -315,7 +315,6 @@ export default function Login() {
               <Link to="/privacy" className="underline">{t('Privacy policy')}</Link>
             </p>
           </div>
-          <Partners className="mt-8" />
         </Page>
       </div>
     )
@@ -500,7 +499,7 @@ export default function Login() {
         <p className="mt-8 text-center text-xs text-muted">
           <Link to="/privacy" className="underline">{t('Privacy policy')}</Link>
         </p>
-        <Partners className="mt-10" />
+        {mode === 'start' && <Partners className="mt-10" />}
       </div>
     </Page>
     </div>
