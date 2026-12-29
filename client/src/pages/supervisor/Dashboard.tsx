@@ -13,6 +13,7 @@ import { supervisorTabs, useSupervisorTab, useSwitchBlock } from '@/components/l
 import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
 import { LanguagePicker } from '@/components/LanguagePicker'
 import { NotifyCard } from '@/components/NotifyCard'
+import { NotifySwitch } from '@/components/NotifySwitch'
 import { AssignSheet, slotEnded } from '@/components/AssignSheet'
 import { Button, Logo, Page, Spinner, StatusPill } from '@/components/ui'
 
@@ -198,6 +199,7 @@ export default function Dashboard() {
       </header>
 
       <LanguagePicker className="mt-4 md:hidden" />
+      <NotifySwitch className="mt-3 rounded-2xl bg-white px-4 py-1 ring-1 ring-line md:hidden" />
 
       <div className="mt-6 grid grid-cols-3 gap-2 md:mt-10 md:max-w-xl">
         {supervisorTabs.map(({ status, label }) => (

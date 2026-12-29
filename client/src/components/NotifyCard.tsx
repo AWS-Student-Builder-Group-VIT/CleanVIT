@@ -1,8 +1,7 @@
 import { Bell, BellOff, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { toast } from 'sonner'
+import { useState } from 'react'
 import { t } from '@/lib/i18n'
-import { enablePush, pushState, type PushState } from '@/lib/push'
+import { usePush } from '@/lib/usePush'
 import { cn } from '@/lib/utils'
 import { Button } from './ui'
 
@@ -10,33 +9,10 @@ const DISMISS_KEY = 'cleanvit-notify-dismissed'
 
 /** Asks once to turn on phone notifications. Hidden when they are on, unsupported, or dismissed. */
 export function NotifyCard({ who, className }: { who: 'student' | 'supervisor'; className?: string }) {
-  const [state, setState] = useState<PushState | null>(null)
-  const [busy, setBusy] = useState(false)
+  const { state, busy, turnOn } = usePush()
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(DISMISS_KEY) === '1')
 
-  useEffect(() => {
-    let alive = true
-    void pushState().then((s) => alive && setState(s))
-    return () => {
-      alive = false
-    }
-  }, [])
-
   if (dismissed || !state || state === 'on' || state === 'unsupported' || state === 'unavailable') return null
-
-  const turnOn = async () => {
-    setBusy(true)
-    try {
-      const s = await enablePush()
-      setState(s)
-      if (s === 'on') toast.success(t('Notifications are on'))
-      else if (s === 'denied') toast.error(t('Notifications are blocked. Allow them for CleanVIT in your phone settings.'))
-    } catch {
-      toast.error(t("Couldn't turn on notifications. Try again."))
-    } finally {
-      setBusy(false)
-    }
-  }
 
   const dismiss = () => {
     localStorage.setItem(DISMISS_KEY, '1')

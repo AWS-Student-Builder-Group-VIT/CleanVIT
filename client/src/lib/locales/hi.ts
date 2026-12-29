@@ -282,6 +282,10 @@ export const hi: Record<string, string> = {
   "Tap \"Mark cleaning done\" once your room is clean. Otherwise it closes by itself ({time}).": "कमरा साफ़ होने पर \"सफ़ाई हो गई\" दबाएँ। वरना यह अपने आप बंद हो जाएगा ({time})।",
   "Closes by itself ({time}) if the student doesn't mark it done.": "अगर छात्र इसे पूरा नहीं करता, तो यह अपने आप बंद हो जाएगा ({time})।",
   // Notifications and Pending timeout
+  "Notifications": "सूचनाएँ",
+  "Notifications are off": "सूचनाएँ बंद हैं",
+  "Couldn't turn off notifications. Try again.": "सूचनाएँ बंद नहीं हो सकीं। फिर से कोशिश करें।",
+  "Notifications don't work in this browser. Install the app first.": "इस ब्राउज़र में सूचनाएँ काम नहीं करतीं। पहले ऐप इंस्टॉल करें।",
   "Notifications are on": "सूचनाएँ चालू हैं",
   "Notifications are blocked. Allow them for CleanVIT in your phone settings.": "सूचनाएँ बंद हैं। फ़ोन की सेटिंग में CleanVIT के लिए इन्हें चालू करें।",
   "Couldn't turn on notifications. Try again.": "सूचनाएँ चालू नहीं हो सकीं। फिर से कोशिश करें।",
