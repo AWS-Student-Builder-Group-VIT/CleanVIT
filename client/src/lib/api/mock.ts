@@ -32,7 +32,7 @@ import {
   type StaffMember,
   type RoomTimetable,
 } from '@/lib/types'
-import { canStudentCancel, isVitEmail, localDate, VIT_EMAIL_DOMAIN, tooSoonToBook } from '@/lib/utils'
+import { isVitEmail, localDate, VIT_EMAIL_DOMAIN, tooSoonToBook } from '@/lib/utils'
 import {
   DEFAULT_SLOTS,
   getFloorGroup,
@@ -838,7 +838,7 @@ export const mockApi: Api = {
     const who = whoami(db, token)
     const r = db.requests.find((x) => x.id === id)
     if (!r || who.role !== 'student' || r.studentId !== who.user.id) throw new ApiError('Request not found.', 404)
-    if (!canStudentCancel(r)) throw new ApiError('You can cancel only until 2 hours before your slot.', 409, 'CANCEL_WINDOW_CLOSED')
+    if (r.status !== 'PENDING') throw new ApiError('You can cancel only before a housekeeper is assigned.', 409, 'CANCEL_AFTER_ASSIGN')
     return cancelIn(db, r, reason, 'student')
   },
 

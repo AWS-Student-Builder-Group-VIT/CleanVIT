@@ -1,0 +1,93 @@
+diff --git a/client/src/lib/api/mock.ts b/client/src/lib/api/mock.ts
+index 25c7a4c..5d3dadd 100644
+--- a/client/src/lib/api/mock.ts
++++ b/client/src/lib/api/mock.ts
+@@ -293,11 +293,11 @@ function whoami(db: Db, token: string): Who {
+   throw new ApiError('Your session has ended. Sign in again.', 401)
+ }
+ 
+-/** Same rule as the server: this year's room cleanings for the room, not counting cancelled ones. */
++/** Same rule as the server: this year's completed room cleanings for the room. */
+ function roomUsageIn(db: Db, blockId: string, roomNo: string): RoomUsage {
+   const year = new Date().getFullYear()
+   const used = db.requests.filter(
+-    (r) => r.studentId && r.blockId === blockId && r.roomNo === roomNo && (r.serviceType ?? 'ROOM_CLEANING') === 'ROOM_CLEANING' && r.status !== 'CANCELLED' && new Date(r.createdAt).getFullYear() === year,
++    (r) => r.studentId && r.blockId === blockId && r.roomNo === roomNo && (r.serviceType ?? 'ROOM_CLEANING') === 'ROOM_CLEANING' && r.status === 'DONE' && new Date(r.createdAt).getFullYear() === year,
+   ).length
+   return { year, used, limit: 3 * 52 }
+ }
+diff --git a/server/src/modules/requests/roomQuota.ts b/server/src/modules/requests/roomQuota.ts
+index 0890c35..cad8b0d 100644
+--- a/server/src/modules/requests/roomQuota.ts
++++ b/server/src/modules/requests/roomQuota.ts
+@@ -13,8 +13,7 @@ export function istYear(now = new Date()): { year: number; start: Date } {
+ }
+ 
+ /**
+- * Room cleaning requests for this room this year. Cancelled ones don't count (nobody came);
+- * dustbin and corridor requests are not room cleaning. Nor do last year's students' use up the new ones':
++ * Completed room cleanings for this room this year. Only CLEANING_DONE counts; dustbin and corridor requests are not room cleaning. Nor do last year's students' use up the new ones':
+  * those have no student any more.
+  */
+ export async function roomCleaningsThisYear(
+@@ -24,7 +23,7 @@ export async function roomCleaningsThisYear(
+ ): Promise<{ year: number; used: number; limit: number }> {
+   const { year, start } = istYear(now);
+   const used = await db.request.count({
+-    where: { roomId, createdById: { not: null }, serviceType: 'ROOM_CLEANING', createdAt: { gte: start }, status: { not: 'CANCELLED' } },
++    where: { roomId, createdById: { not: null }, serviceType: 'ROOM_CLEANING', createdAt: { gte: start }, status: 'CLEANING_DONE' },
+   });
+   return { year, used, limit: YEARLY_ROOM_CLEANING_LIMIT };
+ }
+diff --git a/server/test/roomQuota.test.ts b/server/test/roomQuota.test.ts
+index 101d00b..b27a538 100644
+--- a/server/test/roomQuota.test.ts
++++ b/server/test/roomQuota.test.ts
+@@ -41,7 +41,7 @@ describe('Room cleaning: 3 a week, so 156 a year per room', () => {
+   });
+ 
+   /** Past requests for the room, closed, created this year (or `at`). */
+-  const past = (n: number, data: { status?: 'CLEANING_DONE' | 'CANCELLED'; serviceType?: 'ROOM_CLEANING' | 'DUSTBIN_CLEANING'; at?: Date } = {}) =>
++  const past = (n: number, data: { status?: 'CLEANING_DONE' | 'CANCELLED' | 'PENDING' | 'ASSIGNED' | 'COULD_NOT_COMPLETE' | 'UNCONFIRMED'; serviceType?: 'ROOM_CLEANING' | 'DUSTBIN_CLEANING'; at?: Date } = {}) =>
+     prisma.request.createMany({
+       data: Array.from({ length: n }, () => ({
+         createdById: studentId,
+@@ -68,12 +68,15 @@ describe('Room cleaning: 3 a week, so 156 a year per room', () => {
+     expect(YEARLY_ROOM_CLEANING_LIMIT).toBe(156);
+   });
+ 
+-  it('counts this year’s room cleanings, not cancelled ones, dustbins, or last year', async () => {
++  it('counts only this year’s completed room cleanings, not dustbins or last year', async () => {
+     await past(10);
+-    await past(4, { status: 'CANCELLED' });
++    for (const status of ['CANCELLED', 'COULD_NOT_COMPLETE', 'UNCONFIRMED', 'PENDING'] as const) await past(1, { status });
+     await past(3, { serviceType: 'DUSTBIN_CLEANING' });
+     await past(5, { at: new Date(istYear().start.getTime() - 86_400_000) });
+     expect(await usage()).toEqual({ year: istYear().year, used: 10, limit: 156 });
++    // Only one request can be open at a time, so check the other open status on the same row.
++    await prisma.request.updateMany({ where: { roomId, status: 'PENDING' }, data: { status: 'ASSIGNED' } });
++    expect((await usage()).used).toBe(10);
+   });
+ 
+   it('allows the 156th, then refuses the 157th; dustbin cleaning is still allowed', async () => {
+@@ -95,6 +98,6 @@ describe('Room cleaning: 3 a week, so 156 a year per room', () => {
+     const supervisor = await createStaff(prisma, { role: 'SUPERVISOR', username: 'supquota', blockId });
+     const supAuth = (await authHeadersForUser(prisma, supervisor.id)).authorization;
+     const detail = await app.inject({ method: 'GET', url: `/supervisor/requests/${created.json().id}`, headers: { authorization: supAuth } });
+-    expect(detail.json().roomUsage).toEqual({ year: istYear().year, used: 8, limit: 156 });
++    expect(detail.json().roomUsage).toEqual({ year: istYear().year, used: 7, limit: 156 }); // the open one is not counted
+   });
+ });
+diff --git a/server/test/yearEnd.test.ts b/server/test/yearEnd.test.ts
+index b35c96c..ad15da2 100644
+--- a/server/test/yearEnd.test.ts
++++ b/server/test/yearEnd.test.ts
+@@ -173,7 +173,7 @@ describe('Year end', () => {
+     const made = await call('POST', '/requests', me, { serviceType: 'ROOM_CLEANING' });
+     expect(made.statusCode, made.body).toBe(201);
+     expect((await call('GET', '/requests', me)).json().total).toBe(1);
+-    expect((await call('GET', '/requests/room-usage', me)).json().used).toBe(1);
++    expect((await call('GET', '/requests/room-usage', me)).json().used).toBe(0); // booked, not cleaned yet
+   });
+ 
+   it('removes nothing when the number is wrong, there is nobody, or it is not the Superadmin', async () => {

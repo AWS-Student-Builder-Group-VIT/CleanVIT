@@ -151,9 +151,8 @@ describe('Two slots (today + backup), the done check, and cancelling', () => {
     expect(events.at(-1)?.meta).toMatchObject({ reason: 'I have a lab till 5', by: 'STUDENT' });
   });
 
-  it('the student can cancel an assigned request, with a reason, and both slots are freed', async () => {
+  it('the student can cancel a pending request, with a reason, and both slots are freed', async () => {
     const { id } = (await book()).json();
-    await assign(id);
     const res = await app.inject({
       method: 'POST',
       url: `/requests/${id}/cancel`,
@@ -165,6 +164,20 @@ describe('Two slots (today + backup), the done check, and cancelling', () => {
     expect(await occupied(day(1), '10:00')).toBe(0);
     expect(await occupied(day(2), '14:00')).toBe(0);
     expect(sent.at(-1)).toMatchObject({ event: 'cancel', payload: { fromRole: 'STUDENT', reason: 'Going home for the weekend' } });
+  });
+
+  it('the student cannot cancel once a housekeeper is assigned', async () => {
+    const { id } = (await book()).json();
+    await assign(id);
+    const res = await app.inject({
+      method: 'POST',
+      url: `/requests/${id}/cancel`,
+      headers: { authorization: studentAuth },
+      payload: { reason: 'Booked by mistake' },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toContain('CANCEL_AFTER_ASSIGN');
+    expect((await prisma.request.findUniqueOrThrow({ where: { id } })).status).toBe('ASSIGNED');
   });
 
   it('the block supervisor can cancel with a reason; another block cannot; no reason is refused', async () => {
