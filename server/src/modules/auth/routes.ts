@@ -11,6 +11,7 @@ import {
   validatePasswordPolicy,
   verifyPassword,
 } from '../../lib/password.js';
+import { saveRegNoFromName } from '../../lib/regNo.js';
 import {
   createSession,
   revokeAllOtherSessions,
@@ -88,6 +89,7 @@ export function registerAuthRoutes(
           where: { id: user.id },
           data: { lastLoginAt: new Date() },
         });
+        await saveRegNoFromName(prisma, user.id, verified.name);
       }
 
       const { token, expiresAt } = await createSession(prisma, {

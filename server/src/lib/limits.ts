@@ -11,6 +11,9 @@ export function nameProblem(name: string): string | null {
 export const regNoProblem = (regNo: string): string | null =>
   /^\d{2}[A-Z]{3}\d{4}$/.test(regNo) ? null : 'Registration numbers look like 23BCE1001';
 
+/** VIT's Google accounts carry the number after the name: "NAMAN JAIN 26BDS0003". */
+export const regNoInName = (name: string): string | null => /\b\d{2}[A-Z]{3}\d{4}$/i.exec(name.trim())?.[0].toUpperCase() ?? null;
+
 export const empIdProblem = (empId: string): string | null =>
   /^[A-Za-z0-9-]{3,15}$/.test(empId) ? null : 'Employee ID: 3 to 15 letters, numbers or dashes';
 
