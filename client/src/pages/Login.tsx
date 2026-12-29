@@ -34,7 +34,7 @@ function DemoButton({ icon, title, sub, disabled, onClick }: { icon: ReactNode; 
       onClick={onClick}
       className="flex items-center gap-2 rounded-2xl bg-brand-50 px-2.5 py-3 text-left transition hover:bg-brand-100 active:scale-[0.98] disabled:opacity-60"
     >
-      <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand-500 text-ink">{icon}</span>
+      <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand-500 text-on-brand">{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-bold">{title}</span>
         <span className="block truncate text-xs text-muted">{sub}</span>
@@ -321,29 +321,22 @@ export default function Login() {
   }
 
   return (
-    // The outer box clips the circles to the screen; the column itself doesn't clip, so on a
-    // laptop the circles spill past the column instead of being cut off at its edge.
-    <div className="min-h-dvh overflow-x-clip">
-    <Page className="relative mx-auto flex min-h-dvh max-w-md flex-col px-6 pt-safe pb-safe">
-      <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-brand-100/70" />
-      <div aria-hidden className="pointer-events-none absolute -right-6 top-40 size-24 rounded-full bg-brand-200/60" />
-
-      <LanguagePicker className="relative mt-5 justify-end" />
-      <div className="relative mt-6">
-        <img src="/logo-full.png" alt={t('CleanVIT: your room, sorted')} className="h-16 w-auto max-w-full" />
-      </div>
-
-      <div className="relative mt-auto pb-8 pt-16">
-        <h1 className="text-[44px] font-extrabold leading-[1.02] tracking-tight">
-          {t('Your room,')}
-          <br />
-          <span className="text-brand-700">{t('sorted.')}</span>
+    <div className="superadmin-look flex min-h-dvh flex-col items-center bg-sand px-5 pb-safe pt-safe">
+    <LanguagePicker split className="mt-5 self-end" />
+    <Page className="my-auto w-full max-w-md py-8">
+      <div className="rounded-3xl bg-white p-6 shadow-[0_8px_30px_rgba(51,37,29,.06)] ring-1 ring-line sm:p-8">
+        <div className="flex items-center gap-3">
+          <Logo className="size-9" />
+          <span className="text-xl font-bold tracking-tight">CleanVIT</span>
+        </div>
+        <h1 className="mt-7 text-3xl font-extrabold leading-tight tracking-tight">
+          {t('Your room,')} {t('sorted.')}
         </h1>
-        <p className="mt-4 max-w-xs text-[17px] text-muted">{t("Request hostel room cleaning, track it live, and confirm when it's done. No more WhatsApp threads.")}</p>
+        <p className="mt-2 text-sm text-muted">{t("Request hostel room cleaning, track it live, and confirm when it's done. No more WhatsApp threads.")}</p>
 
         <AnimatePresence mode="wait">
           {mode === 'start' && (
-            <motion.div key="start" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-10 space-y-3">
+            <motion.div key="start" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-7 space-y-3">
               {showGoogle ? (
                 // Google's own button sits right here, so one tap opens the account picker.
                 <>
@@ -368,8 +361,8 @@ export default function Login() {
                 {t("I'm the Superadmin")}
               </Button>
               {api.mode === 'mock' && (
-                <div className="mt-4 rounded-3xl border border-brand-100 bg-white/70 p-3">
-                  <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-brand-700">{t('Try the demo · no sign-in')}</p>
+                <div className="mt-4 rounded-3xl bg-sand p-3 ring-1 ring-line">
+                  <p className="px-2 pb-2 text-xs font-semibold text-muted">{t('Try the demo · no sign-in')}</p>
                   <div className="grid grid-cols-2 gap-2">
                     <DemoButton icon={<GraduationCap className="size-4" aria-hidden />} title={t('Student')} sub={`${SEED_STUDENTS[0].name.split(' ')[0]} · A-${SEED_STUDENTS[0].roomNo}`} disabled={busy} onClick={() => demoSignIn('student')} />
                     <DemoButton icon={<GraduationCap className="size-4" aria-hidden />} title={t('Student')} sub={`${DEMO_NEW_STUDENT.name.split(' ')[0]} · ${DEMO_NEW_STUDENT.blockId}-${DEMO_NEW_STUDENT.roomNo}`} disabled={busy} onClick={() => demoSignIn('newStudent')} />

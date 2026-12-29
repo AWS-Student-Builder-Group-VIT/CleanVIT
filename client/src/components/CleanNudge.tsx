@@ -58,16 +58,16 @@ export function CleanNudge({ requests }: { requests: CleaningRequest[] }) {
   }
 
   return (
-    <div className="mb-4 rounded-3xl bg-ink p-6 text-white motion-safe:animate-nudge-in">
-      <Sparkles className="size-8 text-brand-500 motion-safe:animate-pulse" aria-hidden />
-      <h2 className="mt-3 text-2xl font-extrabold leading-tight">{t(heading)}</h2>
-      <p className="mt-2 text-white/70">{t(line)}</p>
-      <div className="mt-6 rounded-full motion-safe:animate-nudge-glow">
+    <div className="mb-4 rounded-3xl bg-white p-5 ring-1 ring-brand-200 motion-safe:animate-nudge-in">
+      <Sparkles className="size-7 text-brand-500 motion-safe:animate-pulse" aria-hidden />
+      <h2 className="mt-3 text-xl font-extrabold leading-tight">{t(heading)}</h2>
+      <p className="mt-1 text-sm text-muted">{t(line)}</p>
+      <div className="mt-5 rounded-(--btn-radius) motion-safe:animate-nudge-glow">
         <Button size="lg" onClick={() => navigate('/student/new')}>
           {t(overdue ? 'Evict the dust' : 'Claim my first clean')}
         </Button>
       </div>
-      <button type="button" onClick={snooze} className="mt-2 min-h-11 w-full rounded-full text-sm font-semibold text-white/60 hover:text-white">
+      <button type="button" onClick={snooze} className="mt-2 min-h-11 w-full rounded-full text-sm font-semibold text-muted hover:text-ink">
         {t('Remind me later')}
       </button>
     </div>

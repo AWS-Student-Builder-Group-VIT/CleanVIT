@@ -85,12 +85,12 @@ export default function Home() {
 
   return (
     <Page className="px-5 pt-safe">
-      <header className="-mx-5 mb-5 flex items-center justify-between rounded-b-3xl bg-ink px-5 pb-6 pt-8 text-white">
+      <header className="-mx-5 mb-5 flex items-center justify-between gap-3 border-b border-line bg-brand-50 px-5 pb-6 pt-8">
         <div>
-          <p className="text-sm font-medium text-white/60">{greeting()}</p>
+          <p className="text-sm font-medium text-muted">{greeting()}</p>
           <h1 className="text-[28px] font-extrabold leading-tight tracking-tight">{firstName(user.name)}</h1>
         </div>
-        <span className="rounded-full bg-brand-500 px-3.5 py-2 text-sm font-bold text-ink">
+        <span className="shrink-0 rounded-xl bg-brand-500 px-3.5 py-2 text-sm font-bold text-on-brand">
           {blockName(blocks.data, user.blockId)} · {user.roomNo}
         </span>
       </header>
@@ -153,23 +153,21 @@ export default function Home() {
         </section>
       ) : (
         <motion.section initial={{ scale: 0.97, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
-          <Card className="relative overflow-hidden bg-ink p-6 text-white ring-0">
-            <div aria-hidden className="absolute -right-10 -top-10 size-40 rounded-full bg-white/10" />
-            <div aria-hidden className="absolute -bottom-12 right-10 size-28 rounded-full bg-white/10" />
+          <Card className="p-5">
             {justFinished ? (
               <>
-                <p className="text-sm font-semibold text-brand-400">{t('All done')}</p>
-                <h2 className="mt-1 text-[28px] font-extrabold leading-tight">{t('Room {room} is clean.', { room: user.roomNo ?? '' })}</h2>
-                <p className="mt-1 text-white/70">{t('Confirmed at {time}. Tell us how it went.', { time: formatTime(lastDone!.doneAt) })}</p>
+                <p className="text-sm font-semibold text-brand-700">{t('All done')}</p>
+                <h2 className="mt-1 text-xl font-extrabold leading-tight">{t('Room {room} is clean.', { room: user.roomNo ?? '' })}</h2>
+                <p className="mt-1 text-sm text-muted">{t('Confirmed at {time}. Tell us how it went.', { time: formatTime(lastDone!.doneAt) })}</p>
               </>
             ) : (
               <>
-                <p className="text-sm font-semibold text-brand-400">{t('No open request')}</p>
-                <h2 className="mt-1 text-[28px] font-extrabold leading-tight">{t('Room needs a clean?')}</h2>
-                <p className="mt-1 text-white/70">{t('Your block supervisor sees it straight away.')}</p>
+                <p className="text-sm font-semibold text-brand-700">{t('No open request')}</p>
+                <h2 className="mt-1 text-xl font-extrabold leading-tight">{t('Room needs a clean?')}</h2>
+                <p className="mt-1 text-sm text-muted">{t('Your block supervisor sees it straight away.')}</p>
               </>
             )}
-            <Button size="lg" variant="secondary" className="relative mt-6 h-14 text-brand-700 ring-0" onClick={() => navigate('/student/new')}>
+            <Button size="lg" className="mt-5 h-14" onClick={() => navigate('/student/new')}>
               <Plus className="size-5" aria-hidden />
               {t('Request room cleaning')}
             </Button>
@@ -177,14 +175,14 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => navigate('/student/new', { state: { repeat: last } })}
-                className="relative mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white/15 px-4 text-sm font-semibold text-white ring-1 ring-white/30 transition active:scale-[0.98]"
+                className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 text-sm font-semibold text-ink ring-1 ring-line hover:bg-brand-50 transition active:scale-[0.98]"
               >
                 <RotateCcw className="size-4 shrink-0" aria-hidden />
                 <span className="truncate">{t('Repeat last request')} · {areasLabel(last.areas)}</span>
               </button>
             )}
             {justFinished && (
-              <Link to={`/student/requests/${lastDone!.id}`} className="relative mt-3 block text-center text-sm font-semibold text-white underline-offset-4 hover:underline">
+              <Link to={`/student/requests/${lastDone!.id}`} className="mt-3 block text-center text-sm font-semibold text-brand-700 underline-offset-4 hover:underline">
                 {t('Leave feedback')}
               </Link>
             )}
