@@ -293,11 +293,11 @@ function whoami(db: Db, token: string): Who {
   throw new ApiError('Your session has ended. Sign in again.', 401)
 }
 
-/** Same rule as the server: this year's room cleanings for the room, not counting cancelled ones. */
+/** Same rule as the server: this year's completed room cleanings for the room. */
 function roomUsageIn(db: Db, blockId: string, roomNo: string): RoomUsage {
   const year = new Date().getFullYear()
   const used = db.requests.filter(
-    (r) => r.studentId && r.blockId === blockId && r.roomNo === roomNo && (r.serviceType ?? 'ROOM_CLEANING') === 'ROOM_CLEANING' && r.status !== 'CANCELLED' && new Date(r.createdAt).getFullYear() === year,
+    (r) => r.studentId && r.blockId === blockId && r.roomNo === roomNo && (r.serviceType ?? 'ROOM_CLEANING') === 'ROOM_CLEANING' && r.status === 'DONE' && new Date(r.createdAt).getFullYear() === year,
   ).length
   return { year, used, limit: 3 * 52 }
 }
