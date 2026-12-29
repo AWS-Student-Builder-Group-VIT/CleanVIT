@@ -6,6 +6,9 @@ export const nameProblem = (name: string) =>
 
 export const regNoProblem = (regNo: string) => (/^\d{2}[A-Z]{3}\d{4}$/.test(regNo) ? null : t('Registration numbers look like 23BCE1001.'))
 
+/** VIT's Google accounts carry the number after the name: "NAMAN JAIN 26BDS0003". */
+export const regNoInName = (name: string) => /\b\d{2}[A-Z]{3}\d{4}$/i.exec(name.trim())?.[0].toUpperCase() ?? ''
+
 export const empIdProblem = (empId: string) => (/^[A-Za-z0-9-]{3,15}$/.test(empId) ? null : t('Employee ID: 3 to 15 letters, numbers or dashes.'))
 
 export const MAX_BEDS = 20
