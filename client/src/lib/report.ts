@@ -2,7 +2,8 @@ import { statusLabel } from '@/components/ui'
 import { areasLabel, t } from '@/lib/i18n'
 import { SERVICE_TYPE_LABEL, type BlockOverview, type CleaningRequest, type Insights, type OperationsAnalytics, type RequestStatus, type StudentExport } from '@/lib/types'
 import { formatFreeTimes, localDate, shortId } from '@/lib/utils'
-import { downloadXlsx, type Sheet } from '@/lib/xlsx'
+import { overviewSheets } from '@/lib/reportOverview'
+import { downloadXlsx, type AnySheet, type Sheet } from '@/lib/xlsx'
 
 const minutesBetween = (a: string, b: string | null) => (b ? Math.round((Date.parse(b) - Date.parse(a)) / 60000) : null)
 
@@ -32,7 +33,8 @@ export interface ReportInput {
 }
 
 /** Analytical workbook derived from the same backend source as the dashboard. */
-export function reportSheets({ scope, insights, analytics, requests, blocks, blockTotals }: ReportInput): Sheet[] {
+export function reportSheets(input: ReportInput): AnySheet[] {
+  const { scope, insights, analytics, requests, blocks, blockTotals } = input
   const { totals } = insights
   const from = analytics?.range.from ?? insights.perDay[0]?.date ?? localDate(1 - insights.days)
   const to = analytics?.range.to ?? insights.perDay.at(-1)?.date ?? localDate()
@@ -73,7 +75,15 @@ export function reportSheets({ scope, insights, analytics, requests, blocks, blo
     ],
   }
 
-  const sheets: Sheet[] = [summary]
+  const [overview, chartData] = overviewSheets(input, {
+    from,
+    to,
+    total: analytics?.overview.totalRequests ?? totals.requests,
+    cleaned: cleanedCount,
+    notCleaned,
+    cancelled: analytics?.overview.cancelled ?? totals.cancelled,
+  })
+  const sheets: AnySheet[] = [overview, summary]
 
   if (analytics) {
     sheets.push({
@@ -291,7 +301,7 @@ export function reportSheets({ scope, insights, analytics, requests, blocks, blo
       ]),
     })
   }
-  return sheets
+  return [...sheets, chartData]
 }
 
 const TURNED_OFF = 'Turned off students'
@@ -321,9 +331,15 @@ export function downloadStudents(students: StudentExport[], scope: string) {
   downloadXlsx(`CleanVIT-students${scope && `-${scope.replace(/[^\w-]+/g, '-')}`}-${localDate()}.xlsx`, studentSheets(students))
 }
 
+/** The Overview still comes first, then the students. */
+function withStudents(input: ReportInput, students: StudentExport[]): AnySheet[] {
+  const [overview, ...rest] = reportSheets(input)
+  return [overview!, ...studentSheets(students), ...rest]
+}
+
 /** The whole year in one file: every student, then the usual report. */
 export function downloadYear(input: ReportInput, students: StudentExport[]) {
-  downloadXlsx(`CleanVIT-year-until-${localDate()}.xlsx`, [...studentSheets(students), ...reportSheets(input)])
+  downloadXlsx(`CleanVIT-year-until-${localDate()}.xlsx`, withStudents(input, students))
 }
 
 export function downloadReport(input: ReportInput) {
