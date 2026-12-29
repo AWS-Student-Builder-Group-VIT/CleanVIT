@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { blockCode, HOSTELS, hostelOf, roomChecker } from '@/lib/blocks'
 import { t } from '@/lib/i18n'
-import { nameProblem, regNoProblem } from '@/lib/limits'
+import { nameProblem, regNoInName, regNoProblem } from '@/lib/limits'
 import {
   useBlockRooms,
   useBlocks,
@@ -175,7 +175,9 @@ export default function StudentsPanel({ block, startWithoutRoom }: { block?: Blo
 export function StudentForm({ student, blocks, startBlock, startRoom = '', onDone }: { student: StudentAccount | null; blocks: Block[]; startBlock: string; startRoom?: string; onDone: () => void }) {
   const create = useCreateSuperadminStudent()
   const update = useUpdateSuperadminStudent()
-  const [form, setForm] = useState({ name: student?.name ?? '', email: student?.email ?? '', regNo: student?.regNo ?? '', blockId: student?.blockId ?? startBlock, room: student ? (student.roomNumber ?? '') : startRoom })
+  // Nothing saved yet: fill it in from their Google name.
+  const guessed = student && !student.regNo ? regNoInName(student.name) : ''
+  const [form, setForm] = useState({ name: student?.name ?? '', email: student?.email ?? '', regNo: student?.regNo || guessed, blockId: student?.blockId ?? startBlock, room: student ? (student.roomNumber ?? '') : startRoom })
   const [error, setError] = useState('')
   const rooms = useBlockRooms(form.blockId).data?.rooms ?? []
   const set = (part: Partial<typeof form>) => setForm((f) => ({ ...f, ...part }))
@@ -196,8 +198,10 @@ export function StudentForm({ student, blocks, startBlock, startRoom = '', onDon
     e.preventDefault()
     const name = form.name.trim()
     const email = form.email.trim().toLowerCase()
-    const regNo = form.regNo.trim().toUpperCase()
     const room = form.room.trim().toUpperCase()
+    const typedRegNo = form.regNo.trim().toUpperCase()
+    // It is saved with the room, so a number we filled in must not stop someone without a room from being edited.
+    const regNo = typedRegNo === guessed && !student?.roomNumber && !room ? '' : typedRegNo
     const block = blocks.find((b) => b.id === form.blockId)?.name
     const moved = !student || form.blockId !== (student.blockId ?? '') || room !== (student.roomNumber ?? '')
     if (!name || !email) return setError(t('Fill in the name and email.'))
