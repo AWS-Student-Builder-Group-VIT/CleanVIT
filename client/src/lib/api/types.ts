@@ -27,6 +27,7 @@ import type {
   SupervisorAccount,
   CleaningRequest,
   Feedback,
+  StudentAlert,
   FloorGroup,
   RoomLayout,
   Insights,
@@ -85,6 +86,8 @@ export interface Api {
   slotAvailability(token: string, blockId: string, floor: number, date: string): Promise<SlotAvailabilityResponse>
   createRequest(token: string, input: NewRequestInput): Promise<CleaningRequest>
   myRequests(token: string): Promise<CleaningRequest[]>
+  /** The student's Alerts tab: the last 30 days, newest first. */
+  myAlerts(token: string): Promise<StudentAlert[]>
   getRequest(token: string, id: string): Promise<CleaningRequest>
   confirmRequest(token: string, id: string): Promise<CleaningRequest>
   reportUncleaned(

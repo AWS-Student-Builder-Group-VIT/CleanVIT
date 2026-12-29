@@ -8,6 +8,7 @@ import { DirectorLayout, StudentLayout, SupervisorLayout } from '@/components/la
 import { Logo } from '@/components/ui'
 import Login from '@/pages/Login'
 import Privacy from '@/pages/Privacy'
+import Alerts from '@/pages/student/Alerts'
 import ConfirmDetails from '@/pages/student/ConfirmDetails'
 import History from '@/pages/student/History'
 import Home from '@/pages/student/Home'
@@ -117,6 +118,7 @@ export default function App() {
         <Route index element={<Home />} />
         <Route path="new" element={<NewRequest />} />
         <Route path="history" element={<History />} />
+        <Route path="alerts" element={<Alerts />} />
         <Route path="profile" element={<Profile />} />
         <Route path="requests/:id" element={<RequestDetail />} />
       </Route>

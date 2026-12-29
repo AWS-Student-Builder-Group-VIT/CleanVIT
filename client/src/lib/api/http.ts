@@ -11,6 +11,7 @@ import type {
   SupervisorAccount,
   CleaningRequest,
   Feedback,
+  StudentAlert,
   FloorGroup,
   RoomTimetable,
   FreeTime,
@@ -507,6 +508,8 @@ export const httpApi: Api = {
       throw err
     }
   },
+
+  myAlerts: async () => (await call<Page<StudentAlert>>('/me/alerts')).items,
 
   async getRequest(_token, id) {
     const staff = current?.role === 'supervisor' || current?.role === 'superadmin'

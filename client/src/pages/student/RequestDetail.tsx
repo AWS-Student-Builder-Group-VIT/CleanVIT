@@ -31,7 +31,8 @@ export default function RequestDetail() {
   const [cancelReason, setCancelReason] = useState('')
   const [skipping, setSkipping] = useState(false)
   const [skipReason, setSkipReason] = useState('')
-  const [notCleaned, setNotCleaned] = useState(false)
+  // Alerts' No button links here with #not-cleaned.
+  const [notCleaned, setNotCleaned] = useState(() => window.location.hash === '#not-cleaned')
   const [notCleanedReason, setNotCleanedReason] = useState('')
   const [asking, setAsking] = useState(false)
   const [reporting, setReporting] = useState(false)
@@ -292,7 +293,7 @@ export default function RequestDetail() {
         </div>
       </Sheet>
 
-      <Sheet open={notCleaned} onClose={() => setNotCleaned(false)}>
+      <Sheet open={notCleaned && askDay} onClose={() => setNotCleaned(false)}>
         <h2 className="text-2xl font-extrabold">{t('Not cleaned today?')}</h2>
         <p className="mt-2 text-muted">
           {backup ? t('Your request moves to your backup slot ({time}) and your supervisor is told.', { time: formatFreeTime(backup) }) : ''}

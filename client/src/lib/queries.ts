@@ -36,6 +36,12 @@ export function useMyRequests() {
   return useQuery({ queryKey: keys.mine, queryFn: () => api.myRequests(token), refetchInterval: LIVE })
 }
 
+/** Under 'requests', so answering or cancelling refreshes it too. */
+export function useAlerts() {
+  const token = useToken()
+  return useQuery({ queryKey: ['requests', 'alerts'], queryFn: () => api.myAlerts(token), refetchInterval: 60_000 })
+}
+
 export function useRequest(id: string) {
   const token = useToken()
   return useQuery({ queryKey: keys.request(id), queryFn: () => api.getRequest(token, id), refetchInterval: LIVE })

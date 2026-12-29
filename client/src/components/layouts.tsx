@@ -1,5 +1,6 @@
-import { ArrowLeftRight, BarChart3, CheckCircle2, History, Home, Inbox, LogOut, Settings2, UserCheck, UserRound } from 'lucide-react'
+import { ArrowLeftRight, BarChart3, Bell, CheckCircle2, History, Home, Inbox, LogOut, Settings2, UserCheck, UserRound } from 'lucide-react'
 import { NavLink, Outlet, useSearchParams } from 'react-router-dom'
+import { useStudentAlerts } from '@/lib/alerts'
 import { useAuth, useSupervisor } from '@/lib/auth'
 import { useDirectorBlock } from '@/lib/directorBlock'
 import { useBlockRequests, useCompletedCount } from '@/lib/queries'
@@ -13,11 +14,13 @@ import { Logo } from './ui'
 const studentTabs = [
   { to: '/student', label: 'Home', icon: Home, end: true },
   { to: '/student/history', label: 'History', icon: History, end: false },
+  { to: '/student/alerts', label: 'Alerts', icon: Bell, end: false },
   { to: '/student/profile', label: 'Profile', icon: UserRound, end: false },
 ]
 
 /** Phone-width column with a bottom tab bar. On a laptop it stays centred. */
 export function StudentLayout() {
+  const { badge } = useStudentAlerts()
   return (
     <div className="mx-auto min-h-dvh max-w-lg bg-sand pb-28">
       <Outlet />
@@ -32,7 +35,15 @@ export function StudentLayout() {
                 cn('flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-semibold transition', isActive ? 'text-brand-700' : 'text-muted hover:text-ink')
               }
             >
-              <Icon className="size-[22px]" aria-hidden />
+              <span className="relative">
+                <Icon className="size-[22px]" aria-hidden />
+                {to === '/student/alerts' && badge > 0 && (
+                  <span className="absolute -right-2.5 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-red-600 px-1 text-[11px] font-bold leading-none text-white">
+                    {badge > 9 ? '9+' : badge}
+                    <span className="sr-only"> {t('New')}</span>
+                  </span>
+                )}
+              </span>
               {t(label)}
             </NavLink>
           ))}

@@ -16,6 +16,7 @@ import { registerSwagger } from './plugins/swagger.js';
 import { registerAuthContext } from './plugins/authContext.js';
 import { registerAuthRoutes } from './modules/auth/routes.js';
 import { registerMeRoutes } from './modules/me/routes.js';
+import { registerAlertRoutes } from './modules/alerts/routes.js';
 import { registerBlockRoutes } from './modules/blocks/routes.js';
 import { registerRequestRoutes } from './modules/requests/routes.js';
 import { registerSupervisorRoutes } from './modules/supervisor/routes.js';
@@ -134,6 +135,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
 
   registerAuthRoutes(app, prisma, googleVerifier);
   registerMeRoutes(app, prisma);
+  registerAlertRoutes(app, prisma);
   registerBlockRoutes(app, prisma);
   const inner =
     options.notifier ??
