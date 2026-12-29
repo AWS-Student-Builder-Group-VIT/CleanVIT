@@ -8,6 +8,7 @@ import { useInstallPrompt } from '@/lib/install'
 import { t } from '@/lib/i18n'
 import { useBlocks } from '@/lib/queries'
 import { LanguagePicker } from '@/components/LanguagePicker'
+import { NotifySwitch } from '@/components/NotifySwitch'
 import { Button, Card, Page } from '@/components/ui'
 import { blockName } from './Home'
 import TimetableManager from './TimetableManager'
@@ -91,6 +92,7 @@ export default function Profile() {
           <Card className="mt-4">
             <div className="mb-3 text-xs font-semibold text-muted">{t('Language')}</div>
             <LanguagePicker />
+            <NotifySwitch className="mt-4 border-t border-line pt-3" />
           </Card>
 
       <div className="mt-6 space-y-3">

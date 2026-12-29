@@ -282,6 +282,10 @@ export const ta: Record<string, string> = {
   "Tap \"Mark cleaning done\" once your room is clean. Otherwise it closes by itself ({time}).": "அறை சுத்தமானதும் \"சுத்தம் முடிந்தது எனக் குறி\" என்பதைத் தட்டுங்கள். இல்லையெனில் இது தானாக மூடப்படும் ({time}).",
   "Closes by itself ({time}) if the student doesn't mark it done.": "மாணவர் இதை முடிந்ததாகக் குறிக்காவிட்டால், இது தானாக மூடப்படும் ({time}).",
   // Notifications and Pending timeout
+  "Notifications": "அறிவிப்புகள்",
+  "Notifications are off": "அறிவிப்புகள் நிறுத்தப்பட்டன",
+  "Couldn't turn off notifications. Try again.": "அறிவிப்புகளை நிறுத்த முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+  "Notifications don't work in this browser. Install the app first.": "இந்த உலாவியில் அறிவிப்புகள் வேலை செய்யாது. முதலில் செயலியை நிறுவுங்கள்.",
   "Notifications are on": "அறிவிப்புகள் இயக்கப்பட்டன",
   "Notifications are blocked. Allow them for CleanVIT in your phone settings.": "அறிவிப்புகள் தடுக்கப்பட்டுள்ளன. உங்கள் ஃபோன் அமைப்புகளில் CleanVIT-க்கு அனுமதி கொடுங்கள்.",
   "Couldn't turn on notifications. Try again.": "அறிவிப்புகளை இயக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
