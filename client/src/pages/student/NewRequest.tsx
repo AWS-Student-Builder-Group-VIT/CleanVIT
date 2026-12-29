@@ -61,11 +61,11 @@ function DayPartTabs({ parts, active, onPick }: { parts: { key: DayPart; label: 
           onClick={() => onPick(p.key)}
           className={cn(
             'rounded-xl px-1 py-2 text-center transition',
-            active === p.key ? 'bg-brand-500 text-ink' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
+            active === p.key ? 'bg-brand-500 text-on-brand' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
           )}
         >
           <span className="block text-xs font-bold">{t(p.label)}</span>
-          <span className={cn('block text-[10px]', active === p.key ? 'text-ink/80' : 'text-muted')}>{t('{n} free', { n: p.free })}</span>
+          <span className={cn('block text-[10px]', active === p.key ? 'text-on-brand/80' : 'text-muted')}>{t('{n} free', { n: p.free })}</span>
         </button>
       ))}
     </div>
@@ -195,7 +195,7 @@ export default function NewRequest() {
   }
 
   return (
-    <Page className="px-5 pt-safe pb-12">
+    <Page className="px-5 pt-safe pb-16">
       <header className="flex items-center gap-3 pb-6 pt-6">
         <Link to="/student" aria-label={t('Back')} className="grid size-11 place-items-center rounded-full bg-white ring-1 ring-line">
           <ArrowLeft className="size-5" />
@@ -260,7 +260,7 @@ export default function NewRequest() {
 
           {/* Dynamic Location Card */}
           {serviceType !== 'CORRIDOR_CLEANING' ? (
-            <div className="flex items-center gap-3 rounded-3xl bg-brand-50 p-4 text-brand-900">
+            <div className="flex items-center gap-3 rounded-3xl bg-white p-4 ring-1 ring-line">
               <DoorOpen className="size-6 text-brand-600" aria-hidden />
               <div className="flex-1">
                 <div className="text-xs font-semibold text-brand-700">{t('Room')}{roomFloor !== null && ` · ${floorName(roomFloor)}`}</div>
@@ -271,7 +271,7 @@ export default function NewRequest() {
             </div>
           ) : (
             <div className="rounded-3xl bg-white p-4 ring-1 ring-line">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-muted" htmlFor="corridor-floor">
+              <label className="block text-xs font-semibold text-muted" htmlFor="corridor-floor">
                 Select Floor ({blockName(blocks.data, user.blockId)})
               </label>
               <input
@@ -299,7 +299,7 @@ export default function NewRequest() {
                     onClick={() => (setError(''), setWing(w))}
                     className={cn(
                       'h-12 rounded-2xl text-sm font-bold transition active:scale-95',
-                      wing === w ? 'bg-brand-500 text-ink' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
+                      wing === w ? 'bg-brand-500 text-on-brand' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
                     )}
                   >
                     {t(`Wing ${w}`)}
@@ -321,7 +321,7 @@ export default function NewRequest() {
                     onClick={() => (setError(''), setDustbinWing(w))}
                     className={cn(
                       'h-12 rounded-2xl text-sm font-bold transition active:scale-95',
-                      dustbinWing === w ? 'bg-brand-500 text-ink' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
+                      dustbinWing === w ? 'bg-brand-500 text-on-brand' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
                     )}
                   >
                     {t(`Wing ${w}`)}
@@ -351,7 +351,7 @@ export default function NewRequest() {
                       }}
                       className={cn(
                         'rounded-full px-3 py-1 text-xs font-semibold',
-                        slotDate === d ? 'bg-brand-500 text-ink' : 'bg-white text-muted ring-1 ring-line',
+                        slotDate === d ? 'bg-brand-500 text-on-brand' : 'bg-white text-muted ring-1 ring-line',
                       )}
                     >
                       {offset === 0 ? t('Today') : t('Tomorrow')}
@@ -375,8 +375,8 @@ export default function NewRequest() {
                     {t('None available in the room on this day. Try another day.')}
                   </p>
                 ) : roomQuery.data && roomQuery.data.uploaded > 0 ? (
-                  <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-900 ring-1 ring-emerald-200">
-                    <span className="font-bold">{recommendedCount === 1 ? t('1 free slot.') : t('{n} free slots.', { n: recommendedCount })}</span> {t('Slots where everyone in your room who uploaded has class (with a 10-minute buffer) are greyed out below.')}
+                  <p className="rounded-xl bg-white px-3 py-2 text-xs text-muted ring-1 ring-line">
+                    <span className="font-bold text-ink">{recommendedCount === 1 ? t('1 free slot.') : t('{n} free slots.', { n: recommendedCount })}</span> {t('Slots where everyone in your room who uploaded has class (with a 10-minute buffer) are greyed out below.')}
                   </p>
                 ) : (
                   <p className="rounded-xl bg-white px-3 py-2 text-xs text-muted ring-1 ring-line">

@@ -1,5 +1,5 @@
 import { ArrowLeftRight, BarChart3, Bell, CheckCircle2, CircleX, History, Home, Inbox, LogOut, Settings2, UserCheck, UserRound } from 'lucide-react'
-import { NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
+import { NavLink, Outlet, useSearchParams } from 'react-router-dom'
 import { useStudentAlerts } from '@/lib/alerts'
 import { useAuth, useSupervisor } from '@/lib/auth'
 import { useDirectorBlock } from '@/lib/directorBlock'
@@ -21,10 +21,8 @@ const studentTabs = [
 /** Phone-width column with a bottom tab bar. On a laptop it stays centred. */
 export function StudentLayout() {
   const { badge } = useStudentAlerts()
-  // Home has the light cream and burnt-orange look, tab bar included.
-  const onHome = useLocation().pathname === '/student'
   return (
-    <div className={cn('mx-auto min-h-dvh max-w-lg bg-sand pb-28', onHome && 'superadmin-look')}>
+    <div className="superadmin-look mx-auto min-h-dvh max-w-lg bg-sand pb-[calc(7rem+env(safe-area-inset-bottom))]">
       <Outlet />
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/90 backdrop-blur pb-safe" aria-label={t('Main')}>
         <div className="mx-auto flex max-w-lg">

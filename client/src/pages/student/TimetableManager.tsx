@@ -50,7 +50,7 @@ function ClassItem({
   onRemove: (id: string) => void
 }) {
   return (
-    <div className="rounded-2xl bg-stone-50 p-3 ring-1 ring-line">
+    <div className="rounded-2xl bg-sand p-3 ring-1 ring-line">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm font-bold">{entry.courseCode}</span>
         <div className="flex items-center gap-2">
@@ -310,7 +310,7 @@ export default function TimetableManager({ token, studentId }: { token: string; 
               </div>
 
               {editingSlots && (
-                <div className="space-y-3 rounded-2xl bg-stone-50 p-3 ring-1 ring-line">
+                <div className="space-y-3 rounded-2xl bg-sand p-3 ring-1 ring-line">
                   <div>
                     <p className="text-sm font-bold">{t('Add a class slot manually')}</p>
                     <p className="mt-1 text-xs text-muted">
@@ -416,7 +416,7 @@ export default function TimetableManager({ token, studentId }: { token: string; 
                 {byDay.map(({ day, entries }) => (
                   <details
                     key={day}
-                    className="group overflow-hidden rounded-2xl bg-stone-50 ring-1 ring-line"
+                    className="group overflow-hidden rounded-2xl bg-sand ring-1 ring-line"
                   >
                     <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
                       <span className="min-w-0">
@@ -460,7 +460,7 @@ export default function TimetableManager({ token, studentId }: { token: string; 
               </div>
             </div>
           ) : (
-            <div className="mt-4 rounded-2xl bg-stone-50 p-3 text-sm text-muted">
+            <div className="mt-4 rounded-2xl bg-sand p-3 text-sm text-muted">
               {t('No timetable imported yet. Add it once and CleanVIT can suggest class-free cleaning slots.')}
             </div>
           )}
@@ -483,7 +483,7 @@ export default function TimetableManager({ token, studentId }: { token: string; 
               <p className="text-xs leading-relaxed text-muted">
                 {t('Copy the complete registered-course table directly from VTOP, including its column headings, then paste it here. CleanVIT accepts the Markdown table or tab-separated text copied from the browser. Include every registered course row.')}
               </p>
-              <details className="rounded-2xl bg-stone-50 ring-1 ring-line">
+              <details className="rounded-2xl bg-sand ring-1 ring-line">
                 <summary className="cursor-pointer px-3 py-2 text-sm font-semibold">
                   {t('Show the required table format')}
                 </summary>

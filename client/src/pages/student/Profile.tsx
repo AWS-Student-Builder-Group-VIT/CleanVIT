@@ -30,14 +30,14 @@ export default function Profile() {
   return (
     <Page className="px-5 pt-safe">
       <header className="flex items-center gap-4 pb-6 pt-8">
-        <div className="grid size-16 place-items-center rounded-full bg-brand-500 text-xl font-bold text-ink">{initials}</div>
+        <div className="grid size-16 place-items-center rounded-full bg-brand-500 text-xl font-bold text-on-brand">{initials}</div>
         <div className="min-w-0">
           <h1 className="truncate text-2xl font-extrabold tracking-tight">{user.name}</h1>
           {user.email && <p className="truncate text-sm text-muted">{user.email}</p>}
         </div>
       </header>
 
-      <div className="mb-4 grid grid-cols-2 gap-2 rounded-2xl bg-stone-100 p-1.5" role="tablist" aria-label={t('Profile sections')}>
+      <div className="mb-4 grid grid-cols-2 gap-2 rounded-2xl bg-brand-50 p-1.5" role="tablist" aria-label={t('Profile sections')}>
         <button
           type="button"
           role="tab"

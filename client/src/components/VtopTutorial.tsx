@@ -52,7 +52,7 @@ export function VtopTutorial() {
               VTOP walkthrough
             </span>
             <span className="absolute inset-0 grid place-items-center">
-              <span className="grid size-14 place-items-center rounded-full bg-brand-500 text-ink shadow-lg ring-4 ring-white/35 transition group-hover:scale-105">
+              <span className="grid size-14 place-items-center rounded-full bg-brand-500 text-on-brand shadow-lg ring-4 ring-white/35 transition group-hover:scale-105">
                 <Play className="ml-0.5 size-6 fill-current" aria-hidden />
               </span>
             </span>

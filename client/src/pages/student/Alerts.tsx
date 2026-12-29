@@ -135,7 +135,7 @@ function AlertRow({ a, fresh, onOpen }: { a: StudentAlert; fresh: boolean; onOpe
     <Link
       to={a.requestId ? `/student/requests/${a.requestId}` : '/student/profile'}
       onClick={onOpen}
-      className={cn('flex gap-3 rounded-3xl p-4 ring-1', fresh ? 'bg-white ring-brand-200' : 'bg-white/60 ring-line')}
+      className={cn('flex gap-3 rounded-3xl p-4 ring-1', fresh ? 'bg-white ring-brand-300' : 'bg-white ring-line')}
     >
       <span
         className={cn(
@@ -151,7 +151,7 @@ function AlertRow({ a, fresh, onOpen }: { a: StudentAlert; fresh: boolean; onOpe
         <span className="mt-1 block text-xs text-muted">{formatTime(a.at)}</span>
       </span>
       {fresh && (
-        <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-red-500">
+        <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-brand-500">
           <span className="sr-only">{t('New')}</span>
         </span>
       )}
