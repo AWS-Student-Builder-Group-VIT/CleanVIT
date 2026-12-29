@@ -308,7 +308,7 @@ function GroundFloor({ block, rooms, onAsk }: { block: CampusBlock; rooms: Campu
       <span id="ground-floor" className="font-semibold">{t('Room 101 is on:')}</span>
       <div role="group" aria-labelledby="ground-floor" className="flex gap-2">
         {([0, 1] as const).map((first) => (
-          <button key={first} type="button" aria-pressed={now === first} disabled={now === first} onClick={() => pick(first)} className={cn('h-9 rounded-full px-3.5 font-semibold transition', now === first ? 'bg-ink text-white' : 'bg-white ring-1 ring-line hover:bg-brand-50')}>
+          <button key={first} type="button" aria-pressed={now === first} disabled={now === first} onClick={() => pick(first)} className={cn('h-9 rounded-full px-3.5 font-semibold transition', now === first ? 'bg-brand-500 text-on-brand' : 'bg-white ring-1 ring-line hover:bg-brand-50')}>
             {floorName(first)}
           </button>
         ))}

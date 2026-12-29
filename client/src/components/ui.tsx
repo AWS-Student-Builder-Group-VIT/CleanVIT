@@ -7,11 +7,11 @@ import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 const button = cva(
-  'inline-flex items-center justify-center gap-2 rounded-full font-semibold transition active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 select-none',
+  'inline-flex items-center justify-center gap-2 rounded-[var(--btn-radius)] font-semibold transition active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 select-none',
   {
     variants: {
       variant: {
-        primary: 'bg-brand-500 text-ink hover:bg-brand-400 shadow-[0_6px_16px_-6px_rgba(255,153,0,0.55)]',
+        primary: 'bg-brand-500 text-on-brand hover:bg-brand-400 shadow-[0_6px_16px_-6px_var(--btn-shadow)]',
         secondary: 'bg-white text-ink ring-1 ring-line hover:bg-brand-50',
         soft: 'bg-brand-50 text-brand-800 hover:bg-brand-100',
         ghost: 'text-muted hover:bg-brand-50 hover:text-ink',
@@ -123,7 +123,7 @@ export function Chip({ selected, onClick, children }: { selected: boolean; onCli
       aria-pressed={selected}
       className={cn(
         'h-10 rounded-full px-4 text-sm font-semibold transition active:scale-95',
-        selected ? 'bg-brand-500 text-ink' : 'bg-white text-muted ring-1 ring-line hover:text-ink',
+        selected ? 'bg-brand-500 text-on-brand' : 'bg-white text-muted ring-1 ring-line hover:text-ink',
       )}
     >
       {children}
@@ -160,7 +160,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
           <motion.div
             role="dialog"
             aria-modal="true"
-            className="relative w-full max-w-md rounded-t-[32px] bg-white p-6 pb-safe sm:rounded-[32px]"
+            className="relative w-full max-w-md rounded-t-[var(--sheet-radius)] bg-white p-6 pb-safe sm:rounded-[var(--sheet-radius)]"
             initial={{ y: 60, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 60, opacity: 0 }}

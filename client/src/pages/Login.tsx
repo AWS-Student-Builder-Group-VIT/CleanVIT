@@ -13,7 +13,7 @@ import { cn, COMMON_SUPERVISOR_ID, isVitEmail, LAST_BLOCK_KEY, OPEN_SUPERVISOR_K
 import { GOOGLE_CLIENT_ID, GoogleSignIn } from '@/components/GoogleSignIn'
 import { LanguagePicker } from '@/components/LanguagePicker'
 import { Partners } from '@/components/Partners'
-import { Button, ErrorNote, Input, Page } from '@/components/ui'
+import { Button, ErrorNote, Input, Logo, Page } from '@/components/ui'
 
 function GoogleMark() {
   return (
@@ -229,6 +229,98 @@ export default function Login() {
     }
   }
 
+  const newPasswordForm = mode === 'newPassword' && pending && (
+      <motion.form key="newPassword" onSubmit={newPasswordSubmit} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-8 space-y-3">
+        <div className="flex items-center gap-3 rounded-3xl bg-white p-4 ring-1 ring-line">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-700">
+            <KeyRound className="size-5" aria-hidden />
+          </span>
+          <div>
+            <h2 className="font-bold">{t('Set your own password')}</h2>
+            <p className="text-sm text-muted">{t('You signed in with a temporary password. Choose a new one to continue. You will use it from now on.')}</p>
+          </div>
+        </div>
+        <label className="block text-sm font-semibold" htmlFor="new-password">
+          {t('New password')}
+        </label>
+        <Input id="new-password" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoFocus />
+        <p className="text-xs text-muted">{t('At least 10 characters. Not your username, and not a common password.')}</p>
+        <label className="block text-sm font-semibold" htmlFor="new-password-2">
+          {t('Type it again')}
+        </label>
+        <Input id="new-password-2" type="password" autoComplete="new-password" value={newPassword2} onChange={(e) => setNewPassword2(e.target.value)} />
+        {error && <ErrorNote message={error} />}
+        <Button size="lg" type="submit" loading={busy} className="h-14">
+          {t('Save and sign in')}
+        </Button>
+        <Button
+          size="lg"
+          variant="ghost"
+          type="button"
+          onClick={() => {
+            const back = pending.back
+            setPending(null)
+            go(back)
+          }}
+        >
+          <ArrowLeft className="size-4" aria-hidden />
+          {t('Back')}
+        </Button>
+      </motion.form>
+    )
+
+  // The Superadmin signs in on a page of their own, in the look of the pages behind it.
+  if (mode === 'director' || (mode === 'newPassword' && pending?.portal === 'director')) {
+    return (
+      <div className="superadmin-look flex min-h-dvh flex-col items-center bg-sand px-5 pb-safe pt-safe">
+        <LanguagePicker split className="mt-5 self-end" />
+        <Page className="my-auto w-full max-w-md py-8">
+          <div className="rounded-3xl bg-white p-6 ring-1 ring-line sm:p-10">
+            <div className="mb-8 flex items-center gap-3">
+              <Logo className="size-9" />
+              <span className="text-xl font-bold tracking-tight">CleanVIT</span>
+            </div>
+            {mode === 'director' && (
+            <motion.form key="director" onSubmit={directorSubmit} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-3">
+              <div className="pb-3">
+                <h1 className="text-2xl font-bold tracking-tight">{t('Superadmin sign-in')}</h1>
+                <p className="mt-1 text-sm text-muted">{t('Every hostel block: stats, students, supervisors and reports.')}</p>
+              </div>
+              <label className="block text-sm font-semibold" htmlFor="director-username">
+                {t('Username')}
+              </label>
+              <Input id="director-username" autoComplete="username" autoCapitalize="none" value={directorId} onChange={(e) => setDirectorId(e.target.value)} autoFocus />
+              <label className="block text-sm font-semibold" htmlFor="director-password">
+                {t('Password')}
+              </label>
+              <Input id="director-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              {api.mode === 'mock' && (
+                <p className="rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-800">
+                  {t('Demo: username "{user}" · password {password}', { user: SEED_SUPERADMIN.username, password: DEMO_SUPERVISOR_PASSWORD })}
+                </p>
+              )}
+              {error && <ErrorNote message={error} />}
+              {slow && <p className="text-center text-sm text-muted">{t('Waking up the server. The first sign-in can take up to a minute.')}</p>}
+              <Button size="lg" type="submit" loading={busy} className="mt-2">
+                {t('Sign in')}
+              </Button>
+              <Button size="lg" variant="ghost" type="button" onClick={() => go('start')}>
+                <ArrowLeft className="size-4" aria-hidden />
+                {t('Back')}
+              </Button>
+            </motion.form>
+          )}
+            {newPasswordForm}
+            <p className="mt-6 text-center text-xs text-muted">
+              <Link to="/privacy" className="underline">{t('Privacy policy')}</Link>
+            </p>
+          </div>
+          <Partners className="mt-8" />
+        </Page>
+      </div>
+    )
+  }
+
   return (
     // The outer box clips the circles to the screen; the column itself doesn't clip, so on a
     // laptop the circles spill past the column instead of being cut off at its edge.
@@ -370,7 +462,7 @@ export default function Login() {
                       className={cn(
                         'h-12 truncate rounded-2xl px-1 font-bold transition active:scale-[0.97]',
                         b.length > 6 ? 'col-span-2 text-sm' : 'text-[16px]',
-                        block === b ? 'bg-brand-500 text-ink shadow-md shadow-brand-500/25' : 'bg-white text-ink ring-1 ring-line hover:bg-brand-50',
+                        block === b ? 'bg-brand-500 text-on-brand shadow-md shadow-brand-500/25' : 'bg-white text-ink ring-1 ring-line hover:bg-brand-50',
                       )}
                     >
                       {b}
@@ -402,80 +494,7 @@ export default function Login() {
               </Button>
             </motion.form>
           )}
-          {mode === 'director' && (
-            <motion.form key="director" onSubmit={directorSubmit} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-8 space-y-3">
-              <div className="flex items-center gap-3 rounded-3xl bg-white p-4 ring-1 ring-line">
-                <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-700">
-                  <Shield className="size-5" aria-hidden />
-                </span>
-                <div>
-                  <h2 className="font-bold">{t('Superadmin sign-in')}</h2>
-                  <p className="text-sm text-muted">{t('Every hostel block: stats, students, supervisors and reports.')}</p>
-                </div>
-              </div>
-              <label className="block text-sm font-semibold" htmlFor="director-username">
-                {t('Username')}
-              </label>
-              <Input id="director-username" autoComplete="username" autoCapitalize="none" value={directorId} onChange={(e) => setDirectorId(e.target.value)} autoFocus />
-              <label className="block text-sm font-semibold" htmlFor="director-password">
-                {t('Password')}
-              </label>
-              <Input id="director-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-              {api.mode === 'mock' && (
-                <p className="rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-800">
-                  {t('Demo: username "{user}" · password {password}', { user: SEED_SUPERADMIN.username, password: DEMO_SUPERVISOR_PASSWORD })}
-                </p>
-              )}
-              {error && <ErrorNote message={error} />}
-              {slow && <p className="text-center text-sm text-muted">{t('Waking up the server. The first sign-in can take up to a minute.')}</p>}
-              <Button size="lg" type="submit" loading={busy} className="h-14">
-                {t('Sign in')}
-              </Button>
-              <Button size="lg" variant="ghost" type="button" onClick={() => go('start')}>
-                <ArrowLeft className="size-4" aria-hidden />
-                {t('Back')}
-              </Button>
-            </motion.form>
-          )}
-          {mode === 'newPassword' && pending && (
-            <motion.form key="newPassword" onSubmit={newPasswordSubmit} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-8 space-y-3">
-              <div className="flex items-center gap-3 rounded-3xl bg-white p-4 ring-1 ring-line">
-                <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-700">
-                  <KeyRound className="size-5" aria-hidden />
-                </span>
-                <div>
-                  <h2 className="font-bold">{t('Set your own password')}</h2>
-                  <p className="text-sm text-muted">{t('You signed in with a temporary password. Choose a new one to continue. You will use it from now on.')}</p>
-                </div>
-              </div>
-              <label className="block text-sm font-semibold" htmlFor="new-password">
-                {t('New password')}
-              </label>
-              <Input id="new-password" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoFocus />
-              <p className="text-xs text-muted">{t('At least 10 characters. Not your username, and not a common password.')}</p>
-              <label className="block text-sm font-semibold" htmlFor="new-password-2">
-                {t('Type it again')}
-              </label>
-              <Input id="new-password-2" type="password" autoComplete="new-password" value={newPassword2} onChange={(e) => setNewPassword2(e.target.value)} />
-              {error && <ErrorNote message={error} />}
-              <Button size="lg" type="submit" loading={busy} className="h-14">
-                {t('Save and sign in')}
-              </Button>
-              <Button
-                size="lg"
-                variant="ghost"
-                type="button"
-                onClick={() => {
-                  const back = pending.back
-                  setPending(null)
-                  go(back)
-                }}
-              >
-                <ArrowLeft className="size-4" aria-hidden />
-                {t('Back')}
-              </Button>
-            </motion.form>
-          )}
+          {newPasswordForm}
         </AnimatePresence>
 
         <p className="mt-8 text-center text-xs text-muted">

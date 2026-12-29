@@ -87,7 +87,7 @@ export default function ActivityPanel() {
           <SearchBox label={t('Search a person or block')} value={typed} onChange={setTyped} />
           <div role="group" aria-label={t('Show')} className="flex flex-wrap gap-2">
             {KINDS.map(([id, label]) => (
-              <button key={id} type="button" aria-pressed={kind === id} onClick={() => setKind(id)} className={cn('h-9 rounded-full px-3.5 text-sm font-semibold transition', kind === id ? 'bg-brand-500 text-ink' : 'bg-white ring-1 ring-line hover:bg-brand-50')}>
+              <button key={id} type="button" aria-pressed={kind === id} onClick={() => setKind(id)} className={cn('h-9 rounded-full px-3.5 text-sm font-semibold transition', kind === id ? 'bg-brand-500 text-on-brand' : 'bg-white ring-1 ring-line hover:bg-brand-50')}>
                 {t(label)}
               </button>
             ))}
