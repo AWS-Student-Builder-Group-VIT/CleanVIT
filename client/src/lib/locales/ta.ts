@@ -818,7 +818,6 @@ export const ta: Record<string, string> = {
   "Its only floor is {floor}.": "இதில் ஒரே தளம்: {floor}.",
   "This block has no room {room}. That floor has {first} to {last}.": "இந்த பிளாக்கில் அறை {room} இல்லை. அந்தத் தளத்தில் {first} முதல் {last} வரை உள்ளன.",
   "This block has no room {room}. {floors}": "இந்த பிளாக்கில் அறை {room} இல்லை. {floors}",
-  'You can cancel only until 2 hours before your slot.': 'உங்கள் நேரத்துக்கு 2 மணி நேரம் முன்பு வரை மட்டுமே ரத்து செய்ய முடியும்.',
   "101 is on floor 1": "101 தளம் 1 இல் உள்ளது",
   "101 is on the ground floor": "101 தரைத்தளத்தில் உள்ளது",
   "G01 is on the ground floor, 101 on floor 1": "G01 தரைத்தளத்தில், 101 தளம் 1 இல்",

@@ -85,16 +85,17 @@ describe('Assignment history: every assignment recorded, one active at a time', 
     expect((await history(id)).map((x) => x.status)).toEqual(['COMPLETED']);
   });
 
-  it('cancel (student or supervisor) marks it CANCELLED', async () => {
+  it('cancel by the supervisor marks it CANCELLED; the student can cancel only before anyone is assigned', async () => {
     const a = (await book()).json().id;
     await sup(a, 'assign', ramesh);
-    expect((await student(a, 'cancel', { reason: 'Going home' })).statusCode).toBe(200);
+    expect((await student(a, 'cancel', { reason: 'Going home' })).statusCode).toBe(409);
+    expect((await history(a)).map((x) => x.status)).toEqual(['ACTIVE']);
+    expect((await sup(a, 'cancel', { reason: 'Water off' })).statusCode).toBe(200);
     expect((await history(a)).map((x) => x.status)).toEqual(['CANCELLED']);
 
     const b = (await book()).json().id;
-    await sup(b, 'assign', suresh);
-    expect((await sup(b, 'cancel', { reason: 'Water off' })).statusCode).toBe(200);
-    expect((await history(b)).map((x) => x.status)).toEqual(['CANCELLED']);
+    expect((await student(b, 'cancel', { reason: 'Going home' })).statusCode).toBe(200);
+    expect(await history(b)).toEqual([]);
   });
 
   it("couldn't clean marks it FAILED", async () => {

@@ -68,15 +68,14 @@ describe('Reporting a room as not cleaned, and when a request can be cancelled',
   });
 
   it.each([
-    ['PENDING', 5, 409],
-    ['ASSIGNED', 5, 409],
-    ['ASSIGNED', 118, 409],
+    ['PENDING', 5, 200],
     ['PENDING', 180, 200],
-    ['ASSIGNED', 180, 200],
+    ['ASSIGNED', 5, 409],
+    ['ASSIGNED', 180, 409],
   ] as const)('%s, %i minutes before the slot: cancelling answers %i', async (status, minutes, answer) => {
     const r = await saved(status, slotIn(minutes));
     const res = await post(`/requests/${r.id}/cancel`, { reason: 'Going home' });
     expect(res.statusCode, res.body).toBe(answer);
-    if (answer === 409) expect(res.json().error.code).toBe('CANCEL_WINDOW_CLOSED');
+    if (answer === 409) expect(res.json().error.code).toBe('CANCEL_AFTER_ASSIGN');
   });
 });

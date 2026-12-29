@@ -818,7 +818,6 @@ export const hi: Record<string, string> = {
   "Its only floor is {floor}.": "इसकी एक ही मंज़िल है: {floor}।",
   "This block has no room {room}. That floor has {first} to {last}.": "इस ब्लॉक में कमरा {room} नहीं है। उस मंज़िल पर {first} से {last} तक कमरे हैं।",
   "This block has no room {room}. {floors}": "इस ब्लॉक में कमरा {room} नहीं है। {floors}",
-  'You can cancel only until 2 hours before your slot.': 'आप अपने स्लॉट से 2 घंटे पहले तक ही रद्द कर सकते हैं।',
   "101 is on floor 1": "101 मंज़िल 1 पर है",
   "101 is on the ground floor": "101 भूतल पर है",
   "G01 is on the ground floor, 101 on floor 1": "G01 भूतल पर है, 101 मंज़िल 1 पर",
