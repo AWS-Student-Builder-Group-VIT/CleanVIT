@@ -67,7 +67,7 @@ export function BlockNameInput({ hostel, name, onHostel, onName }: { hostel: Hos
     <span className="flex gap-2">
       <span role="group" aria-label={t('Hostel')} className="flex shrink-0 rounded-2xl bg-white p-1 ring-1 ring-line">
         {HOSTELS.map((h) => (
-          <button key={h} type="button" aria-pressed={hostel === h} onClick={() => onHostel(h)} className={cn('h-10 rounded-xl px-4 font-bold transition', hostel === h ? 'bg-ink text-white' : 'hover:bg-brand-50')}>
+          <button key={h} type="button" aria-pressed={hostel === h} onClick={() => onHostel(h)} className={cn('h-10 rounded-xl px-4 font-bold transition', hostel === h ? 'bg-brand-500 text-on-brand' : 'hover:bg-brand-50')}>
             {h}
           </button>
         ))}

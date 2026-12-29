@@ -33,6 +33,9 @@
   --color-brand-800: #7a4700;
   --color-brand-900: #4d2c00;
 
+  /* Text on a brand-500 fill. */
+  --color-on-brand: #161d26;
+
   --color-ink: #161d26;
   --color-muted: #545b64;
   --color-line: #e3e5e8;
@@ -42,6 +45,44 @@
   --color-aws-purple: #ad5cff;
   --color-aws-mint: #00e582;
   --color-aws-magenta: #ff57e9;
+}
+
+/* Shapes the Superadmin look changes. */
+:root {
+  --btn-radius: 9999px;
+  --btn-shadow: rgba(255, 153, 0, 0.55);
+  --sheet-radius: 32px;
+}
+
+/* The Superadmin's own look: burnt orange on warm cream, with smaller corners.
+   Put it on the outermost box of a screen; every part inside takes these values.
+   White text goes on this brand colour, so brand-400 (hover) is darker than brand-500 here. */
+.superadmin-look {
+  --color-brand-50: #ffeddf;
+  --color-brand-100: #ffdfc8;
+  --color-brand-200: #fbc8a4;
+  --color-brand-300: #f08a47;
+  --color-brand-400: #a5360a;
+  --color-brand-500: #c2410c;
+  --color-brand-600: #c2410c;
+  --color-brand-700: #b83c0a;
+  --color-brand-800: #b83c0a;
+  --color-brand-900: #6e2408;
+  --color-on-brand: #ffffff;
+
+  --color-ink: #33251d;
+  --color-muted: #76665b;
+  --color-line: #efe3d9;
+  --color-sand: #fffbf7;
+
+  --radius-xl: 8px;
+  --radius-2xl: 10px;
+  --radius-3xl: 14px;
+  --btn-radius: 10px;
+  --btn-shadow: transparent;
+  --sheet-radius: 20px;
+
+  color: var(--color-ink);
 }
 
 @layer base {

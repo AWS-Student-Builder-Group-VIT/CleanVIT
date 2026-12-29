@@ -17,7 +17,7 @@ export function BlockPicker({ className }: { className?: string }) {
       type="button"
       aria-pressed={on}
       onClick={() => setPicked(id)}
-      className={cn('h-9 shrink-0 rounded-full px-3.5 text-sm font-semibold transition', on ? 'bg-brand-500 text-ink' : 'bg-white text-ink ring-1 ring-line hover:bg-brand-50')}
+      className={cn('h-9 shrink-0 rounded-full px-3.5 text-sm font-semibold transition', on ? 'bg-brand-500 text-on-brand' : 'bg-white text-ink ring-1 ring-line hover:bg-brand-50')}
     >
       {label}
     </button>

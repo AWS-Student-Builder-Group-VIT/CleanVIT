@@ -45,7 +45,7 @@ export default function CampusSetup() {
       <Page className="min-w-0 px-5 pb-10 pt-safe md:px-10">
         <header className="flex flex-wrap items-center gap-3 pt-6 md:pt-10">
           <div className="min-w-0 flex-1">
-            <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{t('Campus setup')}</h1>
+            <h1 className="text-[26px] font-bold tracking-tight md:text-[32px]">{t('Campus setup')}</h1>
             <p className="text-sm text-muted">{t('Blocks, rooms, supervisors and students, all in one place.')}</p>
           </div>
           {tab === 'blocks' && (
@@ -55,17 +55,17 @@ export default function CampusSetup() {
             </Button>
           )}
         </header>
-        <nav aria-label={t('Campus setup')} className="-mx-5 mt-5 flex gap-2 overflow-x-auto px-5 py-1 md:mx-0 md:flex-wrap md:px-0">
+        <nav aria-label={t('Campus setup')} className="-mx-5 mt-4 flex gap-6 overflow-x-auto px-5 shadow-[inset_0_-1px_var(--color-line)] md:mx-0 md:px-0">
           {TABS.map(({ id, label }) => (
             <button
               key={id}
               type="button"
               aria-current={tab === id ? 'page' : undefined}
               onClick={() => setParams(id === 'blocks' ? {} : { tab: id })}
-              className={cn('h-10 shrink-0 rounded-full px-4 text-sm font-semibold transition', tab === id ? 'bg-ink text-white' : 'bg-white text-ink ring-1 ring-line hover:bg-brand-50')}
+              className={cn('h-11 shrink-0 border-b-2 text-sm transition', tab === id ? 'border-brand-500 font-bold text-ink' : 'border-transparent font-medium text-muted hover:text-ink')}
             >
               {t(label)}
-              {counts[id] !== undefined && <span className={cn('ml-1.5', tab === id ? 'text-white/70' : 'text-muted')}>{counts[id]}</span>}
+              {counts[id] !== undefined && <span className={'ml-1.5 tabular-nums'}>{counts[id]}</span>}
             </button>
           ))}
         </nav>
@@ -113,7 +113,7 @@ function Blocks({ campus }: { campus: Campus }) {
       {hostels.length > 1 && (
         <div role="group" aria-label={t('Hostel')} className="mb-4 flex gap-2">
           {(['', ...hostels] as const).map((h) => (
-            <button key={h} type="button" aria-pressed={hostel === h} onClick={() => setPicked(h)} className={cn('h-9 rounded-full px-3.5 text-sm font-semibold transition', hostel === h ? 'bg-brand-500 text-ink' : 'bg-white ring-1 ring-line hover:bg-brand-50')}>
+            <button key={h} type="button" aria-pressed={hostel === h} onClick={() => setPicked(h)} className={cn('h-9 rounded-full px-3.5 text-sm font-semibold transition', hostel === h ? 'bg-brand-500 text-on-brand' : 'bg-white ring-1 ring-line hover:bg-brand-50')}>
               {h || t('All')} <span className="font-normal">{open.filter((b) => !h || hostelOf(b.name) === h).length}</span>
             </button>
           ))}
@@ -259,7 +259,7 @@ function NameHostels({ blocks, onDone }: { blocks: CampusBlock[]; onDone: () => 
             </span>
             <span role="group" aria-label={t('Hostel of {name}', { name: b.name })} className="flex shrink-0 rounded-2xl bg-white p-1 ring-1 ring-line">
               {HOSTELS.map((h) => (
-                <button key={h} type="button" disabled={busy} aria-pressed={(picked[b.id] ?? 'MH') === h} onClick={() => setPicked((p) => ({ ...p, [b.id]: h }))} className={cn('h-9 rounded-xl px-4 font-bold transition', (picked[b.id] ?? 'MH') === h ? 'bg-ink text-white' : 'hover:bg-brand-50')}>
+                <button key={h} type="button" disabled={busy} aria-pressed={(picked[b.id] ?? 'MH') === h} onClick={() => setPicked((p) => ({ ...p, [b.id]: h }))} className={cn('h-9 rounded-xl px-4 font-bold transition', (picked[b.id] ?? 'MH') === h ? 'bg-brand-500 text-on-brand' : 'hover:bg-brand-50')}>
                   {h}
                 </button>
               ))}

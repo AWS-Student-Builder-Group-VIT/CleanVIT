@@ -147,27 +147,26 @@ export function DirectorLayout() {
   // Real accounts carry the person's name; skip it when it just repeats the title.
   const subtitle = name && name !== 'Superadmin' && name !== 'MH Director' ? `${t('Superadmin')} · ${name}` : t('Superadmin')
   const linkClass = ({ isActive }: { isActive: boolean }) =>
-    cn('flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold transition', isActive ? 'bg-brand-50 text-brand-800' : 'text-muted hover:bg-sand hover:text-ink')
+    cn('flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold transition', isActive ? 'bg-brand-50 text-brand-800' : 'font-medium text-ink hover:bg-sand')
 
   return (
-    <div className="min-h-dvh bg-sand md:grid md:grid-cols-[260px_minmax(0,1fr)]">
+    <div className="superadmin-look min-h-dvh bg-sand md:grid md:grid-cols-[260px_minmax(0,1fr)]">
       <aside className="sticky top-[var(--demo-bar,0px)] hidden h-[calc(100dvh-var(--demo-bar,0px))] flex-col overflow-y-auto border-r border-line bg-white p-5 md:flex">
         <div className="mb-8 flex items-center gap-3">
           <Logo className="size-9" />
           <div>
-            <div className="text-lg font-extrabold leading-tight">Clean<span className="text-brand-700">VIT</span></div>
+            <div className="text-lg font-extrabold leading-tight">CleanVIT</div>
             <div className="text-xs font-medium text-muted">{subtitle}</div>
           </div>
         </div>
         <nav className="flex flex-col gap-1" aria-label={t('Main')}>
-          {directorNav.map(({ to, label, icon: Icon, end }) => (
+          {directorNav.map(({ to, label, end }) => (
             <NavLink key={to} to={to} end={end} className={linkClass}>
-              <Icon className="size-5" aria-hidden />
               <span className="flex-1">{t(label)}</span>
             </NavLink>
           ))}
         </nav>
-        <LanguagePicker className="mt-auto mb-4 pt-6 [&_button]:px-2" />
+        <LanguagePicker split className="mt-auto mb-3 pt-6" />
         <button onClick={signOut} className="flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold text-muted hover:bg-sand hover:text-ink">
           <LogOut className="size-5" aria-hidden />
           {t('Sign out')}
@@ -175,29 +174,29 @@ export function DirectorLayout() {
       </aside>
       <div className="min-w-0">
         {/* Phone: name, sign out and language scroll away; the section tabs stay pinned. */}
-        <div className="rounded-b-3xl bg-ink px-5 pb-4 pt-safe text-white md:hidden">
+        <div className="bg-brand-50 px-5 pb-4 pt-safe md:hidden">
           <div className="flex items-center justify-between gap-2 pt-4">
             <div className="flex min-w-0 items-center gap-2.5">
               <Logo className="size-8 shrink-0" />
               <div className="min-w-0">
-                <div className="text-xs font-medium text-white/60">CleanVIT</div>
+                <div className="text-xs font-medium text-muted">CleanVIT</div>
                 <div className="truncate font-bold leading-tight">{subtitle}</div>
               </div>
             </div>
-            <button onClick={signOut} aria-label={t('Sign out')} className="grid size-10 shrink-0 place-items-center rounded-full bg-white/10 text-white/80 ring-1 ring-white/15">
+            <button onClick={signOut} aria-label={t('Sign out')} className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-muted ring-1 ring-line">
               <LogOut className="size-5" />
             </button>
           </div>
-          <LanguagePicker className="mt-3 [&>svg]:text-white/70" />
+          <LanguagePicker split className="mt-3" />
         </div>
-        <nav className="sticky top-[var(--demo-bar,0px)] z-30 mt-2 flex gap-2 overflow-x-auto border-b border-line bg-sand/95 px-5 py-3 backdrop-blur md:hidden" aria-label={t('Main')}>
+        <nav className="sticky top-[var(--demo-bar,0px)] z-30 flex gap-2 overflow-x-auto border-b border-line bg-sand/95 px-5 py-3 backdrop-blur md:hidden" aria-label={t('Main')}>
           {directorNav.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
               end={end}
               className={({ isActive }) =>
-                cn('flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold ring-1 transition', isActive ? 'bg-brand-500 text-ink ring-brand-500' : 'bg-white text-ink ring-line')
+                cn('flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold ring-1 transition', isActive ? 'bg-brand-500 text-on-brand ring-brand-500' : 'bg-white text-ink ring-line')
               }
             >
               <Icon className="size-4" aria-hidden />

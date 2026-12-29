@@ -4,13 +4,13 @@ import { cn, sharePercents } from '@/lib/utils'
 
 /** One colour per meaning, the same in every chart. Checked for colour-blind readers in the order used. */
 export const CHART = {
-  cleaned: '#009e73',
-  open: '#ff9900',
-  failed: '#c4314b',
-  cancelled: '#8a929c',
-  ink: '#161d26',
-  line: '#e3e5e8',
-  muted: '#545b64',
+  cleaned: '#0e8a66',
+  open: '#f59e0b',
+  failed: '#a81c38',
+  cancelled: '#a89f97',
+  ink: '#33251d',
+  line: '#efe3d9',
+  muted: '#76665b',
 }
 
 export interface Slice {

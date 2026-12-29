@@ -227,7 +227,7 @@ function Source({ title, hint, name, busy, onFiles, onBlank }: { title: string; 
         <Download className="size-4" aria-hidden />
         {t('Blank sheet')}
       </Button>
-      <label className={cn('flex h-9 cursor-pointer items-center justify-center gap-2 rounded-full bg-brand-500 px-4 text-sm font-semibold text-ink focus-within:ring-2 focus-within:ring-ink hover:bg-brand-400', busy && 'pointer-events-none opacity-60')}>
+      <label className={cn('flex h-9 cursor-pointer items-center justify-center gap-2 rounded-[var(--btn-radius)] bg-brand-500 px-4 text-sm font-semibold text-on-brand focus-within:ring-2 focus-within:ring-ink hover:bg-brand-400', busy && 'pointer-events-none opacity-60')}>
         <Upload className="size-4" aria-hidden />
         {t('Pick file')}
         <input type="file" multiple accept=".xlsx,.csv,.txt,.xls" className="sr-only" aria-label={`${t('Pick file')}: ${name}`} disabled={busy} onChange={pick} />

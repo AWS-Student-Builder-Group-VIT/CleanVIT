@@ -3,12 +3,12 @@ import { LANGUAGES, t, useLang } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 /** English / हिन्दी / தமிழ் switch. Each name is written in its own script so anyone can find theirs. */
-export function LanguagePicker({ className }: { className?: string }) {
+export function LanguagePicker({ className, split }: { className?: string; /** Three separate buttons instead of one pill. */ split?: boolean }) {
   const { lang, setLang } = useLang()
   return (
     <div className={cn('flex items-center gap-2', className)}>
-      <Languages className="size-4 shrink-0 text-muted" aria-hidden />
-      <div role="group" aria-label={t('Language')} className="flex gap-1 rounded-full bg-white p-1 ring-1 ring-line">
+      {!split && <Languages className="size-4 shrink-0 text-muted" aria-hidden />}
+      <div role="group" aria-label={t('Language')} className={cn('flex', split ? 'gap-2' : 'gap-1 rounded-full bg-white p-1 ring-1 ring-line')}>
         {LANGUAGES.map((l) => (
           <button
             key={l.code}
@@ -18,8 +18,9 @@ export function LanguagePicker({ className }: { className?: string }) {
             aria-label={l.code === 'en' ? l.label : `${l.label} (${l.english})`}
             onClick={() => setLang(l.code)}
             className={cn(
-              'h-8 rounded-full px-3 text-sm font-semibold transition',
-              lang === l.code ? 'bg-brand-500 text-ink' : 'text-muted hover:text-ink',
+              'px-3 text-sm font-semibold transition',
+              split ? 'h-9 rounded-xl' : 'h-8 rounded-full',
+              lang === l.code ? 'bg-brand-500 text-on-brand' : split ? 'bg-white ring-1 ring-line hover:bg-brand-50' : 'text-muted hover:text-ink',
             )}
           >
             {l.label}

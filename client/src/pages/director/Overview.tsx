@@ -35,10 +35,10 @@ export default function Overview() {
     <Page className="min-w-0 px-5 pb-10 pt-safe md:px-10">
       <header className="flex flex-wrap items-center gap-3 pt-6 md:pt-10">
         <div className="min-w-0 flex-1">
-          <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{t('Overview')}</h1>
+          <h1 className="text-[26px] font-bold tracking-tight md:text-[32px]">{t('Overview')}</h1>
           <p className="text-sm text-muted">{t('How cleaning is going, at a glance.')}</p>
         </div>
-        <Button size="sm" variant="secondary" className="w-auto" onClick={() => setExcelOpen(true)}>
+        <Button size="sm" variant="secondary" className="w-auto rounded-full" onClick={() => setExcelOpen(true)}>
           <FileSpreadsheet className="size-4" aria-hidden />
           {t('Download Excel')}
         </Button>
@@ -110,7 +110,7 @@ const statusSlices = (b: Totals): Slice[] => [
 ]
 
 const KINDS: [category: string, color: string][] = [
-  ['Room Cleaning', '#ff9900'],
+  ['Room Cleaning', '#f59e0b'],
   ['Dustbin Cleaning', '#2a78d6'],
   ['Corridor Cleaning', '#1baf7a'],
   ['Washroom', '#4a3aa7'],
@@ -125,10 +125,10 @@ const kindSlices = (ops: OperationsAnalytics): Slice[] => {
 const timeSlices = (byHour: number[]): Slice[] => {
   const between = (from: number, to: number) => byHour.slice(from, to).reduce((a, b) => a + b, 0)
   return [
-    { label: t('Morning'), note: t('5 am to 12 pm'), value: between(5, 12), color: '#84b9f3' },
-    { label: t('Afternoon'), note: t('12 to 5 pm'), value: between(12, 17), color: '#519ced' },
-    { label: t('Evening'), note: t('5 to 9 pm'), value: between(17, 21), color: '#2370cd' },
-    { label: t('Night'), note: t('9 pm to 5 am'), value: between(21, 24) + between(0, 5), color: '#0e3d7e' },
+    { label: t('Morning'), note: t('5 am to 12 pm'), value: between(5, 12), color: '#fbc8a4' },
+    { label: t('Afternoon'), note: t('12 to 5 pm'), value: between(12, 17), color: '#f08a47' },
+    { label: t('Evening'), note: t('5 to 9 pm'), value: between(17, 21), color: '#c2410c' },
+    { label: t('Night'), note: t('9 pm to 5 am'), value: between(21, 24) + between(0, 5), color: '#6e2408' },
   ]
 }
 
