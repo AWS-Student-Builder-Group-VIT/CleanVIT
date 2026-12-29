@@ -1,6 +1,8 @@
 // A tiny Excel (.xlsx) writer: enough for a report with bold headers, dates, column widths,
-// a frozen header row and filters. An .xlsx file is a zip of XML files; this stores them
+// a frozen header row and filters, plus designed pages with charts (lib/xlsxCharts.ts). An .xlsx file is a zip of XML files; this stores them
 // uncompressed, which keeps the code short and needs no extra package.
+
+import { chartXml, drawingXml, esc, type Chart } from '@/lib/xlsxCharts'
 
 export type Cell = string | number | Date | null | undefined
 
@@ -10,22 +12,39 @@ export interface Sheet {
   rows: Cell[][]
   /** Add Excel's filter buttons to the header row. */
   filter?: boolean
+  /** Kept out of sight, e.g. the numbers behind charts. Excel's Unhide shows it. */
+  hidden?: boolean
 }
+
+/** A sheet laid out like a page: coloured rows, big numbers and charts instead of one plain table. */
+export interface DesignedSheet {
+  designed: true
+  name: string
+  widths: number[]
+  /** Last column that is part of the page, counted from 0. */
+  lastCol: number
+  rows: DesignedRow[]
+  charts: Chart[]
+}
+
+export interface DesignedRow {
+  /** In points. */
+  height: number
+  fill?: 'banner'
+  /** By column, counted from 0. */
+  cells?: Record<number, { value: string | number; look: Look; /** A coloured dot before the text. */ dot?: string }>
+}
+
+export type Look = 'title' | 'subtitle' | 'heading' | 'cardLabel' | 'cardValue' | 'cardNote' | 'cardNoteOnPage'
+
+export type AnySheet = Sheet | DesignedSheet
+const isDesigned = (s: AnySheet): s is DesignedSheet => 'designed' in s
 
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 // Cell styles (index into cellXfs below): plain, bold header, date-time, wrapped text.
 const STYLE = { plain: 0, header: 1, date: 2, wrap: 3 } as const
-
-const esc = (s: string) =>
-  s
-    // Characters XML 1.0 does not allow.
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
+const LOOK = { page: 4, banner: 5, title: 6, subtitle: 7, heading: 8, cardLabel: 9, cardValue: 10, cardNote: 11, cardNoteOnPage: 12 } as const
 
 const colName = (i: number) => {
   let s = ''
@@ -63,32 +82,98 @@ function sheetXml(sheet: Sheet): string {
   )
 }
 
+function designedXml(sheet: DesignedSheet, first: boolean): string {
+  const rows = sheet.rows.map((row, r) => {
+    const style = LOOK[row.fill ?? 'page']
+    const cells = Object.entries(row.cells ?? {}).map(([col, { value, look, dot }]) => {
+      const ref = `${colName(Number(col))}${r + 1}`
+      if (!dot) return cellXml(value, ref, LOOK[look]) || `<c r="${ref}" s="${LOOK[look]}"/>`
+      const font = (color: string) => `<rPr><sz val="11"/><color rgb="FF${color.replace('#', '').toUpperCase()}"/><rFont val="Calibri"/></rPr>`
+      return `<c r="${ref}" s="${LOOK[look]}" t="inlineStr"><is><r>${font(dot)}<t xml:space="preserve">● </t></r><r>${font('#76665B')}<t xml:space="preserve">${esc(String(value))}</t></r></is></c>`
+    })
+    return `<row r="${r + 1}" ht="${row.height}" customHeight="1" s="${style}" customFormat="1">${cells.join('')}</row>`
+  })
+  const n = sheet.widths.length
+  const cols =
+    sheet.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" style="${LOOK.page}" customWidth="1"/>`).join('') +
+    `<col min="${n + 1}" max="16384" width="9" style="${LOOK.page}" customWidth="1"/>`
+  return (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+    '<sheetPr><tabColor rgb="FFC2410C"/><pageSetUpPr fitToPage="1"/></sheetPr>' +
+    `<sheetViews><sheetView showGridLines="0"${first ? ' tabSelected="1"' : ''} workbookViewId="0"/></sheetViews>` +
+    `<cols>${cols}</cols><sheetData>${rows.join('')}</sheetData>` +
+    // Prints on one page.
+    '<printOptions horizontalCentered="1"/><pageMargins left="0.3" right="0.3" top="0.3" bottom="0.3" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="1"/>' +
+    (sheet.charts.length ? '<drawing r:id="rId1"/>' : '') +
+    '</worksheet>'
+  )
+}
+
 const STYLES =
   '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
   '<numFmts count="1"><numFmt numFmtId="164" formatCode="dd mmm yyyy, hh:mm"/></numFmts>' +
-  '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
-  '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+  '<fonts count="8"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font>' +
+  // 2 title, 3 subtitle, 4 heading, 5 card label, 6 card number, 7 small note
+  '<font><b/><sz val="22"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' +
+  '<font><sz val="12"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' +
+  '<font><b/><sz val="14"/><color rgb="FF33251D"/><name val="Calibri"/></font>' +
+  '<font><sz val="11"/><color rgb="FF76665B"/><name val="Calibri"/></font>' +
+  '<font><b/><sz val="26"/><color rgb="FF33251D"/><name val="Calibri"/></font>' +
+  '<font><sz val="10"/><color rgb="FF76665B"/><name val="Calibri"/></font></fonts>' +
+  '<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+  // 2 page, 3 banner, 4 card
+  ['FFFFF7F0', 'FFC2410C', 'FFFFFFFF'].map((c) => `<fill><patternFill patternType="solid"><fgColor rgb="${c}"/><bgColor indexed="64"/></patternFill></fill>`).join('') +
+  '</fills>' +
   '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
   '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-  '<cellXfs count="4">' +
+  '<cellXfs count="13">' +
   '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
   '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
   '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
   '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>' +
+  // In the order of LOOK: [font, fill, number format, indent, vertical]. Text on cards shrinks to fit, as Tamil is long.
+  (
+    [
+      [0, 2, 0, 0, 'center'],
+      [0, 3, 0, 0, 'center'],
+      [2, 3, 0, 0, 'center'],
+      [3, 3, 0, 0, 'center'],
+      [4, 2, 0, 0, 'center'],
+      [5, 4, 0, 1, 'bottom'],
+      [6, 4, 3, 1, 'center'],
+      [7, 4, 0, 1, 'top'],
+      [7, 2, 0, 0, 'center'],
+    ] as const
+  )
+    .map(([font, fill, num, indent, vertical]) => `<xf numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left" vertical="${vertical}" indent="${indent}"${indent ? ' shrinkToFit="1"' : ''}/></xf>`)
+    .join('') +
   '</cellXfs>' +
   '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
   '</styleSheet>'
 
-function workbookFiles(sheets: Sheet[]): [string, string][] {
+const RELS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+const relsXml = (rels: [type: string, target: string][]) =>
+  '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+  rels.map(([type, target], i) => `<Relationship Id="rId${i + 1}" Type="${RELS}/${type}" Target="${target}"/>`).join('') +
+  '</Relationships>'
+
+function workbookFiles(sheets: AnySheet[]): [string, string][] {
   const names = sheets.map((s, i) => sheetName(s.name, i))
-  const filters = sheets
-    .map((s, i) =>
-      s.filter
-        ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${names[i]!.replace(/'/g, "''")}'!$A$1:$${colName(Math.max(0, s.columns.length - 1))}$${s.rows.length + 1}</definedName>`
-        : '',
-    )
+  const quoted = (i: number) => `'${esc(names[i]!.replace(/'/g, "''"))}'`
+  const defined = sheets
+    .map((s, i) => {
+      if (isDesigned(s)) return `<definedName name="_xlnm.Print_Area" localSheetId="${i}">${quoted(i)}!$A$1:$${colName(s.lastCol)}$${s.rows.length}</definedName>`
+      return s.filter
+        ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${quoted(i)}!$A$1:$${colName(Math.max(0, s.columns.length - 1))}$${s.rows.length + 1}</definedName>`
+        : ''
+    })
     .join('')
+  // Drawing d belongs to one designed sheet; charts are numbered through the whole file.
+  const drawings = sheets.flatMap((s, i) => (isDesigned(s) && s.charts.length ? [{ sheet: i + 1, charts: s.charts }] : []))
+  const charts = drawings.flatMap((d) => d.charts)
+  let chartNo = 0
   return [
     [
       '[Content_Types].xml',
@@ -99,6 +184,8 @@ function workbookFiles(sheets: Sheet[]): [string, string][] {
         '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
         '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') +
+        drawings.map((_, d) => `<Override PartName="/xl/drawings/drawing${d + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join('') +
+        charts.map((_, c) => `<Override PartName="/xl/charts/chart${c + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join('') +
         '</Types>',
     ],
     [
@@ -112,8 +199,8 @@ function workbookFiles(sheets: Sheet[]): [string, string][] {
       'xl/workbook.xml',
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-        `<sheets>${names.map((n, i) => `<sheet name="${esc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>` +
-        (filters ? `<definedNames>${filters}</definedNames>` : '') +
+        `<sheets>${names.map((n, i) => `<sheet name="${esc(n)}" sheetId="${i + 1}"${'hidden' in sheets[i]! && sheets[i].hidden ? ' state="hidden"' : ''} r:id="rId${i + 1}"/>`).join('')}</sheets>` +
+        (defined ? `<definedNames>${defined}</definedNames>` : '') +
         '</workbook>',
     ],
     [
@@ -125,7 +212,13 @@ function workbookFiles(sheets: Sheet[]): [string, string][] {
         '</Relationships>',
     ],
     ['xl/styles.xml', STYLES],
-    ...sheets.map((s, i): [string, string] => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s)]),
+    ...sheets.map((s, i): [string, string] => [`xl/worksheets/sheet${i + 1}.xml`, isDesigned(s) ? designedXml(s, i === 0) : sheetXml(s)]),
+    ...drawings.flatMap((d, n): [string, string][] => [
+      [`xl/worksheets/_rels/sheet${d.sheet}.xml.rels`, relsXml([['drawing', `../drawings/drawing${n + 1}.xml`]])],
+      [`xl/drawings/drawing${n + 1}.xml`, drawingXml(d.charts)],
+      [`xl/drawings/_rels/drawing${n + 1}.xml.rels`, relsXml(d.charts.map(() => ['chart', `../charts/chart${++chartNo}.xml`]))],
+    ]),
+    ...charts.map((c, i): [string, string] => [`xl/charts/chart${i + 1}.xml`, chartXml(c)]),
   ]
 }
 
@@ -208,13 +301,13 @@ function zip(files: [string, Uint8Array][]): Uint8Array {
 }
 
 /** The .xlsx file's bytes. */
-export function xlsxBytes(sheets: Sheet[]): Uint8Array {
+export function xlsxBytes(sheets: AnySheet[]): Uint8Array {
   const enc = new TextEncoder()
   return zip(workbookFiles(sheets).map(([name, xml]) => [name, enc.encode(xml)]))
 }
 
 /** Builds the workbook and starts the download in the browser. */
-export function downloadXlsx(fileName: string, sheets: Sheet[]) {
+export function downloadXlsx(fileName: string, sheets: AnySheet[]) {
   const blob = new Blob([xlsxBytes(sheets) as BlobPart], { type: XLSX_TYPE })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
