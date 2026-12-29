@@ -173,7 +173,7 @@ describe('Year end', () => {
     const made = await call('POST', '/requests', me, { serviceType: 'ROOM_CLEANING' });
     expect(made.statusCode, made.body).toBe(201);
     expect((await call('GET', '/requests', me)).json().total).toBe(1);
-    expect((await call('GET', '/requests/room-usage', me)).json().used).toBe(1);
+    expect((await call('GET', '/requests/room-usage', me)).json().used).toBe(0); // booked, not cleaned yet
   });
 
   it('removes nothing when the number is wrong, there is nobody, or it is not the Superadmin', async () => {

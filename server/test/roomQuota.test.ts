@@ -41,7 +41,7 @@ describe('Room cleaning: 3 a week, so 156 a year per room', () => {
   });
 
   /** Past requests for the room, closed, created this year (or `at`). */
-  const past = (n: number, data: { status?: 'CLEANING_DONE' | 'CANCELLED'; serviceType?: 'ROOM_CLEANING' | 'DUSTBIN_CLEANING'; at?: Date } = {}) =>
+  const past = (n: number, data: { status?: 'CLEANING_DONE' | 'CANCELLED' | 'PENDING' | 'ASSIGNED' | 'COULD_NOT_COMPLETE' | 'UNCONFIRMED'; serviceType?: 'ROOM_CLEANING' | 'DUSTBIN_CLEANING'; at?: Date } = {}) =>
     prisma.request.createMany({
       data: Array.from({ length: n }, () => ({
         createdById: studentId,
@@ -68,12 +68,15 @@ describe('Room cleaning: 3 a week, so 156 a year per room', () => {
     expect(YEARLY_ROOM_CLEANING_LIMIT).toBe(156);
   });
 
-  it('counts this year’s room cleanings, not cancelled ones, dustbins, or last year', async () => {
+  it('counts only this year’s completed room cleanings, not dustbins or last year', async () => {
     await past(10);
-    await past(4, { status: 'CANCELLED' });
+    for (const status of ['CANCELLED', 'COULD_NOT_COMPLETE', 'UNCONFIRMED', 'PENDING'] as const) await past(1, { status });
     await past(3, { serviceType: 'DUSTBIN_CLEANING' });
     await past(5, { at: new Date(istYear().start.getTime() - 86_400_000) });
     expect(await usage()).toEqual({ year: istYear().year, used: 10, limit: 156 });
+    // Only one request can be open at a time, so check the other open status on the same row.
+    await prisma.request.updateMany({ where: { roomId, status: 'PENDING' }, data: { status: 'ASSIGNED' } });
+    expect((await usage()).used).toBe(10);
   });
 
   it('allows the 156th, then refuses the 157th; dustbin cleaning is still allowed', async () => {
@@ -95,6 +98,6 @@ describe('Room cleaning: 3 a week, so 156 a year per room', () => {
     const supervisor = await createStaff(prisma, { role: 'SUPERVISOR', username: 'supquota', blockId });
     const supAuth = (await authHeadersForUser(prisma, supervisor.id)).authorization;
     const detail = await app.inject({ method: 'GET', url: `/supervisor/requests/${created.json().id}`, headers: { authorization: supAuth } });
-    expect(detail.json().roomUsage).toEqual({ year: istYear().year, used: 8, limit: 156 });
+    expect(detail.json().roomUsage).toEqual({ year: istYear().year, used: 7, limit: 156 }); // the open one is not counted
   });
 });
