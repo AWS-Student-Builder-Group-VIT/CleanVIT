@@ -8,7 +8,7 @@ import { DIRECTOR_ROLES, inHostel } from '../../guards/blockScope.js';
 import { requireRole } from '../../guards/requireRole.js';
 import { blindIndex, decrypt, encrypt } from '../../lib/crypto.js';
 import { Errors } from '../../lib/errors.js';
-import { check, nameProblem, regNoProblem } from '../../lib/limits.js';
+import { check, nameProblem, regNoInName, regNoProblem } from '../../lib/limits.js';
 import { paginationQuerySchema, toSkipTake } from '../../lib/pagination.js';
 import { generateTemporaryPassword, hashPassword } from '../../lib/password.js';
 import { revokeAllUserSessions } from '../../lib/session.js';
@@ -75,7 +75,8 @@ export function registerSuperadminDirectoryRoutes(
           (await prisma.studentProfile.findUnique({ where: { regNoHash: hash }, select: { userId: true } }))?.userId)
         : undefined;
       // Otherwise a search with a number in it means a room, anything else a name.
-      const byRoom = !!q && !exact && noRoom !== 'true' && /\d/.test(q);
+      // A whole reg no that isn't saved yet can still be found in the student's Google name.
+      const byRoom = !!q && !exact && noRoom !== 'true' && /\d/.test(q) && !regNoInName(q);
       const room = {
         ...(blockId ? { blockId } : hostel ? { block: inHostel(hostel) } : {}),
         ...(byRoom ? { number: { contains: q, mode: 'insensitive' as const } } : {}),
@@ -477,7 +478,7 @@ export function registerSuperadminDirectoryRoutes(
         items: rows.map((u) => ({
           name: u.name,
           email: safeDecrypt(u.emailEnc),
-          regNo: safeDecrypt(u.profile?.regNoEnc ?? null),
+          regNo: safeDecrypt(u.profile?.regNoEnc ?? null) ?? regNoInName(u.name),
           blockName: u.profile?.room.block.name ?? null,
           roomNumber: u.profile?.room.number ?? null,
           isActive: u.isActive,

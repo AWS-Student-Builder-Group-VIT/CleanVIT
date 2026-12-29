@@ -1,3 +1,4 @@
+import { saveRegNoFromName } from '../../lib/regNo.js';
 import { asSystem } from '../../lib/rls.js';
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
@@ -50,6 +51,9 @@ export function registerMeRoutes(app: FastifyInstance, prisma: PrismaClient): vo
     async (request) => {
       const session = requireAuth(request);
       const { user } = session;
+      // Also here, so students who stay signed in get theirs saved the next time they open the app.
+      const savedNow =
+        user.role === 'STUDENT' && user.profile && !user.profile.regNoEnc ? await saveRegNoFromName(prisma, user.id, user.name) : null;
       return {
         id: user.id,
         role: user.role,
@@ -62,7 +66,7 @@ export function registerMeRoutes(app: FastifyInstance, prisma: PrismaClient): vo
         blocks: user.blocks,
         profile: user.profile && {
           ...user.profile,
-          regNo: user.profile.regNoEnc ? decrypt(user.profile.regNoEnc) : null,
+          regNo: user.profile.regNoEnc ? decrypt(user.profile.regNoEnc) : savedNow,
         },
       };
     },
