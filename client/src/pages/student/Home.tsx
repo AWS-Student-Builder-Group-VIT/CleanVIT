@@ -113,7 +113,7 @@ export default function Home() {
 
       <NotifyCard who="student" className="mb-4" />
 
-      {data && !active && user.profileStatus !== 'PENDING_APPROVAL' && <CleanNudge lastAt={data[0]?.createdAt} />}
+      {data && !active && user.profileStatus !== 'PENDING_APPROVAL' && <CleanNudge requests={data} />}
 
       {roomUsage && (
         <Card className="mb-4">
