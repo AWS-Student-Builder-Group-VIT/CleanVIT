@@ -3,6 +3,7 @@ import nodemailer, { type Transporter } from 'nodemailer';
 import type { PrismaClient, ServiceType } from '@prisma/client';
 import type { FastifyBaseLogger } from 'fastify';
 import { getEnv } from '../../config/env.js';
+import { supervisorsOfBlock } from '../../guards/blockScope.js';
 import { blindIndex, decrypt } from '../../lib/crypto.js';
 import type { NotificationEvent, NotificationPayload, Notifier } from './notifier.js';
 
@@ -347,7 +348,7 @@ export class EmailNotifier implements Notifier {
 
     if (event === 'report-uncleaned' && req.blockId) {
       const supervisors = await this.prisma.user.findMany({
-        where: { role: 'SUPERVISOR', blockId: req.blockId, isActive: true },
+        where: supervisorsOfBlock(req.blockId),
         select: { emailEnc: true },
       });
       for (const s of supervisors) {

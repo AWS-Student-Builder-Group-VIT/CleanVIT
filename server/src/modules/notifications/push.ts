@@ -2,11 +2,12 @@ import { MOVED_REASON, NOT_DONE_REASON } from '../requests/stateMachine.js';
 import { asSystem } from '../../lib/rls.js';
 import { floorLabel } from '../requests/allocation.js';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import webpush from 'web-push';
 import { z } from 'zod';
 import { getEnv } from '../../config/env.js';
+import { supervisorsOfBlock } from '../../guards/blockScope.js';
 import { requireAuth } from '../../guards/requireAuth.js';
 import { ConsoleNotifier, type NotificationEvent, type NotificationPayload, type Notifier } from './notifier.js';
 
@@ -244,7 +245,7 @@ export class PushNotifier implements Notifier {
         const where =
           audience === 'student'
             ? { userId: req.createdById! }
-            : { user: { role: 'SUPERVISOR' as const, blockId: blockId!, isActive: true } };
+            : { user: supervisorsOfBlock(blockId!) };
         sends.push(this.sendTo(where, (lang) => renderMessage(step.key, lang, vars, { id: req.id, audience }, step.body)));
       }
       await Promise.all(sends);
@@ -255,7 +256,7 @@ export class PushNotifier implements Notifier {
   }
 
   private async sendTo(
-    where: { userId: string } | { user: { role: 'SUPERVISOR'; blockId: string; isActive: boolean } },
+    where: Prisma.PushSubscriptionWhereInput,
     message: (lang: Lang) => PushMessage,
   ): Promise<void> {
     const subs = await this.prisma.pushSubscription.findMany({

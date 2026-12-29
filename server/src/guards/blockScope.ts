@@ -6,6 +6,14 @@ import type { Hostel } from '../modules/blocks/campus.js';
 /** Blocks of the men's or ladies' hostel, told by the start of their name. */
 export const inHostel = (hostel: Hostel) => ({ name: { startsWith: `${hostel} ` } });
 
+/** Active supervisors of a block, whether it is their main block or an extra one. */
+export const supervisorsOfBlock = (blockId: string) =>
+  ({
+    role: 'SUPERVISOR',
+    isActive: true,
+    OR: [{ blockId }, { supervisorBlocks: { some: { blockId } } }],
+  }) satisfies Prisma.UserWhereInput;
+
 export function getSupervisorBlockIds(session: ValidatedSession): string[] {
   if (session.user.role !== 'SUPERVISOR') {
     throw Errors.notFound();
