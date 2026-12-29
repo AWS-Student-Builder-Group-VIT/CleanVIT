@@ -77,6 +77,13 @@ export function parseFloor(raw: string): number | null {
   return /^\d{1,2}$/.test(text) ? Number(text) : null
 }
 
+/** "2 to 4", "G-2" or just "3": the floors someone works on. Null when it isn't that. */
+export function parseFloors(raw: string): { minFloor: number; maxFloor: number } | null {
+  const [from = '', to = from, more] = raw.replace(/floors?/gi, '').split(/-|–|\bto\b/i)
+  const [minFloor, maxFloor] = [parseFloor(from), parseFloor(to)]
+  return more === undefined && minFloor !== null && maxFloor !== null && minFloor <= maxFloor ? { minFloor, maxFloor } : null
+}
+
 export interface SavedRoom {
   number: string
   floor: number

@@ -20,7 +20,8 @@ import { Button, Logo, Page, Spinner, StatusPill } from '@/components/ui'
 const empty: Record<TabStatus, { title: string; body: string }> = {
   PENDING: { title: 'All caught up', body: 'New requests from your block appear here straight away.' },
   ASSIGNED: { title: 'Nothing in progress', body: 'Requests move here after you mark them assigned.' },
-  DONE: { title: 'No closed requests yet', body: 'Requests land here once the student confirms, cancels, or you mark one as not cleaned.' },
+  DONE: { title: 'No closed requests yet', body: 'Requests land here once the student confirms or you mark one as not cleaned.' },
+  CANCELLED: { title: 'Nothing cancelled', body: 'Cancelled requests are listed here with the reason.' },
 }
 
 function Row({ r, now }: { r: CleaningRequest; now: number }) {
@@ -72,7 +73,13 @@ function Row({ r, now }: { r: CleaningRequest; now: number }) {
             </div>
           </div>
         </div>
-        {(r.note || r.closeReason) && (
+        {r.status === 'CANCELLED' ? (
+          r.closeReason && (
+            <p className="mt-2 text-sm text-ink/80">
+              <span className="font-semibold">{t('Reason')}:</span> {t(r.closeReason)}
+            </p>
+          )
+        ) : (r.note || r.closeReason) && (
           <p className="mt-2 line-clamp-2 text-sm text-ink/80">
             {r.note && `"${r.note}"`}
             {r.note && r.closeReason && ' · '}
@@ -167,7 +174,7 @@ export default function Dashboard() {
     tab === 'DONE'
       ? [
           { title: 'Cleaned', items: data?.filter((r) => isCleaned(r.status)) ?? [] },
-          { title: 'Not cleaned or cancelled', items: data?.filter((r) => !isCleaned(r.status)) ?? [] },
+          { title: 'Not cleaned', items: data?.filter((r) => !isCleaned(r.status)) ?? [] },
         ].filter((g) => g.items.length > 0)
       : [{ title: '', items: data ?? [] }]
   const now = useNow()
@@ -201,19 +208,19 @@ export default function Dashboard() {
       <LanguagePicker className="mt-4 md:hidden" />
       <NotifySwitch className="mt-3 rounded-2xl bg-white px-4 py-1 ring-1 ring-line md:hidden" />
 
-      <div className="mt-6 grid grid-cols-3 gap-2 md:mt-10 md:max-w-xl">
+      <div className="mt-6 grid grid-cols-4 gap-2 md:mt-10 md:max-w-2xl">
         {supervisorTabs.map(({ status, label }) => (
           <Link
             key={status}
             to={`/supervisor?tab=${status.toLowerCase()}`}
             className={cn(
-              'rounded-3xl p-3 ring-1 transition md:p-4',
-              status === 'PENDING' ? 'bg-sky-50 text-sky-800 ring-sky-200' : status === 'ASSIGNED' ? 'bg-purple-50 text-purple-800 ring-purple-200' : 'bg-emerald-50 text-emerald-800 ring-emerald-200',
+              'min-w-0 rounded-2xl px-2 py-3 text-center ring-1 transition md:rounded-3xl md:p-4 md:text-left',
+              status === 'PENDING' ? 'bg-sky-50 text-sky-800 ring-sky-200' : status === 'ASSIGNED' ? 'bg-purple-50 text-purple-800 ring-purple-200' : status === 'DONE' ? 'bg-emerald-50 text-emerald-800 ring-emerald-200' : 'bg-stone-100 text-stone-700 ring-stone-300',
               tab === status ? 'ring-2' : 'opacity-80 hover:opacity-100',
             )}
           >
             <div className="text-2xl font-extrabold tabular-nums md:text-3xl">{counts[status]}</div>
-            <div className="truncate text-xs font-semibold md:text-sm">{t(label)}</div>
+            <div className="break-words text-[11px] font-semibold leading-tight md:text-sm">{t(label)}</div>
           </Link>
         ))}
       </div>
@@ -234,9 +241,9 @@ export default function Dashboard() {
 
       <div className="mt-8 flex items-end justify-between gap-4">
         <div>
-          <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{t(tab === 'PENDING' ? 'Created requests' : tab === 'ASSIGNED' ? 'Assigned requests' : 'Completed requests')}</h1>
+          <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{t(tab === 'PENDING' ? 'Created requests' : tab === 'ASSIGNED' ? 'Assigned requests' : tab === 'DONE' ? 'Completed requests' : 'Cancelled requests')}</h1>
           <p className="text-sm text-muted">
-            {t(tab === 'PENDING' ? 'Oldest first. Call a housekeeper, then assign them here.' : tab === 'ASSIGNED' ? 'Waiting for the student to confirm.' : 'Cleaned, cancelled or closed. Newest first.')}
+            {t(tab === 'PENDING' ? 'Oldest first. Call a housekeeper, then assign them here.' : tab === 'ASSIGNED' ? 'Waiting for the student to confirm.' : tab === 'DONE' ? 'Cleaned or closed. Newest first.' : 'Cancelled by the student, by you or automatically. Newest first.')}
           </p>
         </div>
         <button

@@ -1,11 +1,12 @@
-import { BadgeCheck, Check, Clock, DoorOpen, Search, UserRound } from 'lucide-react'
+import { BadgeCheck, Check, ChevronDown, Clock, DoorOpen, Search, UserRound } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
+import { floorsName } from '@/lib/blocks'
 import { t } from '@/lib/i18n'
 import { empIdProblem, nameProblem } from '@/lib/limits'
 import { useAssignRequest, useBlockStaff, useNow, useSupervisorCancel } from '@/lib/queries'
 import { cn, formatFreeTimes } from '@/lib/utils'
-import type { CleaningRequest, Worker } from '@/lib/types'
+import type { CleanerWorkload, CleaningRequest, Worker } from '@/lib/types'
 import { Button, ErrorNote, Input, Sheet, Spinner } from '@/components/ui'
 
 const REAPPLY_REASON = 'Your booked time has passed. Please request again and pick a new free slot.'
@@ -53,19 +54,109 @@ export function AssignSheet({ request, onClose }: { request: CleaningRequest | n
   )
 }
 
+/** Free people first, then whoever has the fewest rooms. */
+const leastBusy = (a: CleanerWorkload, b: CleanerWorkload) => Number(a.busy ?? false) - Number(b.busy ?? false) || a.activeCount - b.activeCount || a.name.localeCompare(b.name)
+
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('')
+
+function PersonCard({ person: p, picked, onPick }: { person: CleanerWorkload; picked: boolean; onPick: () => void }) {
+  const floors = p.minFloor != null && p.maxFloor != null ? floorsName(p.minFloor, p.maxFloor) : null
+  return (
+    <li>
+      <button
+        type="button"
+        aria-pressed={picked}
+        onClick={onPick}
+        className={cn(
+          'flex w-full items-center gap-3 rounded-2xl p-3 text-left transition active:scale-[0.99]',
+          picked ? 'bg-brand-50 ring-2 ring-brand-500' : 'bg-white ring-1 ring-line hover:ring-brand-300',
+        )}
+      >
+        <span aria-hidden className={cn('grid size-11 shrink-0 place-items-center rounded-full text-sm font-extrabold', picked ? 'bg-brand-500 text-on-brand' : 'bg-sand text-ink/70')}>
+          {picked ? <Check className="size-5" /> : initials(p.name)}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-bold leading-tight">{p.name}</span>
+          <span className="mt-0.5 block truncate text-xs text-muted">{[p.username, floors].filter(Boolean).join(' · ')}</span>
+        </span>
+        <span className="flex shrink-0 flex-col items-end gap-1">
+          {p.busy !== undefined && (
+            <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-bold', p.busy ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-800')}>{p.busy ? t('Busy') : t('Free')}</span>
+          )}
+          {p.activeCount > 0 && <span className="text-[11px] text-muted">{p.activeCount === 1 ? t('1 room assigned') : t('{n} rooms assigned', { n: p.activeCount })}</span>}
+        </span>
+      </button>
+    </li>
+  )
+}
+
+/** The block's people: those for the request's floor first, then everyone else. Anyone can be picked. */
+function PeoplePicker({ people, floor, pickedId, onPick }: { people: CleanerWorkload[]; floor?: number; pickedId: string; onPick: (id: string) => void }) {
+  const [q, setQ] = useState('')
+  const [all, setAll] = useState(false)
+  const shown = people.filter((p) => `${p.name} ${p.username ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())).sort(leastBusy)
+  const forFloor = (p: CleanerWorkload) => floor !== undefined && p.minFloor != null && p.maxFloor != null && p.minFloor <= floor && floor <= p.maxFloor
+  const recommended = shown.filter(forFloor)
+  const others = shown.filter((p) => !forFloor(p))
+  const allBusy = recommended.length > 0 && recommended.every((p) => p.busy)
+  const freeOthers = others.filter((p) => !p.busy).length
+  // Folded away only while there is someone free for this floor.
+  const open = all || allBusy || !!q.trim() || recommended.length === 0
+  const list = (group: CleanerWorkload[]) => (
+    <ul className="mt-2 space-y-2">
+      {group.map((p) => (
+        <PersonCard key={p.id} person={p} picked={p.id === pickedId} onPick={() => onPick(p.id)} />
+      ))}
+    </ul>
+  )
+  return (
+    <fieldset className="mt-5 min-w-0">
+      <legend className="text-sm font-semibold">{t('Who is going?')}</legend>
+      {people.length > 5 && (
+        <div className="relative mt-2">
+          <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
+          <Input type="search" className="pl-11" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search name or employee ID')} aria-label={t('Search name or employee ID')} />
+        </div>
+      )}
+      {recommended.length > 0 && (
+        <>
+          <p className="mt-3 text-xs font-bold text-brand-700">{t('Recommended for this floor')}</p>
+          {list(recommended)}
+        </>
+      )}
+      {allBusy && (
+        <p className="mt-3 rounded-2xl bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900 ring-1 ring-amber-200">
+          {freeOthers > 0 ? t('Everyone for this floor is busy at this time. You can send someone free from below.') : t('Everyone is busy at this time. You can still pick someone.')}
+        </p>
+      )}
+      {others.length > 0 &&
+        (open ? (
+          <>
+            {recommended.length > 0 && <p className="mt-4 text-xs font-bold text-muted">{t('Everyone else in the block')}</p>}
+            {list(others)}
+          </>
+        ) : (
+          <button type="button" onClick={() => setAll(true)} className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-sand text-sm font-semibold text-ink hover:bg-brand-50">
+            {t('Everyone else in the block')} ({others.length})
+            <ChevronDown className="size-4" aria-hidden />
+          </button>
+        ))}
+      {shown.length === 0 && <p className="mt-3 text-sm text-muted">{t('Nobody found.')}</p>}
+    </fieldset>
+  )
+}
+
 function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: () => void }) {
   const assign = useAssignRequest()
   const cancel = useSupervisorCancel()
   const [name, setName] = useState('')
   const [empId, setEmpId] = useState('')
-  const staff = useBlockStaff(request.blockId)
+  const staff = useBlockStaff(request)
   const people = staff.data ?? []
   const [pickedId, setPickedId] = useState('')
   const [other, setOther] = useState(false)
-  const [q, setQ] = useState('')
   // With nobody on the list (or no list to show), typing is the only way.
   const typing = other || (!staff.isLoading && people.length === 0)
-  const shown = people.filter((p) => `${p.name} ${p.username ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
   const [error, setError] = useState('')
   const [recent] = useState<Worker[]>(() => loadRecent(request.blockId))
   const now = useNow(60_000)
@@ -140,8 +231,10 @@ function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: (
   }
 
   return (
-    <form onSubmit={submit}>
+    <form onSubmit={submit} className="flex max-h-[82dvh] flex-col">
       <h2 className="text-2xl font-extrabold">{t('Assign a housekeeper')}</h2>
+      {/* Everything between the title and the buttons moves together, so there is no list scrolling inside the sheet. */}
+      <div className="-mx-6 min-h-0 flex-1 overflow-y-auto px-6 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <div className="mt-4 grid grid-cols-2 gap-2">
         <div className="flex items-center gap-2.5 rounded-2xl bg-brand-50 px-3.5 py-3 text-brand-900">
           <DoorOpen className="size-5 shrink-0 text-brand-600" aria-hidden />
@@ -160,38 +253,7 @@ function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: (
       </div>
 
       {staff.isLoading && <Spinner />}
-      {!typing && people.length > 0 && (
-        <fieldset className="mt-5">
-          <legend className="mb-2 text-sm font-semibold">{t('Who is going?')}</legend>
-          {people.length > 5 && (
-            <div className="relative mb-2">
-              <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
-              <Input type="search" className="pl-11" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search name or employee ID')} aria-label={t('Search name or employee ID')} />
-            </div>
-          )}
-          <ul className="max-h-64 divide-y divide-line overflow-y-auto rounded-2xl ring-1 ring-line">
-            {shown.map((p) => (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  aria-pressed={p.id === pickedId}
-                  onClick={() => (setError(''), setPickedId(p.id))}
-                  className={cn('flex w-full items-center gap-3 px-4 py-3 text-left', p.id === pickedId ? 'bg-brand-50' : 'hover:bg-sand')}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{p.name}</span>
-                    <span className="block text-sm text-muted">
-                      {[p.username, p.activeCount > 0 && (p.activeCount === 1 ? t('1 room right now') : t('{n} rooms right now', { n: p.activeCount }))].filter(Boolean).join(' · ')}
-                    </span>
-                  </span>
-                  {p.id === pickedId && <Check className="size-5 shrink-0 text-brand-700" aria-hidden />}
-                </button>
-              </li>
-            ))}
-            {shown.length === 0 && <li className="px-4 py-3 text-sm text-muted">{t('Nobody found.')}</li>}
-          </ul>
-        </fieldset>
-      )}
+      {!typing && people.length > 0 && <PeoplePicker people={people} floor={request.floor} pickedId={pickedId} onPick={(id) => (setError(''), setPickedId(id))} />}
       {people.length > 0 && (
         <button type="button" onClick={() => (setError(''), setOther(!other))} className="mt-3 h-10 text-sm font-semibold text-brand-700 underline underline-offset-2">
           {other ? t('Back to the staff list') : t('Someone else, not on the list')}
@@ -257,19 +319,22 @@ function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: (
         onChange={(e) => (setError(''), setEmpId(e.target.value))}
       />
       </>)}
+      </div>
 
-      {error && (
-        <div className="mt-4">
-          <ErrorNote message={error} />
+      <div className="-mx-6 border-t border-line px-6 pb-5 pt-4">
+        {error && (
+          <div className="mb-3">
+            <ErrorNote message={error} />
+          </div>
+        )}
+        <div className="grid grid-cols-[1fr_2fr] gap-2">
+          <Button size="lg" variant="secondary" type="button" onClick={onClose}>
+            {t('Cancel')}
+          </Button>
+          <Button size="lg" type="submit" loading={assign.isPending}>
+            {t('Assign')}
+          </Button>
         </div>
-      )}
-      <div className="mt-6 space-y-3">
-        <Button size="lg" type="submit" className="h-14" loading={assign.isPending}>
-          {t('Assign')}
-        </Button>
-        <Button size="lg" variant="secondary" type="button" onClick={onClose}>
-          {t('Cancel')}
-        </Button>
       </div>
     </form>
   )

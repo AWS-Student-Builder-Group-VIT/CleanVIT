@@ -19,9 +19,9 @@ describe('Supervisors hear about every block they look after', () => {
   const requests: Record<string, string> = {};
 
   /** Names of the phones a new request in `block` was sent to. */
-  const phonesFor = async (block: string) => {
+  const phonesFor = async (block: string, event: 'new-request' | 'follow-up-request' = 'new-request') => {
     sendNotification.mockClear();
-    await new PushNotifier(prisma).notify('new-request', { requestId: requests[block]! });
+    await new PushNotifier(prisma).notify(event, { requestId: requests[block]! });
     return sendNotification.mock.calls.map(([sub]) => (sub as { endpoint: string }).endpoint.split('/').pop()).sort();
   };
 
@@ -73,6 +73,10 @@ describe('Supervisors hear about every block they look after', () => {
   it('sends one phone notification for the main block and for an extra block', async () => {
     expect(await phonesFor('A')).toEqual(['ravi']);
     expect(await phonesFor('B')).toEqual(['ravi']);
+  });
+
+  it('sends one for a follow-up after "not cleaned" too', async () => {
+    expect(await phonesFor('B', 'follow-up-request')).toEqual(['ravi']);
   });
 
   it('leaves out blocks they do not look after, and supervisors who are turned off', async () => {

@@ -4,13 +4,15 @@ import { blindIndex, encrypt } from '../../lib/crypto.js';
 import { Errors } from '../../lib/errors.js';
 import { empIdProblem, nameProblem } from '../../lib/limits.js';
 import { generateTemporaryPassword, hashPassword } from '../../lib/password.js';
-import { blockNameProblem, cleanBlockName, holdBlocksOpen, oldBlockName } from '../blocks/campus.js';
+import { blockNameProblem, cleanBlockName, holdBlocksOpen, oldBlockName, parseFloors } from '../blocks/campus.js';
 
 export interface StaffRow {
   name: string;
   empId: string;
   /** Empty keeps what is saved, which for someone new is every block. */
   block: string;
+  /** "2 to 4". Empty keeps what is saved; "All" clears it. */
+  floors?: string;
 }
 
 export interface SupervisorRow {
@@ -61,7 +63,7 @@ const explain = (err: unknown): unknown =>
 async function byUsername(prisma: PrismaClient) {
   const users = await prisma.user.findMany({
     where: { username: { not: null } },
-    select: { id: true, role: true, name: true, username: true, emailHash: true, blockId: true, supervisorBlocks: { select: { blockId: true } } },
+    select: { id: true, role: true, name: true, username: true, emailHash: true, blockId: true, minFloor: true, maxFloor: true, supervisorBlocks: { select: { blockId: true } } },
   });
   return new Map(users.map((u) => [u.username!.toLowerCase(), u]));
 }
@@ -75,7 +77,7 @@ export async function importStaff(prisma: PrismaClient, rows: StaffRow[], actorI
   const failed: PeopleResult['failed'] = [];
   const seen = new Set<string>();
   const fresh: Prisma.UserCreateManyInput[] = [];
-  const changes: { id: string; data: { name: string; blockId: string | null } }[] = [];
+  const changes: { id: string; data: { name: string; blockId: string | null; minFloor: number | null; maxFloor: number | null } }[] = [];
 
   rows.forEach((raw, i) => {
     const fail = (reason: string) => void failed.push({ row: i + 1, reason });
@@ -93,9 +95,17 @@ export async function importStaff(prisma: PrismaClient, rows: StaffRow[], actorI
       if ('reason' in found) return fail(found.reason);
       blockId = found.id;
     }
+    let floors = { minFloor: saved?.minFloor ?? null, maxFloor: saved?.maxFloor ?? null };
+    const typed = raw.floors?.trim() ?? '';
+    if (/^(all|every|any)( floors?)?$/i.test(typed)) floors = { minFloor: null, maxFloor: null };
+    else if (typed) {
+      const found = parseFloors(typed);
+      if (!found) return fail('Write floors like 2 to 4');
+      floors = found;
+    }
     seen.add(empId);
-    if (!saved) fresh.push({ id: randomUUID(), role: 'CLEANER', name, username: empId, blockId });
-    else if (saved.name !== name || saved.blockId !== blockId) changes.push({ id: saved.id, data: { name, blockId } });
+    if (!saved) fresh.push({ id: randomUUID(), role: 'CLEANER', name, username: empId, blockId, ...floors });
+    else if (saved.name !== name || saved.blockId !== blockId || saved.minFloor !== floors.minFloor || saved.maxFloor !== floors.maxFloor) changes.push({ id: saved.id, data: { name, blockId, ...floors } });
   });
 
   const result = { created: fresh.length, updated: changes.length, unchanged: seen.size - fresh.length - changes.length, failed };

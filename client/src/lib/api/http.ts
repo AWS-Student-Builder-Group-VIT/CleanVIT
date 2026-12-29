@@ -519,13 +519,8 @@ export const httpApi: Api = {
 
   confirmRequest: async (_token, id) =>
     toRequest(await call<ApiRequest>(`/requests/${id}/confirm`, { method: 'POST', body: {} })),
-  async reportUncleaned(_token, id, input) {
-    const res = await call<{ reported: ApiRequest; followUp: ApiRequest | null }>(`/requests/${id}/report-uncleaned`, {
-      method: 'POST',
-      body: input,
-    })
-    return { reported: toRequest(res.reported), followUp: res.followUp ? toRequest(res.followUp) : null }
-  },
+  reportUncleaned: async (_token, id, reason) =>
+    toRequest((await call<{ reported: ApiRequest }>(`/requests/${id}/report-uncleaned`, { method: 'POST', body: { reason: reason.trim() } })).reported),
   cancelRequest: async (_token, id, reason) =>
     toRequest(await call<ApiRequest>(`/requests/${id}/cancel`, { method: 'POST', body: { reason: reason.trim() } })),
   skipToday: async (_token, id, reason) =>
@@ -544,14 +539,15 @@ export const httpApi: Api = {
     const { items } = await call<Page<ApiRequest>>(`/supervisor/requests?pageSize=100${blockQs(blockId, '&')}`)
     return items.map(toRequest)
   },
-  async completedCount(_token, blockId) {
-    const totals = await Promise.all(
-      ['CLEANING_DONE', 'UNCONFIRMED'].map((s) => call<{ total: number }>(`/supervisor/requests?pageSize=1&status=${s}${blockQs(blockId, '&')}`)),
+  async closedCounts(_token, blockId) {
+    const [done, unconfirmed, cancelled] = await Promise.all(
+      (['CLEANING_DONE', 'UNCONFIRMED', 'CANCELLED'] as const).map((s) => call<{ total: number }>(`/supervisor/requests?pageSize=1&status=${s}${blockQs(blockId, '&')}`)),
     )
-    return totals.reduce((sum, p) => sum + p.total, 0)
+    return { DONE: done!.total + unconfirmed!.total, CANCELLED: cancelled!.total }
   },
-  async supervisorCleaners(_token, blockId) {
-    const { items } = await call<Page<CleanerWorkload>>(`/supervisor/cleaners${blockQs(blockId, '?')}`)
+  async supervisorCleaners(_token, blockId, slot) {
+    const when = slot ? `&slotDate=${slot.date}&slotStart=${encodeURIComponent(slot.start)}` : ''
+    const { items } = await call<Page<CleanerWorkload>>(`/supervisor/cleaners${blockQs(blockId, '?')}${when}`)
     return items
   },
 

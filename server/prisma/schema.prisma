@@ -141,6 +141,9 @@ model User {
   pushSubscriptions       PushSubscription[]
   /// App language the user picked ("en", "hi", "ta"); used for notifications.
   language                String?
+  /// Housekeepers: the floors they usually work on. Both empty: none set. Only a suggestion for supervisors.
+  minFloor                Int?
+  maxFloor                Int?
 }
 
 model SupervisorBlock {

@@ -411,7 +411,7 @@ export function registerSuperadminDirectoryRoutes(
   );
 
   const people = [
-    { path: 'staff', what: 'cleaning staff', rows: z.array(z.object({ name: text, empId: text, block: text })).min(1).max(5000), run: importStaff },
+    { path: 'staff', what: 'cleaning staff', rows: z.array(z.object({ name: text, empId: text, block: text, floors: text.optional() })).min(1).max(5000), run: importStaff },
     { path: 'supervisors', what: 'supervisors', rows: z.array(z.object({ name: text, username: text, email: text, blocks: text })).min(1).max(500), run: importSupervisors },
   ] as const;
   for (const { path, what, rows, run } of people) {

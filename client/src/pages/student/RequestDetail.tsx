@@ -37,7 +37,6 @@ export default function RequestDetail() {
   const [asking, setAsking] = useState(false)
   const [reporting, setReporting] = useState(false)
   const [reportReason, setReportReason] = useState('')
-  const [createFollowUp, setCreateFollowUp] = useState(true)
   // Home's Cancel button links here with #cancel to open the sheet straight away.
   const [cancelling, setCancelling] = useState(() => window.location.hash === '#cancel')
   const backup = r?.backupSlotDate && r.backupSlotStart && r.backupSlotEnd
@@ -49,17 +48,14 @@ export default function RequestDetail() {
   const canSkipToday = !!backup && isOpenStatus && !askDay && r?.freeTimes[0]?.date === localDate()
 
   const reportMut = useMutation({
-    mutationFn: () =>
-      api.reportUncleaned(session?.token ?? '', id, {
-        reason: reportReason.trim(),
-        createFollowUp,
-      }),
-    onSuccess: (res) => {
-      toast.success(res.followUp ? 'Reported uncleaned & follow-up request created' : 'Reported as uncleaned')
+    // `again`: also book a new cleaning. The student picks its slot on the booking page.
+    mutationFn: (_again: boolean) => api.reportUncleaned(session?.token ?? '', id, reportReason),
+    onSuccess: (reported, again) => {
+      toast.success(t('Your supervisor has been told'))
       setReporting(false)
       setReportReason('')
       void qc.invalidateQueries({ queryKey: ['requests'] })
-      if (res.followUp) navigate(`/student/requests/${res.followUp.id}`)
+      if (again) navigate('/student/new', { state: { repeat: reported, followUp: true } })
     },
     onError: (e: Error) => toast.error(e.message),
   })
@@ -132,7 +128,7 @@ export default function RequestDetail() {
           {r.status === 'DONE' && (
             <Button size="lg" variant="ghost" className="text-red-700" onClick={() => setReporting(true)}>
               <AlertTriangle className="size-4" aria-hidden />
-              Report not cleaned
+              {t('Report not cleaned')}
             </Button>
           )}
           {canSkipToday && backup && (
@@ -335,12 +331,10 @@ export default function RequestDetail() {
       </Sheet>
 
       <Sheet open={reporting} onClose={() => setReporting(false)}>
-        <h2 className="text-2xl font-extrabold">Report not cleaned</h2>
-        <p className="mt-2 text-muted">
-          Tell your supervisor what was missed. You can also create a linked follow-up cleaning request right away.
-        </p>
+        <h2 className="text-2xl font-extrabold">{t('Report not cleaned')}</h2>
+        <p className="mt-2 text-muted">{t('Tell your supervisor what was missed. You can also pick a new time to have it cleaned again.')}</p>
         <label htmlFor="report-reason" className="mt-5 block text-sm font-semibold">
-          What was missed?
+          {t('What was missed?')}
         </label>
         <Textarea
           id="report-reason"
@@ -348,30 +342,30 @@ export default function RequestDetail() {
           maxLength={300}
           value={reportReason}
           onChange={(e) => setReportReason(e.target.value)}
-          placeholder="e.g. Washroom floor was not mopped, dustbin not emptied"
+          placeholder={t('e.g. Washroom floor was not mopped, dustbin not emptied')}
           className="mt-2"
         />
-        <label className="mt-4 flex items-center gap-2.5 text-sm font-medium">
-          <input
-            type="checkbox"
-            checked={createFollowUp}
-            onChange={(e) => setCreateFollowUp(e.target.checked)}
-            className="size-4 accent-brand-500"
-          />
-          Automatically create a follow-up cleaning request
-        </label>
         <div className="mt-6 space-y-3">
           <Button
             size="lg"
             className="h-14"
             disabled={!reportReason.trim()}
-            loading={reportMut.isPending}
-            onClick={() => reportMut.mutate()}
+            loading={reportMut.isPending && reportMut.variables}
+            onClick={() => reportMut.mutate(true)}
           >
-            {createFollowUp ? 'Submit report & create follow-up' : 'Submit report'}
+            {t('Report and pick a new time')}
           </Button>
-          <Button size="lg" variant="secondary" onClick={() => setReporting(false)}>
-            Cancel
+          <Button
+            size="lg"
+            variant="secondary"
+            disabled={!reportReason.trim()}
+            loading={reportMut.isPending && !reportMut.variables}
+            onClick={() => reportMut.mutate(false)}
+          >
+            {t('Only report')}
+          </Button>
+          <Button size="lg" variant="ghost" onClick={() => setReporting(false)}>
+            {t('Go back')}
           </Button>
         </div>
       </Sheet>

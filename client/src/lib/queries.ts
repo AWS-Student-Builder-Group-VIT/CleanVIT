@@ -67,11 +67,11 @@ export function useBlockRequests() {
   return useQuery({ queryKey: [...keys.block, blockId ?? 'all'], queryFn: () => api.supervisorRequests(token, blockId), refetchInterval: LIVE })
 }
 
-/** How many requests were cleaned, all of them and not just the ones in the list. */
-export function useCompletedCount() {
+/** How many requests were cleaned and how many cancelled, all of them and not just the ones in the list. */
+export function useClosedCounts() {
   const token = useToken()
   const blockId = useStaffBlock()
-  return useQuery({ queryKey: [...keys.block, blockId ?? 'all', 'completed'], queryFn: () => api.completedCount(token, blockId), refetchInterval: 60_000 })
+  return useQuery({ queryKey: [...keys.block, blockId ?? 'all', 'closed'], queryFn: () => api.closedCounts(token, blockId), refetchInterval: 60_000 })
 }
 
 export function useFeedback(id: string) {
@@ -403,9 +403,11 @@ export function useSaveStaff() {
 }
 
 /** Who a supervisor can send to this block. */
-export function useBlockStaff(blockId: string) {
+export function useBlockStaff({ blockId, slotDate, slotStart }: Pick<CleaningRequest, 'blockId' | 'slotDate' | 'slotStart'>) {
   const token = useToken()
-  return useQuery({ queryKey: ['staff', 'pick', blockId], queryFn: () => api.supervisorCleaners(token, blockId) })
+  const slot = slotDate && slotStart ? { date: slotDate.slice(0, 10), start: slotStart } : undefined
+  // Always asked again: someone else may have just been given a room in the same slot.
+  return useQuery({ queryKey: ['staff', 'pick', blockId, slot], queryFn: () => api.supervisorCleaners(token, blockId, slot), staleTime: 0 })
 }
 
 export function useDeleteRoom() {

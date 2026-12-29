@@ -14,7 +14,9 @@ import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
 import { Timeline } from '@/components/StatusTracker'
 import { AssignSheet, WorkerCard, slotEnded } from '@/components/AssignSheet'
 import { RoomUsageBar } from '@/components/RoomUsage'
-import { Button, Card, ErrorNote, Page, Sheet, Spinner, StatusPill, Textarea } from '@/components/ui'
+import { Button, Card, Chip, ErrorNote, Page, Sheet, Spinner, StatusPill, Textarea } from '@/components/ui'
+
+const CANCEL_REASONS = ['Water supply is off', 'No housekeeper available', 'Nobody in the room', 'Duplicate request']
 
 export default function RequestView() {
   const id = useParams().id ?? ''
@@ -82,7 +84,7 @@ export default function RequestView() {
             <WorkerCard request={r} />
             {r.closeReason && (
               <Card>
-                <div className="text-xs font-semibold text-muted">{t("Why it couldn't be cleaned")}</div>
+                <div className="text-xs font-semibold text-muted">{t(r.status === 'CANCELLED' ? 'Why it was cancelled' : "Why it couldn't be cleaned")}</div>
                 <p className="mt-1 text-[15px]">{t(r.closeReason)}</p>
               </Card>
             )}
@@ -176,9 +178,16 @@ export default function RequestView() {
         <label htmlFor="cancel-reason" className="mt-5 block text-sm font-semibold">
           {t('Reason')}
         </label>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {CANCEL_REASONS.map((q) => (
+            <Chip key={q} selected={cancelReason === t(q)} onClick={() => setCancelReason(t(q))}>
+              {t(q)}
+            </Chip>
+          ))}
+        </div>
         <Textarea
           id="cancel-reason"
-          rows={3}
+          rows={2}
           maxLength={300}
           value={cancelReason}
           onChange={(e) => setCancelReason(e.target.value)}
@@ -193,7 +202,8 @@ export default function RequestView() {
             loading={cancel.isPending}
             onClick={() =>
               cancel.mutate(
-                { id, reason: cancelReason },
+                // A quick reply is saved in English, so the student reads it in their own language.
+                { id, reason: CANCEL_REASONS.find((q) => t(q) === cancelReason) ?? cancelReason },
                 {
                   onSuccess: () => {
                     setCancelOpen(false)
