@@ -23,7 +23,7 @@ interface PushMessage {
 type Audience = 'student' | 'supervisors';
 export type Lang = 'en' | 'hi' | 'ta';
 
-/** Notification text in each app language. {room}, {stars} are filled in. */
+/** Notification text in each app language. {room}, {stars}, {time} are filled in. */
 const TEXT = {
   newRequest: {
     en: ['New cleaning request', 'Room {room} needs cleaning.'],
@@ -39,6 +39,11 @@ const TEXT = {
     en: ['Housekeeper assigned', 'Please be in your room at the time you picked. Tap "Mark cleaning done" once it\'s clean.'],
     hi: ['सफ़ाई कर्मचारी भेजा गया', 'कृपया चुने हुए समय पर कमरे में रहें। साफ़ होने पर "सफ़ाई हो गई" दबाएँ।'],
     ta: ['சுத்தம் செய்பவர் ஒதுக்கப்பட்டார்', 'நீங்கள் தேர்ந்தெடுத்த நேரத்தில் அறையில் இருங்கள். சுத்தமானதும் "சுத்தம் முடிந்தது எனக் குறி" என்பதைத் தட்டுங்கள்.'],
+  },
+  slotReminder: {
+    en: ['Your cleaning is soon', 'The housekeeper comes at {time}. Please be in your room.'],
+    hi: ['आपकी सफ़ाई जल्द होगी', 'सफ़ाई कर्मचारी {time} बजे आएँगे। कृपया कमरे में रहें।'],
+    ta: ['விரைவில் சுத்தம் செய்யப்படும்', 'சுத்தம் செய்பவர் {time} மணிக்கு வருவார். அறையில் இருங்கள்.'],
   },
   notDone: {
     en: ['Cleaning could not be done', 'Open the app to see why.'],
@@ -165,6 +170,8 @@ function plan(
       return { supervisors: { key: 'reminder' } };
     case 'assign':
       return { student: { key: 'assigned' } };
+    case 'slot-reminder':
+      return { student: { key: 'slotReminder' } };
     case 'could-not-complete':
       // The supervisor's own words are clearer than a generic line, in any language.
       return { student: { key: 'notDone', body: ctx.reason ?? undefined } };
@@ -186,11 +193,11 @@ function plan(
 export function renderMessage(
   key: TextKey,
   lang: Lang,
-  vars: { room: string; stars?: number },
+  vars: { room: string; stars?: number; time?: string },
   where: { id: string; audience: Audience },
   bodyOverride?: string,
 ): PushMessage {
-  const fill = (x: string) => x.replace('{room}', vars.room).replace('{stars}', String(vars.stars ?? ''));
+  const fill = (x: string) => x.replace('{room}', vars.room).replace('{stars}', String(vars.stars ?? '')).replace('{time}', vars.time ?? '');
   const [title, body] = TEXT[key][lang];
   return {
     title: fill(title),
@@ -226,6 +233,7 @@ export class PushNotifier implements Notifier {
           doneCheckAt: true,
           backupSlotDate: true,
           rating: true,
+          slotStart: true,
           room: { select: { number: true, blockId: true } },
         },
       });
@@ -235,7 +243,7 @@ export class PushNotifier implements Notifier {
         fromRole: payload.fromRole,
         askingDoneCheck: !!req.doneCheckAt && !!req.backupSlotDate,
       });
-      const vars = { room: req.room?.number ?? floorLabel(req.floor), stars: req.rating ?? undefined };
+      const vars = { room: req.room?.number ?? floorLabel(req.floor), stars: req.rating ?? undefined, time: req.slotStart ?? undefined };
       const blockId = req.blockId ?? req.room?.blockId;
       const sends: Promise<void>[] = [];
       for (const audience of ['student', 'supervisors'] as const) {

@@ -86,7 +86,7 @@ export async function runAutoClose(
     }
   }
 
-  const remindedCount = await remindWaiting(prisma, notifier, logger);
+  const remindedCount = (await remindWaiting(prisma, notifier, logger)) + (await remindSlots(prisma, notifier, logger));
   return { closedCount, expiredCount, remindedCount, backup };
 }
 
@@ -249,6 +249,49 @@ async function remindWaiting(prisma: PrismaClient, notifier: Notifier, logger?: 
       count++;
     } catch (err) {
       logger?.warn({ err, requestId: req.id }, 'Reminder skipped request');
+    }
+  }
+  return count;
+}
+
+/** Students are reminded this long before their slot starts. */
+export const SLOT_REMINDER_MINUTES = 60;
+
+/** Tells a student their housekeeper comes soon, once per booked slot. */
+export async function remindSlots(prisma: PrismaClient, notifier: Notifier, logger?: FastifyBaseLogger): Promise<number> {
+  const now = new Date();
+  const lead = SLOT_REMINDER_MINUTES * 60 * 1000;
+  // Shortly before midnight the slot can be on the next day.
+  const days = [istDateKey(now), istDateKey(new Date(now.getTime() + lead))];
+  const assigned = await prisma.request.findMany({
+    where: { status: 'ASSIGNED', slotDate: { in: days }, slotStart: { not: null }, createdById: { not: null } },
+    select: { id: true, roomId: true, blockId: true, slotDate: true, slotStart: true, assignedAt: true },
+  });
+  let count = 0;
+  for (const req of assigned) {
+    const start = slotInstant(req.slotDate!, req.slotStart!).getTime();
+    if (start <= now.getTime() || start - lead > now.getTime()) continue;
+    // Assigned within the last hour: "Housekeeper assigned" has only just told them.
+    if (req.assignedAt && req.assignedAt.getTime() > start - lead) continue;
+    try {
+      // The unique key makes sure two overlapping runs can't both remind.
+      const claimed = await prisma.notificationLog.createMany({
+        data: {
+          requestId: req.id,
+          event: 'slot-reminder',
+          channel: 'PUSH',
+          recipientHash: '',
+          dedupeKey: `slot-reminder:${req.id}:${req.slotDate!.toISOString().slice(0, 10)}:${req.slotStart}`,
+          status: 'SENT',
+          sentAt: now,
+        },
+        skipDuplicates: true,
+      });
+      if (claimed.count === 0) continue;
+      await notifier.notify('slot-reminder', { requestId: req.id, roomId: req.roomId, blockId: req.blockId ?? undefined });
+      count++;
+    } catch (err) {
+      logger?.warn({ err, requestId: req.id }, 'Slot reminder skipped request');
     }
   }
   return count;

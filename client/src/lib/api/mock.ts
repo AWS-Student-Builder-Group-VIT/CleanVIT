@@ -10,7 +10,9 @@ import {
   type NewPassword,
   type SupervisorAccount,
   type CleaningRequest,
+  type AlertKind,
   type Feedback,
+  type StudentAlert,
   type FloorGroup,
   type FloorGroupConfig,
   type FreeTime,
@@ -676,6 +678,28 @@ export const mockApi: Api = {
     const db = load()
     const who = whoami(db, token)
     return db.requests.filter((r) => canSee(who, r) && who.role === 'student').sort(newest).map((r) => withCount(db, r))
+  },
+
+  /** Demo requests keep no history, so this works from how each one stands now. */
+  async myAlerts(token) {
+    await wait(150)
+    const db = load()
+    const who = whoami(db, token)
+    const since = new Date(Date.now() - 30 * 86_400_000).toISOString()
+    const alerts: StudentAlert[] = []
+    const add = (id: string, kind: AlertKind, at: string | null | undefined, requestId: string, text: string | null = null, slot?: Db['requests'][number]) => {
+      if (at && at >= since) alerts.push({ id, kind, at, requestId, text, slotDate: slot?.slotDate ?? null, slotStart: slot?.slotStart ?? null })
+    }
+    for (const r of db.requests.filter((x) => who.role === 'student' && canSee(who, x))) {
+      add(`${r.id}-assigned`, 'assigned', r.assignedAt, r.id)
+      if (r.movedToBackup && r.closeReason === MOVED_REASON) add(`${r.id}-moved`, 'moved', r.createdAt, r.id, null, r)
+      if (r.status === 'DONE' && r.completedByRole !== 'student') add(`${r.id}-done`, 'done', r.doneAt, r.id)
+      if (r.status === 'NOT_DONE') add(`${r.id}-not-done`, r.assignedAt ? 'not-done' : 'missed', r.doneAt, r.id, r.closeReason)
+      if (r.status === 'UNCONFIRMED') add(`${r.id}-closed`, 'auto-closed', r.doneAt, r.id)
+      if (r.status === 'CANCELLED' && r.closeReason && r.completedByRole !== 'student') add(`${r.id}-cancelled`, r.completedByRole ? 'cancelled' : 'missed', r.doneAt, r.id, r.closeReason)
+      for (const f of db.feedback) if (f.requestId === r.id && f.authorRole !== 'student') add(f.id, 'message', f.createdAt, r.id, f.message)
+    }
+    return alerts.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 50)
   },
 
   async getRequest(token, id) {

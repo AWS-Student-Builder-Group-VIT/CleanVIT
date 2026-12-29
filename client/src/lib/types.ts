@@ -154,6 +154,33 @@ export interface Feedback {
   createdAt: string
 }
 
+export type AlertKind =
+  | 'assigned'
+  | 'reassigned'
+  | 'moved'
+  | 'done'
+  | 'cancelled'
+  | 'missed'
+  | 'not-done'
+  | 'auto-closed'
+  | 'message'
+  | 'room-changed'
+  | 'details-changed'
+
+/** One line on the student's Alerts tab. */
+export interface StudentAlert {
+  id: string
+  kind: AlertKind
+  at: string
+  /** The request it is about; null for account changes. */
+  requestId: string | null
+  /** The supervisor's words, or why the app cancelled it. */
+  text: string | null
+  /** For 'moved': the new slot. */
+  slotDate: string | null
+  slotStart: string | null
+}
+
 /** A housekeeper the supervisor sends (they have no app account). */
 export interface Worker {
   /** Set when they were picked from the cleaning staff list. */

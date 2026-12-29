@@ -14,7 +14,8 @@ export type NotificationEvent =
   | 'low-rating'
   | 'cancel'
   | 'moved-to-backup'
-  | 'done-check';
+  | 'done-check'
+  | 'slot-reminder';
 
 export interface NotificationPayload {
   requestId: string;
