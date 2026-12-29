@@ -131,7 +131,7 @@ const TRANSITION_SPEC: Record<
     to: 'CLEANING_DONE',
     allowedActor: 'SUPERVISOR',
   },
-  // The student, or the block's supervisor / the Director, can cancel until it is done.
+  // Staff can cancel until it is done; the student only while it is Pending (checked below).
   cancel: { from: ['PENDING', 'ASSIGNED', 'CLEANING_PENDING'], to: 'CANCELLED', allowedActor: ['STUDENT', 'SUPERVISOR'] },
   confirm: { from: ['ASSIGNED', 'CLEANING_PENDING'], to: 'CLEANING_DONE', allowedActor: 'STUDENT' },
   'report-uncleaned': {
@@ -151,7 +151,6 @@ const TRANSITION_SPEC: Record<
   reopen: { from: ['CLEANING_DONE', 'REPORTED_UNCLEANED'], to: 'PENDING', allowedActor: 'STUDENT' },
 };
 
-const CANCEL_CUTOFF_MS = 2 * 60 * 60 * 1000;
 const NO_BACKUP = { backupSlotDate: null, backupSlotStart: null, backupSlotEnd: null, doneCheckAt: null } as const;
 
 /** Shown to the student and supervisor on a Pending request the system closed. */
@@ -388,12 +387,9 @@ export async function transition(
 
       const now = new Date();
 
-      // Students can cancel only until 2 hours before the slot starts.
-      if (action === 'cancel' && actor.type === 'STUDENT' && existing.slotDate && existing.slotStart) {
-        const start = new Date(`${existing.slotDate.toISOString().slice(0, 10)}T${existing.slotStart}:00+05:30`);
-        if (start.getTime() - now.getTime() < CANCEL_CUTOFF_MS) {
-          throw Errors.conflict('CANCEL_WINDOW_CLOSED', 'You can cancel only until 2 hours before your slot');
-        }
+      // Once a housekeeper is assigned, only staff can cancel.
+      if (action === 'cancel' && actor.type === 'STUDENT' && existing.status !== 'PENDING') {
+        throw Errors.conflict('CANCEL_AFTER_ASSIGN', 'You can cancel only before a housekeeper is assigned');
       }
 
       if (action === 'reopen') {
