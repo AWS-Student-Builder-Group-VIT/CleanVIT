@@ -12,6 +12,7 @@ import { useBlockNames } from '@/lib/queries'
 import { cn, COMMON_SUPERVISOR_ID, LAST_BLOCK_KEY, VIT_EMAIL_DOMAIN } from '@/lib/utils'
 import { GOOGLE_CLIENT_ID, GoogleSignIn } from '@/components/GoogleSignIn'
 import { Doodles, Housekeeper, SoftBackdrop } from '@/components/CleaningArt'
+import { LandingInfo } from '@/components/LandingInfo'
 import { LanguagePicker } from '@/components/LanguagePicker'
 import { Partners } from '@/components/Partners'
 import { Button, ErrorNote, Input, Logo, Page } from '@/components/ui'
@@ -317,13 +318,14 @@ export default function Login() {
     <div className="superadmin-look student-look relative isolate min-h-dvh overflow-x-clip">
     <SoftBackdrop />
     <Doodles className="h-[60vh] [mask-image:linear-gradient(#000,transparent)]" />
-    <Page className="relative mx-auto flex min-h-dvh max-w-md flex-col px-6 pt-safe pb-safe">
+    <Page className={cn('relative mx-auto flex min-h-dvh max-w-md flex-col px-6 pt-safe pb-safe', mode === 'start' && 'md:max-w-5xl')}>
       <LanguagePicker className="mt-5 justify-center" />
       <img src="/logo-full.png" alt={t('CleanVIT: your room, sorted')} className="mx-auto mt-5 h-14 w-auto max-w-full" />
       {/* Only on the first page: the sign-in forms need the space. */}
-      {mode === 'start' && <Housekeeper className="mx-auto mt-3 h-[min(38vh,320px)] w-auto" />}
+      <div className={cn('my-auto', mode === 'start' && 'md:grid md:grid-cols-2 md:items-center md:gap-8 md:py-10')}>
+      {mode === 'start' && <Housekeeper className="mx-auto mt-3 h-[min(38vh,320px)] w-auto md:mt-0 md:h-auto md:w-full md:max-w-[400px]" />}
 
-      <div className="my-auto pb-8 pt-5">
+      <div className="mx-auto w-full max-w-md pb-8 pt-5">
         <h1 className="text-center text-[34px] font-extrabold leading-[1.08] tracking-tight">
           {t('Your room,')} <span className="text-brand-700">{t('sorted.')}</span>
         </h1>
@@ -479,7 +481,11 @@ export default function Login() {
           )}
           {newPasswordForm}
         </AnimatePresence>
+      </div>
+      </div>
 
+      {mode === 'start' && <LandingInfo />}
+      <div className="pb-8">
         <p className="mt-8 text-center text-xs text-muted">
           <Link to="/privacy" className="underline">{t('Privacy policy')}</Link>
         </p>
