@@ -100,7 +100,7 @@ export function FeedbackThread({ requestId, viewer, canWrite = true }: { request
           </Button>
         </form>
       )}
-      {linkError && <p role="alert" className="mt-2 text-sm text-red-700">Links aren't allowed in feedback messages.</p>}
+      {linkError && <p role="alert" className="mt-2 text-sm text-red-700">{t("Links aren't allowed in feedback messages.")}</p>}
     </section>
   )
 }

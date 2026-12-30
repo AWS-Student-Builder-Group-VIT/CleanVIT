@@ -54,7 +54,7 @@ export function localDate(offsetDays = 0, from = new Date()) {
 /** "14:00" → "2 PM", "10:30" → "10:30 AM" */
 export function formatClock(hhmm: string) {
   const [h, m] = hhmm.split(':').map(Number)
-  const suffix = h >= 12 ? 'PM' : 'AM'
+  const suffix = h % 24 >= 12 ? 'PM' : 'AM' // 24:00 is midnight
   const h12 = h % 12 || 12
   return m ? `${h12}:${String(m).padStart(2, '0')} ${suffix}` : `${h12} ${suffix}`
 }

@@ -1,5 +1,5 @@
 import { ArrowLeftRight, BarChart3, Bell, CheckCircle2, CircleX, History, Home, Inbox, LogOut, Settings2, UserCheck, UserRound, MessageCircle } from 'lucide-react'
-import { NavLink, Outlet, useSearchParams } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { useStudentAlerts } from '@/lib/alerts'
 import { useAuth, useSupervisor } from '@/lib/auth'
 import { useDirectorBlock } from '@/lib/directorBlock'
@@ -8,6 +8,7 @@ import { isCleaned, tabOf, type TabStatus } from '@/lib/types'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { ChangePassword } from './ChangePassword'
+import { SoftBackdrop } from './CleaningArt'
 import { LanguagePicker } from './LanguagePicker'
 import { NotifySwitch } from './NotifySwitch'
 import { Logo } from './ui'
@@ -22,18 +23,22 @@ const studentTabs = [
 /** Phone-width column with a bottom tab bar. On a laptop it stays centred. */
 export function StudentLayout() {
   const { badge } = useStudentAlerts()
+  // Booking has its own bar at the bottom with the Send button, and a Back button on top.
+  const booking = useLocation().pathname === '/student/new'
   return (
-    <div className="superadmin-look mx-auto min-h-dvh max-w-lg bg-sand pb-[calc(7rem+env(safe-area-inset-bottom))]">
+    <div className={cn('superadmin-look student-look relative isolate mx-auto min-h-dvh max-w-lg', !booking && 'pb-[calc(7rem+env(safe-area-inset-bottom))]')}>
+      <SoftBackdrop />
       <Outlet />
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/90 backdrop-blur pb-safe" aria-label={t('Main')}>
-        <div className="mx-auto flex max-w-lg">
+      {!booking && (
+      <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-safe" aria-label={t('Main')}>
+        <div className="pointer-events-auto mx-auto mb-3 flex max-w-md rounded-full bg-white/90 px-2 shadow-[0_8px_28px_rgba(110,60,20,.18)] ring-1 ring-white backdrop-blur">
           {studentTabs.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
               end={end}
               className={({ isActive }) =>
-                cn('flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-semibold transition', isActive ? 'text-brand-700' : 'text-muted hover:text-ink')
+                cn('flex h-16 flex-auto flex-col items-center justify-center gap-1 px-1 text-xs font-semibold transition', isActive ? 'text-brand-700' : 'text-muted hover:text-ink')
               }
             >
               <span className="relative">
@@ -50,6 +55,7 @@ export function StudentLayout() {
           ))}
         </div>
       </nav>
+      )}
     </div>
   )
 }

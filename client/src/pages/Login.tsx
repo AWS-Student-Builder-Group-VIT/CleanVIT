@@ -11,6 +11,7 @@ import { t } from '@/lib/i18n'
 import { useBlockNames } from '@/lib/queries'
 import { cn, COMMON_SUPERVISOR_ID, isVitEmail, LAST_BLOCK_KEY, OPEN_SUPERVISOR_KEY, VIT_EMAIL_DOMAIN } from '@/lib/utils'
 import { GOOGLE_CLIENT_ID, GoogleSignIn } from '@/components/GoogleSignIn'
+import { Doodles, Housekeeper, SoftBackdrop } from '@/components/CleaningArt'
 import { LanguagePicker } from '@/components/LanguagePicker'
 import { Partners } from '@/components/Partners'
 import { Button, ErrorNote, Input, Logo, Page } from '@/components/ui'
@@ -321,29 +322,24 @@ export default function Login() {
   }
 
   return (
-    // The outer box clips the circles to the screen; the column itself doesn't clip, so on a
-    // laptop the circles spill past the column instead of being cut off at its edge.
-    <div className="min-h-dvh overflow-x-clip">
+    <div className="superadmin-look student-look relative isolate min-h-dvh overflow-x-clip">
+    <SoftBackdrop />
+    <Doodles className="h-[60vh] [mask-image:linear-gradient(#000,transparent)]" />
     <Page className="relative mx-auto flex min-h-dvh max-w-md flex-col px-6 pt-safe pb-safe">
-      <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-brand-100/70" />
-      <div aria-hidden className="pointer-events-none absolute -right-6 top-40 size-24 rounded-full bg-brand-200/60" />
+      <LanguagePicker className="mt-5 justify-center" />
+      <img src="/logo-full.png" alt={t('CleanVIT: your room, sorted')} className="mx-auto mt-5 h-14 w-auto max-w-full" />
+      {/* Only on the first page: the sign-in forms need the space. */}
+      {mode === 'start' && <Housekeeper className="mx-auto mt-3 h-[min(38vh,320px)] w-auto" />}
 
-      <LanguagePicker className="relative mt-5 justify-end" />
-      <div className="relative mt-6">
-        <img src="/logo-full.png" alt={t('CleanVIT: your room, sorted')} className="h-16 w-auto max-w-full" />
-      </div>
-
-      <div className="relative mt-auto pb-8 pt-16">
-        <h1 className="text-[44px] font-extrabold leading-[1.02] tracking-tight">
-          {t('Your room,')}
-          <br />
-          <span className="text-brand-700">{t('sorted.')}</span>
+      <div className="my-auto pb-8 pt-5">
+        <h1 className="text-center text-[34px] font-extrabold leading-[1.08] tracking-tight">
+          {t('Your room,')} <span className="text-brand-700">{t('sorted.')}</span>
         </h1>
-        <p className="mt-4 max-w-xs text-[17px] text-muted">{t("Request hostel room cleaning, track it live, and confirm when it's done. No more WhatsApp threads.")}</p>
+        <p className="mx-auto mt-2 max-w-xs text-center text-[15px] text-muted">{t("Request hostel room cleaning, track it live, and confirm when it's done. No more WhatsApp threads.")}</p>
 
         <AnimatePresence mode="wait">
           {mode === 'start' && (
-            <motion.div key="start" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-10 space-y-3">
+            <motion.div key="start" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-6 space-y-3">
               {showGoogle ? (
                 // Google's own button sits right here, so one tap opens the account picker.
                 <>
