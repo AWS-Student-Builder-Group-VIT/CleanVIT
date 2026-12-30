@@ -1194,9 +1194,13 @@ export const mockApi: Api = {
     const text = message.trim()
     if (who.role === 'student' && r.status !== 'DONE') throw new ApiError('You can send feedback only after the cleaning is done.', 409, 'FEEDBACK_NOT_ALLOWED')
     if (!text) throw new ApiError('Write a message first.')
+    if (who.role === 'student' && db.feedback.filter((x) => x.requestId === requestId && (x.authorId ? x.authorId === who.user.id : x.authorName === who.user.name)).length >= 2) {
+      throw new ApiError('Feedback limit reached (2/2).', 409, 'FEEDBACK_LIMIT')
+    }
     const f: Feedback = {
       id: `f${Date.now().toString(36)}`,
       requestId,
+      authorId: who.user.id,
       authorRole: who.role,
       authorName: who.user.name,
       message: text.slice(0, 500),

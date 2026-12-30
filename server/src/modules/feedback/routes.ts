@@ -8,6 +8,9 @@ import { requestIdParamSchema } from '../requests/schemas.js';
 import type { Notifier } from '../notifications/notifier.js';
 import { classifySentiment } from './sentiment.js';
 
+/** How many messages one student may send about one request. */
+const STUDENT_FEEDBACK_LIMIT = 2;
+
 const feedbackBodySchema = z.object({
   body: z.string().trim().min(1).max(1000).refine(
     (body) => !/\b(?:[a-z][a-z\d+.-]{1,20}:\/\/\S+|www\.\S+|(?<![@\w])(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z]{2,}(?:\/[^\s]*)?)/i.test(body),
@@ -99,15 +102,23 @@ export function registerFeedbackRoutes(
         throw Errors.conflict('FEEDBACK_NOT_ALLOWED', 'You can send feedback only after the cleaning is done.');
       }
 
-      const created = await prisma.feedback.create({
-        data: {
-          requestId: reqRecord.id,
-          authorId: session.userId,
-          authorRole: session.user.role,
-          body: request.body.body,
-          sentiment: session.user.role === 'STUDENT' ? classifySentiment(request.body.body) : null,
-        },
-      });
+      const data = {
+        requestId: reqRecord.id,
+        authorId: session.userId,
+        authorRole: session.user.role,
+        body: request.body.body,
+        sentiment: session.user.role === 'STUDENT' ? classifySentiment(request.body.body) : null,
+      };
+      const created =
+        session.user.role === 'STUDENT'
+          ? await prisma.$transaction(async (tx) => {
+              // Lock per student and request, so two sends at once can't both pass the count.
+              await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${reqRecord.id}:${session.userId}`}))`;
+              const sent = await tx.feedback.count({ where: { requestId: reqRecord.id, authorId: session.userId } });
+              if (sent >= STUDENT_FEEDBACK_LIMIT) throw Errors.conflict('FEEDBACK_LIMIT', 'Feedback limit reached (2/2).');
+              return tx.feedback.create({ data });
+            })
+          : await prisma.feedback.create({ data });
 
       await notifier.notify('feedback', {
         requestId: reqRecord.id,

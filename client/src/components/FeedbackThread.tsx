@@ -2,6 +2,7 @@ import { SendHorizontal } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
+import { useAuth } from '@/lib/auth'
 import { t } from '@/lib/i18n'
 import { useFeedback, usePostFeedback } from '@/lib/queries'
 import type { Role } from '@/lib/types'
@@ -18,10 +19,17 @@ export function FeedbackThread({ requestId, viewer, canWrite = true }: { request
   const post = usePostFeedback(requestId)
   const [text, setText] = useState('')
   const [linkError, setLinkError] = useState(false)
+  const { session } = useAuth()
+  // A student gets 2 messages per request (the server enforces it too).
+  const sent =
+    viewer === 'student'
+      ? (data?.filter((f) => f.authorRole === 'student' && (f.authorId ? f.authorId === session?.user.id : f.authorName === session?.user.name)).length ?? 0)
+      : 0
+  const full = sent >= 2
 
   const send = (e: FormEvent) => {
     e.preventDefault()
-    if (!text.trim()) return
+    if (!text.trim() || full || post.isPending) return
     if (LINK_PATTERN.test(text)) {
       setLinkError(true)
       return
@@ -69,14 +77,18 @@ export function FeedbackThread({ requestId, viewer, canWrite = true }: { request
       ) : (
         <p className="mb-4 text-sm text-muted">{viewer === 'student' ? t('No messages yet. Anything you write here goes to your supervisor.') : t('No messages yet. Anything you write here goes to the student.')}</p>
       )}
+      {canWrite && sent === 1 && <p className="mb-2 text-sm text-amber-700">{t('1 feedback left for this request.')}</p>}
+      {canWrite && full && <p className="mb-2 text-sm text-muted">{t('Feedback limit reached (2/2).')}</p>}
       {canWrite && viewer === 'student' && (
-        <div className="mb-3 flex flex-wrap gap-2">
-          {QUICK_FEEDBACK.map((q) => (
-            <Chip key={q} selected={text === t(q)} onClick={() => { setText(t(q)); setLinkError(false) }}>
-              {t(q)}
-            </Chip>
-          ))}
-        </div>
+        <fieldset disabled={full} className="disabled:opacity-50">
+          <div className="mb-3 flex flex-wrap gap-2">
+            {QUICK_FEEDBACK.map((q) => (
+              <Chip key={q} selected={text === t(q)} onClick={() => { setText(t(q)); setLinkError(false) }}>
+                {t(q)}
+              </Chip>
+            ))}
+          </div>
+        </fieldset>
       )}
       {canWrite && (
         <form onSubmit={send} className="flex items-end gap-2">
@@ -87,6 +99,7 @@ export function FeedbackThread({ requestId, viewer, canWrite = true }: { request
             id={`fb-${requestId}`}
             rows={1}
             value={text}
+            disabled={full}
             maxLength={500}
             onChange={(e) => { setText(e.target.value); setLinkError(false) }}
             onKeyDown={(e) => {
@@ -95,7 +108,7 @@ export function FeedbackThread({ requestId, viewer, canWrite = true }: { request
             placeholder={viewer === 'student' ? t('The bathroom was missed') : t('Housekeeper will come at 2 PM')}
             className="max-h-32 min-h-12 flex-1 resize-none rounded-3xl bg-white px-4 py-3 text-base ring-1 ring-line placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-brand-400"
           />
-          <Button type="submit" size="icon" loading={post.isPending} aria-label={t('Send message')}>
+          <Button type="submit" size="icon" loading={post.isPending} disabled={full} aria-label={t('Send message')}>
             {!post.isPending && <SendHorizontal className="size-5" />}
           </Button>
         </form>

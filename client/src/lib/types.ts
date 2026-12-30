@@ -165,6 +165,7 @@ export interface FeedbackReview {
 export interface Feedback {
   id: string
   requestId: string
+  authorId?: string
   authorRole: Role
   authorName: string | null
   message: string

@@ -369,6 +369,7 @@ async function loadSessionAfterLogin() {
 const toFeedback = (f: ApiFeedback): Feedback => ({
   id: f.id,
   requestId: f.requestId,
+  authorId: f.authorId,
   authorRole: f.authorRole === 'STUDENT' ? 'student' : 'supervisor',
   authorName: null,
   message: f.body,
