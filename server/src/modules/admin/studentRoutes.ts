@@ -636,7 +636,7 @@ export function registerSuperadminDirectoryRoutes(
       const session = requireRole(request, ...DIRECTOR_ROLES);
       const user = await prisma.user.findFirst({
         where: { id: request.params.id, role: 'SUPERVISOR' },
-        select: { id: true, name: true },
+        select: { id: true, name: true, emailHash: true },
       });
       if (!user) throw Errors.notFound('Supervisor not found');
       check(nameProblem, request.body.name, user.name);
@@ -685,7 +685,9 @@ export function registerSuperadminDirectoryRoutes(
           throw explainDuplicate(err);
         });
 
-      if (request.body.isActive === false) {
+      // The email is their sign-in: whoever used the old one is signed out.
+      const newEmail = nextEmail !== undefined && blindIndex(nextEmail) !== user.emailHash;
+      if (request.body.isActive === false || newEmail) {
         await revokeAllUserSessions(prisma, user.id);
       }
       return { ok: true };

@@ -2,9 +2,10 @@ import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { getEnv } from '../../config/env.js';
-import { blindIndex, encrypt } from '../../lib/crypto.js';
+import { blindIndex, decrypt, encrypt } from '../../lib/crypto.js';
 import { Errors } from '../../lib/errors.js';
-import type { GoogleTokenVerifier } from '../../lib/google.js';
+import { isStudentEmail, type GoogleTokenVerifier } from '../../lib/google.js';
+import { requireRole } from '../../guards/requireRole.js';
 import {
   getDummyHash,
   hashPassword,
@@ -23,10 +24,15 @@ import {
   devLoginBodySchema,
   googleLoginBodySchema,
   googleLoginResponseSchema,
+  linkGoogleBodySchema,
   okResponseSchema,
+  ownGoogleResponseSchema,
   staffLoginBodySchema,
   staffLoginResponseSchema,
 } from './schemas.js';
+
+const SUPERADMIN_ROLES = ['SUPERADMIN', 'ADMIN'] as const;
+const STAFF_ROLES: string[] = ['SUPERVISOR', ...SUPERADMIN_ROLES];
 
 const LOCKOUT_THRESHOLD = 10;
 const LOCKOUT_DURATION_MS = 15 * 60 * 1000;
@@ -52,7 +58,7 @@ export function registerAuthRoutes(
       config: authRateLimit,
       schema: {
         tags: ['Auth'],
-        summary: 'Student Google sign-in',
+        summary: 'Google sign-in for everyone: the email decides whether this is a student, a supervisor or a Superadmin',
         body: googleLoginBodySchema,
         response: { 200: googleLoginResponseSchema },
       },
@@ -66,6 +72,12 @@ export function registerAuthRoutes(
         where: { emailHash },
         include: { profile: { select: { status: true } } },
       });
+
+      // Staff are only those the Superadmin added. Everyone else has to have a student email.
+      const isStaff = !!user && STAFF_ROLES.includes(user.role);
+      if (!isStaff && !isStudentEmail(verified.email)) {
+        throw Errors.forbidden('DOMAIN_NOT_ALLOWED', 'This Google account is not registered. Students: use your VIT student email. Staff: ask the Superadmin to add this email.');
+      }
 
       if (!user) {
         user = await prisma.user.create({
@@ -82,14 +94,20 @@ export function registerAuthRoutes(
         if (!user.isActive) {
           throw Errors.forbidden('ACCOUNT_DISABLED', 'Account has been deactivated');
         }
-        if (user.role !== 'STUDENT') {
-          throw Errors.forbidden('INVALID_ROLE', 'Google login is only for students');
+        // Housekeepers are only a list to pick from; they have no sign-in.
+        if (user.role !== 'STUDENT' && !isStaff) {
+          throw Errors.forbidden('INVALID_ROLE', 'This account has no sign-in');
         }
         await prisma.user.update({
           where: { id: user.id },
-          data: { lastLoginAt: new Date() },
+          data: {
+            lastLoginAt: new Date(),
+            // Google proved who this is, so there is no password to choose. The temporary one, which
+            // someone else has seen, stops working.
+            ...(user.mustChangePassword ? { mustChangePassword: false, passwordHash: null } : {}),
+          },
         });
-        await saveRegNoFromName(prisma, user.id, verified.name);
+        if (user.role === 'STUDENT') await saveRegNoFromName(prisma, user.id, verified.name);
       }
 
       const { token, expiresAt } = await createSession(prisma, {
@@ -116,6 +134,52 @@ export function registerAuthRoutes(
         profileStatus: user.profile?.status ?? ('NONE' as const),
         ...(client === 'android' ? { token } : {}),
       };
+    },
+  );
+
+  typedApp.get(
+    '/auth/google/link',
+    {
+      schema: {
+        tags: ['Auth'],
+        summary: 'The Google account this Superadmin signs in with, if any',
+        response: { 200: ownGoogleResponseSchema },
+      },
+    },
+    async (request) => {
+      const session = requireRole(request, ...SUPERADMIN_ROLES);
+      const user = await prisma.user.findUnique({ where: { id: session.userId }, select: { emailEnc: true } });
+      return { email: user?.emailEnc ? decrypt(user.emailEnc) : null };
+    },
+  );
+
+  typedApp.post(
+    '/auth/google/link',
+    {
+      config: authRateLimit,
+      schema: {
+        tags: ['Auth'],
+        summary: 'The Superadmin picks the Google account they sign in with. Needs their password, and that account.',
+        body: linkGoogleBodySchema,
+        response: { 200: ownGoogleResponseSchema },
+      },
+    },
+    async (request) => {
+      const session = requireRole(request, ...SUPERADMIN_ROLES);
+      const me = await prisma.user.findUnique({ where: { id: session.userId }, select: { passwordHash: true } });
+      if (!(await verifyPassword(me?.passwordHash ?? (await getDummyHash()), request.body.password)) || !me?.passwordHash) {
+        throw Errors.badRequest('WRONG_PASSWORD', 'Current password is incorrect');
+      }
+      const { email } = await googleVerifier(request.body.idToken);
+      const emailHash = blindIndex(email);
+      const taken = await prisma.user.findUnique({ where: { emailHash }, select: { id: true } });
+      if (taken && taken.id !== session.userId) {
+        throw Errors.conflict('EMAIL_EXISTS', 'Someone else in CleanVIT already uses this Google account. Pick another one.');
+      }
+      await prisma.user.update({ where: { id: session.userId }, data: { emailEnc: encrypt(email), emailHash } });
+      await prisma.auditLog.create({ data: { actorId: session.userId, action: 'GOOGLE_LINK', target: session.userId } });
+      await revokeAllOtherSessions(prisma, session.userId, session.id);
+      return { email };
     },
   );
 
@@ -256,8 +320,9 @@ export function registerAuthRoutes(
       const user = await prisma.user.findUnique({
         where: { id: session.userId },
       });
-      if (!user || !user.passwordHash) {
-        throw Errors.unauthorized();
+      if (!user) throw Errors.unauthorized();
+      if (!user.passwordHash) {
+        throw Errors.badRequest('NO_PASSWORD', 'You sign in with Google, so there is no password to change.');
       }
 
       const valid = await verifyPassword(user.passwordHash, request.body.currentPassword);

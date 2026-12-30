@@ -4,6 +4,7 @@ import { blindIndex, encrypt } from '../../lib/crypto.js';
 import { Errors } from '../../lib/errors.js';
 import { empIdProblem, nameProblem } from '../../lib/limits.js';
 import { generateTemporaryPassword, hashPassword } from '../../lib/password.js';
+import { revokeAllUserSessions } from '../../lib/session.js';
 import { blockNameProblem, cleanBlockName, holdBlocksOpen, oldBlockName, parseFloors } from '../blocks/campus.js';
 
 export interface StaffRow {
@@ -217,5 +218,7 @@ export async function importSupervisors(
     .catch((err: unknown) => {
       throw explain(err);
     });
+  // The email is their sign-in: whoever used the old one is signed out.
+  for (const s of changes) if (s.email && ownerOf.get(blindIndex(s.email)) !== s.id) await revokeAllUserSessions(prisma, s.id);
   return { ...result, passwords: made.map(({ name, username, password }) => ({ name, username, password })) };
 }

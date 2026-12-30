@@ -116,7 +116,7 @@ export function AstryxLogin() {
             size="lg"
             width="100%"
             isLoading={busy}
-            onClick={() => (isVitEmail(email) ? run(() => api.loginStudent(email, name)) : setError(`Use your @${VIT_EMAIL_DOMAIN} email.`))}
+            onClick={() => (isVitEmail(email) ? run(() => api.loginGoogle(email, name)) : setError(`Use your @${VIT_EMAIL_DOMAIN} email.`))}
           />
           <Button label="Back" variant="ghost" width="100%" icon={<ArrowLeft size={16} />} onClick={() => go('start')} />
         </VStack>

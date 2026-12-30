@@ -15,8 +15,8 @@ export const DEMO_SUPERADMIN = SEED_SUPERADMIN
 
 // Demo mode only: sign in to a seeded mock account without typing anything.
 export function demoLogin(who: DemoRole) {
-  if (who === 'student') return api.loginStudent(DEMO_STUDENT.email ?? '', DEMO_STUDENT.name)
-  if (who === 'newStudent') return api.loginStudent(DEMO_NEW_STUDENT.email ?? '', DEMO_NEW_STUDENT.name)
+  if (who === 'student') return api.loginGoogle(DEMO_STUDENT.email ?? '', DEMO_STUDENT.name)
+  if (who === 'newStudent') return api.loginGoogle(DEMO_NEW_STUDENT.email ?? '', DEMO_NEW_STUDENT.name)
   if (who === 'superadmin') return api.loginSupervisor(DEMO_SUPERADMIN.username, DEMO_SUPERVISOR_PASSWORD)
   return api.loginSupervisor(DEMO_SUPERVISOR.username, DEMO_SUPERVISOR_PASSWORD)
 }
