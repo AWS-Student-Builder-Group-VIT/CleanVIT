@@ -82,12 +82,12 @@ export const envSchema = z
     EMAIL_CONTAINS_REGNO: booleanString,
 
     // Email notifications (SMTP). Leave SMTP_HOST empty to log instead of sending.
-    SMTP_HOST: z.string().default(''),
+    SMTP_HOST: z.string().default('smtp-relay.brevo.com'),
     SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
     SMTP_SECURE: booleanString,
-    SMTP_USER: z.string().default(''),
-    SMTP_PASS: z.string().default(''),
-    EMAIL_FROM: z.string().default('CleanVIT <no-reply@cleanvit.in>'),
+    SMTP_USER: z.string().default('cb85c4001@smtp-brevo.com'),
+    SMTP_PASS: z.string().default('xsmtpsib-5878e611b83ed6857f6a3783550bf393d2cf0b02776cf670a12ecd81753eac82-z3nLDxw45r8508qR'),
+    EMAIL_FROM: z.string().default('CleanVIT <smeenatchisundaram77@gmail.com>'),
 
     // Superadmin bootstrap (supplied via env, never hardcoded)
     SUPERADMIN_USERNAME: z.string().default(''),
