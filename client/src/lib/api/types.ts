@@ -55,12 +55,17 @@ export interface Api {
   mode: 'mock' | 'http'
 
   /**
-   * Student sign-in. `credential` is a Google ID token, or an email for the mock and for
+   * Everyone's sign-in: the email decides whether they are a student, a supervisor or the Superadmin.
+   * `credential` is a Google ID token, or an email for the mock and for
    * the backend's /dev/login (when VITE_DEV_LOGIN=true).
    */
-  loginStudent(credential: string, name?: string): Promise<Session>
+  loginGoogle(credential: string, name?: string): Promise<Session>
+  /** The Google account the Superadmin signs in with, or null. */
+  ownGoogle(token: string): Promise<string | null>
+  /** Superadmin only: sign in with this Google account from now on. */
+  linkGoogle(token: string, credential: string, password: string): Promise<string>
   /**
-   * Staff sign-in. `portal` is the sign-in page used: 'director' accepts only Superadmin
+   * Spare staff sign-in with a password (not linked from the sign-in page). `portal` is the sign-in page used: 'director' accepts only Superadmin
    * accounts, 'staff' only supervisors and housekeepers.
    */
   loginSupervisor(username: string, password: string, portal?: 'staff' | 'director'): Promise<Session>

@@ -15,6 +15,7 @@ import {
 import type { Block, CampusBlock, SupervisorAccount } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Button, Card, Chip, ErrorNote, Input, Spinner } from '@/components/ui'
+import OwnGoogle from './OwnGoogle'
 import { ConfirmSheet, Field, FormSheet, nextFormKey, SearchBox, when, type Ask } from './parts'
 
 interface Handover {
@@ -76,6 +77,7 @@ export default function SupervisorsPanel({ block }: { block?: CampusBlock }) {
 
   return (
     <section className="max-w-3xl">
+      {!block && <OwnGoogle />}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 className="flex-1 text-lg font-bold">{t('Supervisors')}</h2>
         {block && everyone.length > list.length && (
@@ -128,10 +130,10 @@ export default function SupervisorsPanel({ block }: { block?: CampusBlock }) {
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="truncate font-bold">{s.name}</span>
                   {!s.isActive && <span className="rounded-full bg-sand px-2 py-0.5 text-xs font-semibold text-muted">{t('Turned off')}</span>}
-                  {s.isActive && s.mustChangePassword && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">{t('New password not set yet')}</span>}
+                  {s.isActive && !s.email && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">{t('Add their Google email')}</span>}
                 </div>
                 <div className="text-sm text-muted">
-                  {s.username ?? s.email} · {(s.blocks ?? []).map((b) => b.name).join(', ') || t('No block')}
+                  {s.email ?? s.username} · {(s.blocks ?? []).map((b) => b.name).join(', ') || t('No block')}
                 </div>
                 {s.lastLoginAt !== undefined && <div className="text-xs text-muted">{s.lastLoginAt ? t('Last signed in {when}', { when: when(s.lastLoginAt) }) : t('Never signed in')}</div>}
               </div>
@@ -164,7 +166,7 @@ export default function SupervisorsPanel({ block }: { block?: CampusBlock }) {
       )}
 
       <FormSheet open={!!form} title={form?.supervisor ? t('Edit supervisor') : t('Add supervisor')} onClose={() => setForm(null)}>
-        {form && <SupervisorForm key={form.key} supervisor={form.supervisor} block={block} taken={everyone.map((s) => (s.username ?? '').toLowerCase())} onDone={() => setForm(null)} onCreated={setHandover} />}
+        {form && <SupervisorForm key={form.key} supervisor={form.supervisor} block={block} taken={everyone.map((s) => (s.username ?? '').toLowerCase())} onDone={() => setForm(null)} />}
       </FormSheet>
       {block && (
         <FormSheet open={assigning} title={t('Supervisors for {block}', { block: block.name })} onClose={() => setAssigning(false)}>
@@ -201,7 +203,7 @@ export default function SupervisorsPanel({ block }: { block?: CampusBlock }) {
   )
 }
 
-function SupervisorForm({ supervisor, block, taken, onDone, onCreated }: { supervisor: SupervisorAccount | null; block?: CampusBlock; taken: string[]; onDone: () => void; onCreated: (h: Handover) => void }) {
+function SupervisorForm({ supervisor, block, taken, onDone }: { supervisor: SupervisorAccount | null; block?: CampusBlock; taken: string[]; onDone: () => void }) {
   const blocks = useBlocks().data ?? []
   const create = useCreateSuperadminSupervisor()
   const update = useUpdateSuperadminSupervisor()
@@ -224,19 +226,20 @@ function SupervisorForm({ supervisor, block, taken, onDone, onCreated }: { super
     if (!name) return setError(t('Fill in the name.'))
     const problem = name !== supervisor?.name && nameProblem(name)
     if (problem) return setError(problem)
+    if (!email) return setError(t('Add the Google email they will sign in with.'))
     if (!supervisor && !form.blockIds.length) return setError(t('Pick at least one block.'))
     if (!supervisor && !/^[A-Za-z0-9._-]{3,30}$/.test(username)) return setError(t('Username: 3-30 letters or numbers, no spaces.'))
     setError('')
     const onError = (err: Error) => setError(err.message)
     if (supervisor) {
       update.mutate(
-        { id: supervisor.id, input: { name, ...(email ? { email } : {}), blockIds: form.blockIds } },
+        { id: supervisor.id, input: { name, email, blockIds: form.blockIds } },
         { onSuccess: () => { toast.success(t('Supervisor updated')); onDone() }, onError },
       )
     } else {
       create.mutate(
-        { name, username, ...(email ? { email } : {}), blockIds: form.blockIds },
-        { onSuccess: (made) => { onCreated({ who: made.name, username: made.username ?? username, password: made.temporaryPassword }); onDone() }, onError },
+        { name, username, email, blockIds: form.blockIds },
+        { onSuccess: (made) => { toast.success(t('{name} can now sign in with Google', { name: made.name })); onDone() }, onError },
       )
     }
   }
@@ -246,10 +249,10 @@ function SupervisorForm({ supervisor, block, taken, onDone, onCreated }: { super
       <Field label={t('Name')}>
         <Input className="font-normal" maxLength={60} value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="Ravi Shankar" />
       </Field>
-      <Field label={t('Username')} hint={supervisor ? undefined : t('They sign in with this. It cannot be changed later.')}>
+      <Field label={t('Username')} hint={supervisor ? undefined : t('A short name for the account. It cannot be changed later.')}>
         <Input className="font-normal disabled:bg-sand disabled:text-muted" autoCapitalize="none" disabled={!!supervisor} value={form.username} onChange={(e) => set({ username: e.target.value })} placeholder="supK" />
       </Field>
-      <Field label={t('Email (optional)')}>
+      <Field label={t('Google email')} hint={t('They sign in with this Google account. If you change it, they are signed out.')}>
         <Input className="font-normal" type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} placeholder="ravi.shankar@vit.ac.in" />
       </Field>
       <fieldset>

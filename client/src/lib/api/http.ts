@@ -395,7 +395,15 @@ const CLEAN_UP_MS = 3000
 export const httpApi: Api = {
   mode: 'http',
 
-  async loginStudent(credential) {
+  async ownGoogle() {
+    return (await call<{ email: string | null }>('/auth/google/link')).email
+  },
+
+  async linkGoogle(_token, credential, password) {
+    return (await call<{ email: string }>('/auth/google/link', { method: 'POST', body: { idToken: credential, password } })).email
+  },
+
+  async loginGoogle(credential) {
     await leaving
     // An email only works against a local backend with DEV_LOGIN_ENABLED=true (seeded students).
     if (credential.includes('@')) {

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ClipboardList, GraduationCap, KeyRound, Lock, Shield } from 'lucide-react'
+import { ArrowLeft, ClipboardList, GraduationCap, KeyRound, Shield } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '@/lib/api'
@@ -9,7 +9,7 @@ import { blockLabel, blockUsername, HOSTELS, hostelOf, type Hostel } from '@/lib
 import { demoLogin, DEMO_NEW_STUDENT } from '@/lib/demo'
 import { t } from '@/lib/i18n'
 import { useBlockNames } from '@/lib/queries'
-import { cn, COMMON_SUPERVISOR_ID, isVitEmail, LAST_BLOCK_KEY, OPEN_SUPERVISOR_KEY, VIT_EMAIL_DOMAIN } from '@/lib/utils'
+import { cn, COMMON_SUPERVISOR_ID, LAST_BLOCK_KEY, VIT_EMAIL_DOMAIN } from '@/lib/utils'
 import { GOOGLE_CLIENT_ID, GoogleSignIn } from '@/components/GoogleSignIn'
 import { Doodles, Housekeeper, SoftBackdrop } from '@/components/CleaningArt'
 import { LanguagePicker } from '@/components/LanguagePicker'
@@ -53,27 +53,19 @@ type Mode = 'start' | 'student' | 'supervisor' | 'director' | 'newPassword'
 /** A staff sign-in that worked but must set a new password first. */
 type PendingSignIn = { account: string; portal: 'staff' | 'director'; current: string; back: Mode }
 
-// With the real backend, students use the Google button. The email form is only for the mock,
+// With the real backend, everyone uses the Google button. The email form is only for the mock,
 // or for a local backend with DEV_LOGIN_ENABLED=true (sign in as a seeded student).
 const DEV_LOGIN = import.meta.env.VITE_DEV_LOGIN === 'true'
 const showEmailForm = api.mode === 'mock' || DEV_LOGIN
 const showGoogle = api.mode === 'http' && !!GOOGLE_CLIENT_ID
 
 /**
- * Opens on the supervisor form when the user came from "Switch block" (read once, then cleared),
- * and on the Superadmin form from the /director link.
+ * Everyone signs in with Google. The password forms are a spare way in, for staff whose Google
+ * account isn't added yet: /login?as=supervisor and /director. Nothing on the page links to them.
  */
 function initialMode(): Mode {
-  if (new URLSearchParams(window.location.search).get('as') === 'director') return 'director'
-  try {
-    if (sessionStorage.getItem(OPEN_SUPERVISOR_KEY)) {
-      sessionStorage.removeItem(OPEN_SUPERVISOR_KEY)
-      return 'supervisor'
-    }
-  } catch {
-    /* storage blocked: just start normally */
-  }
-  return 'start'
+  const as = new URLSearchParams(window.location.search).get('as')
+  return as === 'director' || as === 'supervisor' ? as : 'start'
 }
 
 function lastBlock(): string {
@@ -122,11 +114,11 @@ export default function Login() {
 
   const studentSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!isVitEmail(email)) return setError(t('Use your @{domain} email.', { domain: VIT_EMAIL_DOMAIN }))
+    if (!email.includes('@')) return setError(t('Type your email.'))
     setBusy(true)
     setError('')
     try {
-      signIn(await api.loginStudent(email, name))
+      signIn(await api.loginGoogle(email, name))
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -138,7 +130,7 @@ export default function Login() {
     setBusy(true)
     setError('')
     try {
-      signIn(await api.loginStudent(idToken))
+      signIn(await api.loginGoogle(idToken))
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -343,7 +335,7 @@ export default function Login() {
               {showGoogle ? (
                 // Google's own button sits right here, so one tap opens the account picker.
                 <>
-                  <GoogleSignIn domain={VIT_EMAIL_DOMAIN} onToken={googleSignIn} />
+                  <GoogleSignIn onToken={googleSignIn} />
                   {error && <ErrorNote message={error} />}
                   {busy && <p className="text-center text-sm text-muted">{t('Signing you in…')}</p>}
                   {slow && <p className="text-center text-sm text-muted">{t('Waking up the server. The first sign-in can take up to a minute.')}</p>}
@@ -351,18 +343,14 @@ export default function Login() {
               ) : (
                 <Button size="lg" variant="secondary" className="h-14 text-[15px]" onClick={() => go('student')}>
                   <GoogleMark />
-                  {t('Continue with VIT Google')}
+                  {t('Continue with Google')}
                 </Button>
               )}
-              <p className="text-center text-xs text-muted">{t('Only @{domain} accounts', { domain: VIT_EMAIL_DOMAIN })}</p>
-              <Button size="lg" variant="ghost" onClick={() => go('supervisor')}>
-                <Lock className="size-4" aria-hidden />
-                {t("I'm a block supervisor")}
-              </Button>
-              <Button size="lg" variant="ghost" onClick={() => go('director')}>
-                <Shield className="size-4" aria-hidden />
-                {t("I'm the Superadmin")}
-              </Button>
+              <p className="mx-auto max-w-xs text-center text-xs text-muted">
+                {t('Students: use your @{domain} account.', { domain: VIT_EMAIL_DOMAIN })}
+                <br />
+                {t('Staff: use the Google account the Superadmin added.')}
+              </p>
               {api.mode === 'mock' && (
                 <div className="mt-4 rounded-3xl border border-brand-100 bg-white/70 p-3">
                   <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-brand-700">{t('Try the demo · no sign-in')}</p>
@@ -380,7 +368,7 @@ export default function Login() {
 
           {mode === 'student' && (
             <motion.form key="student" onSubmit={studentSubmit} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="mt-8 space-y-3">
-              {showGoogle && <GoogleSignIn domain={VIT_EMAIL_DOMAIN} onToken={googleSignIn} />}
+              {showGoogle && <GoogleSignIn onToken={googleSignIn} />}
               {api.mode === 'http' && !showGoogle && !DEV_LOGIN && (
                 <ErrorNote message={t("Google sign-in isn't set up yet. Add VITE_GOOGLE_CLIENT_ID to client/.env.")} />
               )}
@@ -388,11 +376,11 @@ export default function Login() {
                 <>
                   <p className="rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-800">
                     {api.mode === 'mock'
-                      ? t('Demo mode: Google sign-in is simulated. Type any @{domain} email.', { domain: VIT_EMAIL_DOMAIN })
+                      ? t('Demo: type any @{domain} email, or supa@vit.ac.in (supervisor), or superadmin@vit.ac.in.', { domain: VIT_EMAIL_DOMAIN })
                       : t('Dev login: type the email of a student seeded in the backend.')}
                   </p>
                   <label className="block text-sm font-semibold" htmlFor="email">
-                    {t('VIT email')}
+                    {t('Email')}
                   </label>
                   <Input id="email" type="email" inputMode="email" autoComplete="email" placeholder={`rahul.sharma2023@${VIT_EMAIL_DOMAIN}`} value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
                   {api.mode === 'mock' && (

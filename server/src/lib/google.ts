@@ -10,6 +10,11 @@ export interface VerifiedGoogleUser {
 
 export type GoogleTokenVerifier = (idToken: string) => Promise<VerifiedGoogleUser>;
 
+/** Students use their VIT email. Staff can use any Google account the Superadmin added. */
+export function isStudentEmail(email: string): boolean {
+  return getEnv().ALLOWED_EMAIL_DOMAINS.includes(email.slice(email.lastIndexOf('@') + 1));
+}
+
 const oauthClient = new OAuth2Client();
 
 export async function verifyGoogleIdToken(idToken: string): Promise<VerifiedGoogleUser> {
@@ -40,12 +45,6 @@ export async function verifyGoogleIdToken(idToken: string): Promise<VerifiedGoog
   }
 
   const email = payload.email.trim().toLowerCase();
-  const atIndex = email.lastIndexOf('@');
-  const domain = atIndex >= 0 ? email.slice(atIndex + 1) : '';
-
-  if (!domain || !env.ALLOWED_EMAIL_DOMAINS.includes(domain)) {
-    throw new AppError(403, 'DOMAIN_NOT_ALLOWED', 'Email domain is not allowed');
-  }
 
   return {
     email,

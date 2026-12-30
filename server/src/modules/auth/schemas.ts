@@ -15,6 +15,13 @@ export const googleLoginBodySchema = z.object({
   client: z.enum(['web', 'android']),
 });
 
+export const linkGoogleBodySchema = z.object({
+  idToken: z.string().min(1),
+  password: z.string().min(1).max(200),
+});
+
+export const ownGoogleResponseSchema = z.object({ email: z.string().nullable() });
+
 export const googleLoginResponseSchema = z.object({
   user: z.object({
     id: z.string().uuid(),

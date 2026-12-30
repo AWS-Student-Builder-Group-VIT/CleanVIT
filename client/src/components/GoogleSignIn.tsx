@@ -9,7 +9,7 @@ import { ErrorNote, Spinner } from './ui'
 export const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? ''
 
 interface GoogleId {
-  initialize(o: { client_id: string; callback: (r: { credential: string }) => void; hd?: string; ux_mode?: 'popup'; use_fedcm_for_button?: boolean }): void
+  initialize(o: { client_id: string; callback: (r: { credential: string }) => void; ux_mode?: 'popup'; use_fedcm_for_button?: boolean }): void
   renderButton(el: HTMLElement, o: Record<string, unknown>): void
 }
 declare global {
@@ -34,7 +34,8 @@ function loadScript() {
   return loading
 }
 
-export function GoogleSignIn({ domain, onToken }: { domain: string; onToken: (idToken: string) => void }) {
+/** Shows every Google account on the phone: staff can use a personal one. The server decides who gets in. */
+export function GoogleSignIn({ onToken }: { onToken: (idToken: string) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
@@ -51,7 +52,7 @@ export function GoogleSignIn({ domain, onToken }: { domain: string; onToken: (id
         // use_fedcm_for_button: on Chrome (and the Android app, which runs on Chrome) the account
         // picker opens as a sheet over the app instead of a separate Google page. Other browsers
         // fall back to the popup.
-        window.google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, hd: domain, ux_mode: 'popup', use_fedcm_for_button: true, callback: (r) => latest.current(r.credential) })
+        window.google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, ux_mode: 'popup', use_fedcm_for_button: true, callback: (r) => latest.current(r.credential) })
         window.google.accounts.id.renderButton(box.current, { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', width: 320, locale: currentLang() })
         setReady(true)
       })
@@ -59,7 +60,7 @@ export function GoogleSignIn({ domain, onToken }: { domain: string; onToken: (id
     return () => {
       live = false
     }
-  }, [domain])
+  }, [])
 
   return (
     <div className="flex flex-col items-center gap-3">

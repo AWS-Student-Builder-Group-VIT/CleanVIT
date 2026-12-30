@@ -58,7 +58,7 @@ const autoSentiment = (text: string): 'good' | 'bad' | null => {
 // A fake backend that lives in localStorage, so the app works before Sohum's API is ready.
 // It follows the same rules the real backend must enforce (block access, one open request per room).
 
-const KEY = 'cleanvit-mock-db-v15' // v15: a repeat request and an unhappy message. v14: floors for cleaning staff. v13: MH and LH blocks, saved floors and room types (v10 to v12 were used by an unmerged version)
+const KEY = 'cleanvit-mock-db-v16' // v16: staff have emails. v15: a repeat request and an unhappy message. v14: floors for cleaning staff. v13: MH and LH blocks, saved floors and room types (v10 to v12 were used by an unmerged version)
 export const MOCK_DB_KEY = KEY
 
 type SupAccount = Supervisor & { password: string; isActive: boolean; mustChangePassword: boolean; blockIds?: string[]; email?: string | null; signedIn?: boolean; lastLoginAt?: string }
@@ -82,6 +82,8 @@ interface Db {
   requests: (Omit<CleaningRequest, 'feedbackCount'> & { movedToBackup?: boolean })[]
   feedback: Feedback[]
   timetables: Record<string, StudentTimetable>
+  /** The Google account the demo Superadmin signs in with. */
+  superadminEmail: string | null
   nextId: number
 }
 
@@ -113,7 +115,8 @@ function seed(): Db {
     floors: seedFloors(seedRooms(SEED_STUDENTS)),
     types: {},
     students: SEED_STUDENTS.map((x) => ({ ...x })),
-    supervisors: SEED_SUPERVISORS.map((x) => ({ ...x, isActive: true, mustChangePassword: false })),
+    supervisors: SEED_SUPERVISORS.map((x) => ({ ...x, email: `${x.username.toLowerCase()}@vit.ac.in`, isActive: true, mustChangePassword: false })),
+    superadminEmail: 'superadmin@vit.ac.in',
     roomChanges: [{ id: 'rc-1', userId: 'stu-kabir', toBlockId: 'C', toRoom: '1108', createdAt: minsAgo(240) }],
     cleaners: SEED_CLEANERS.map((c) => ({ ...c, isActive: true })),
     floorGroups: [
@@ -392,11 +395,43 @@ function cancelIn(db: Db, r: Db['requests'][number], reason: string, by: 'studen
 export const mockApi: Api = {
   mode: 'mock',
 
-  async loginStudent(email, name) {
+  async ownGoogle(token) {
+    const db = load()
+    directorOnly(db, token)
+    return db.superadminEmail
+  },
+
+  async linkGoogle(token, credential, password) {
+    await wait()
+    const db = load()
+    directorOnly(db, token)
+    const email = credential.trim().toLowerCase()
+    if (password !== SEED_SUPERADMIN.password) throw new ApiError('Current password is incorrect', 400, 'WRONG_PASSWORD')
+    if (db.students.some((s) => s.email === email) || db.supervisors.some((s) => s.email === email)) {
+      throw new ApiError('Someone else in CleanVIT already uses this Google account. Pick another one.', 409, 'EMAIL_EXISTS')
+    }
+    db.superadminEmail = email
+    save(db)
+    return email
+  },
+
+  async loginGoogle(email, name) {
     await wait()
     const clean = email.trim().toLowerCase()
-    if (!isVitEmail(clean)) throw new ApiError(t('Use your @{domain} account.', { domain: VIT_EMAIL_DOMAIN }), 403)
     const db = load()
+    if (clean && clean === db.superadminEmail) {
+      const { password: _pw, ...user } = SEED_SUPERADMIN
+      void _pw
+      return { token: `mock.superadmin.${user.id}`, role: 'superadmin', user }
+    }
+    const sup = db.supervisors.find((s) => s.email === clean)
+    if (sup) {
+      if (!sup.isActive) throw new ApiError('Account has been deactivated', 403, 'ACCOUNT_DISABLED')
+      Object.assign(sup, { signedIn: true, lastLoginAt: new Date().toISOString(), mustChangePassword: false })
+      save(db)
+      return { token: `mock.supervisor.${sup.id}`, role: 'supervisor', user: supUser(sup) }
+    }
+    if (!isVitEmail(clean)) throw new ApiError(NOT_REGISTERED, 403, 'DOMAIN_NOT_ALLOWED')
     let user = db.students.find((s) => s.email === clean)
     if (!user) {
       const guess = clean.split('@')[0].replace(/[0-9]+$/, '').split(/[._]/).filter(Boolean)
@@ -1968,6 +2003,9 @@ function inScope(who: Who, blockId?: string) {
 const wardenOf = (who: Who, blockId: string) => who.role === 'superadmin' || looksAfter(who, blockId)
 
 const looksAfter = (who: Who, blockId: string) => who.role === 'supervisor' && (who.user.blocks ?? []).some((b) => b.id === blockId)
+
+/** Same words as the server. */
+const NOT_REGISTERED = 'This Google account is not registered. Students: use your VIT student email. Staff: ask the Superadmin to add this email.'
 
 function directorOnly(db: Db, token: string) {
   if (whoami(db, token).role !== 'superadmin') throw new ApiError('Request not found.', 404)

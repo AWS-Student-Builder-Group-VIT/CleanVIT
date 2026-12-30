@@ -317,6 +317,21 @@ export function useDeleteSuperadminStudent() {
   return useMutation({ mutationFn: (id: string) => api.superadminDeleteStudent(token, id), onSuccess: done })
 }
 
+/** The Google account the Superadmin signs in with. */
+export function useOwnGoogle() {
+  const token = useToken()
+  return useQuery({ queryKey: ['own-google'], queryFn: () => api.ownGoogle(token) })
+}
+
+export function useLinkGoogle() {
+  const token = useToken()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ credential, password }: { credential: string; password: string }) => api.linkGoogle(token, credential, password),
+    onSuccess: (email) => qc.setQueryData(['own-google'], email),
+  })
+}
+
 export function useSuperadminSupervisors() {
   const token = useToken()
   return useQuery({ queryKey: ['staff', 'superadmin-supervisors'], queryFn: () => api.superadminSupervisors(token) })
