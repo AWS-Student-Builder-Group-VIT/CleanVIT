@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { Clock, DoorOpen } from 'lucide-react'
+import { Button, Sheet } from './ui'
 import { useNow } from '@/lib/queries'
 import { isOpen, type CleaningRequest } from '@/lib/types'
 import { t } from '@/lib/i18n'
@@ -93,36 +95,91 @@ export function BeInRoomNote({ request, compact }: { request: CleaningRequest; c
   )
 }
 
-/** When an open request closes by itself: Pending ones nobody assigned, Assigned ones nobody marked done. */
-export function AutoCloseNote({ request, who, className }: { request: CleaningRequest; who: 'student' | 'supervisor'; className?: string }) {
+/** "today, 6:45 pm", for the middle of a sentence. */
+const whenText = (at: string) => `${formatDay(at).replace(/^(Today|Tomorrow)$/, (d) => d.toLowerCase())}, ${formatTime(at)}`
+
+/** When an open request closes by itself, and the text that says so. Null when it doesn't. */
+function autoClose(request: CleaningRequest, who: 'student' | 'supervisor') {
   const pending = request.status === 'PENDING'
   const from = pending ? request.createdAt : request.status === 'ASSIGNED' ? request.assignedAt : null
   if (!from) return null
   // A booked slot has to be assigned before it starts.
   if (pending && request.slotDate && request.slotStart) {
-    const start = `${request.slotDate.slice(0, 10)}T${request.slotStart}:00+05:30`
-    const time = `${formatDay(start)}, ${formatTime(start)}`
-    return (
-      <p className={cn('flex items-center gap-1.5 text-xs text-muted', className)}>
-        <Clock className="size-3.5 shrink-0" aria-hidden />
-        {request.backupSlotDate
-          ? t('If no housekeeper is assigned by {time}, this moves to the backup slot.', { time })
-          : t('If no housekeeper is assigned by {time}, this is cancelled.', { time })}
-      </p>
-    )
+    const at = `${request.slotDate.slice(0, 10)}T${request.slotStart}:00+05:30`
+    const time = whenText(at)
+    return {
+      at,
+      text: request.backupSlotDate
+        ? t('If no housekeeper is assigned by {time}, this moves to the backup slot.', { time })
+        : t('If no housekeeper is assigned by {time}, this is cancelled.', { time }),
+    }
   }
   const at = new Date(autoCloseAt(from)).toISOString()
-  const when = `${formatDay(at)}, ${formatTime(at)}`
+  const time = whenText(at)
+  return {
+    at,
+    text: pending
+      ? who === 'student'
+        ? t('If no housekeeper is assigned by {time}, this closes and you can request again.', { time })
+        : t('Closes unhandled ({time}) if no housekeeper is assigned.', { time })
+      : who === 'student'
+        ? t('Tap "Mark cleaning done" once your room is clean. Otherwise it closes by itself ({time}).', { time })
+        : t("Closes by itself ({time}) if the student doesn't mark it done.", { time }),
+  }
+}
+
+/** The supervisor's one-line note under a request. */
+export function AutoCloseNote({ request, className }: { request: CleaningRequest; className?: string }) {
+  const note = autoClose(request, 'supervisor')
+  if (!note) return null
   return (
     <p className={cn('flex items-center gap-1.5 text-xs text-muted', className)}>
       <Clock className="size-3.5 shrink-0" aria-hidden />
-      {pending
-        ? who === 'student'
-          ? t('If no housekeeper is assigned by {time}, this closes and you can request again.', { time: when })
-          : t('Closes unhandled ({time}) if no housekeeper is assigned.', { time: when })
-        : who === 'student'
-          ? t("Tap \"Mark cleaning done\" once your room is clean. Otherwise it closes by itself ({time}).", { time: when })
-          : t("Closes by itself ({time}) if the student doesn't mark it done.", { time: when })}
+      {note.text}
     </p>
   )
+}
+
+const OK_KEY = 'cleanvit-note-ok'
+
+/**
+ * The same note for the student, as a pop-up they close with OK. Shown once for each stage of a
+ * request (and again if its deadline changes), then remembered on this phone. `hold` keeps it
+ * back while another pop-up is open.
+ */
+export function AutoClosePopup({ request, hold = false }: { request: CleaningRequest; hold?: boolean }) {
+  const [okd, setOkd] = useState<string | null>(null)
+  const note = autoClose(request, 'student')
+  // Only the latest one is kept: a room has one open request at a time.
+  const key = note ? `${request.id}:${request.status}:${note.at}` : ''
+  const seen = okd === key || readOk() === key
+  const ok = () => {
+    setOkd(key)
+    try {
+      localStorage.setItem(OK_KEY, key)
+    } catch {
+      // Not remembered, so it shows again next visit.
+    }
+  }
+  return (
+    // Closes with OK only, so a stray tap doesn't lose the message.
+    <Sheet open={!!note && !seen && !hold} onClose={() => {}}>
+      <span className="grid size-12 place-items-center rounded-full bg-brand-50 text-brand-700">
+        <Clock className="size-6" aria-hidden />
+      </span>
+      <h2 className="mt-4 text-2xl font-extrabold">{t(request.status === 'PENDING' ? 'Request sent' : 'Housekeeper assigned')}</h2>
+      <p className="mt-2 text-base text-muted">{note?.text}</p>
+      <Button size="lg" className="mb-5 mt-6 h-14" autoFocus onClick={ok}>
+        {t('OK')}
+      </Button>
+    </Sheet>
+  )
+}
+
+function readOk() {
+  try {
+    return localStorage.getItem(OK_KEY)
+  } catch {
+    return null
+  }
 }

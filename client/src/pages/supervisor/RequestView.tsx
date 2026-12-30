@@ -76,7 +76,7 @@ export default function RequestView() {
                   {t('Student is free')} <FreeTimeBadge request={r} />
                 </div>
                 <RequestTags request={r} className="mt-2" />
-                <AutoCloseNote request={r} who="supervisor" className="mt-2" />
+                <AutoCloseNote request={r} className="mt-2" />
               </div>
             </Card>
             {r.roomUsage && (

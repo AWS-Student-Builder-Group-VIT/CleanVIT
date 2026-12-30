@@ -1,7 +1,7 @@
 import { motion } from 'motion/react'
-import { UserRound } from 'lucide-react'
+import { Check, UserRound, X } from 'lucide-react'
 import { isOpen, type CleaningRequest, type RequestStatus } from '@/lib/types'
-import { activeFreeTime, cn, formatFreeTime, formatTime } from '@/lib/utils'
+import { activeFreeTime, cn, formatDay, formatFreeTime, formatTime } from '@/lib/utils'
 import { areasLabel, t } from '@/lib/i18n'
 import { useNow } from '@/lib/queries'
 import { StatusPill } from './ui'
@@ -27,7 +27,7 @@ function stepOf(r: CleaningRequest) {
 
 /**
  * The request card: what and when first (that's what a student needs), then a labelled
- * 3-step tracker (Created -> Assigned -> Completed), then the housekeeper once one is assigned.
+ * 3-step tracker (Created -> Assigned -> Completed; `compact` lists the steps downwards), then the housekeeper once one is assigned.
  */
 export function StatusTracker({ request, compact }: { request: CleaningRequest; compact?: boolean }) {
   const now = useNow(60_000)
@@ -52,9 +52,13 @@ export function StatusTracker({ request, compact }: { request: CleaningRequest; 
         {open ? formatFreeTime(active) : t(cancelledByStaff ? 'Your supervisor cancelled this request' : request.status === 'CANCELLED' && !request.completedByRole && request.closeReason ? 'Cancelled automatically' : copy[request.status])}
       </motion.div>
       {open && next && <p className="text-sm text-brand-700">{t('Backup: {time}', { time: formatFreeTime(next) })}</p>}
-      {open && <p className="mt-0.5 text-sm text-brand-700">{t(copy[request.status])}</p>}
+      {open && !compact && <p className="mt-0.5 text-sm text-brand-700">{t(copy[request.status])}</p>}
       {request.closeReason && <p className="mt-1 text-sm font-semibold text-brand-900">{t('Reason: {reason}', { reason: t(request.closeReason) })}</p>}
 
+      {compact ? (
+        <Steps request={request} />
+      ) : (
+        <>
       <ol className="mt-4 grid grid-cols-3" aria-label={t('Step {n} of 3', { n: step + 1 })}>
         {STEPS.map((label, i) => {
           const done = i < step || (i === step && request.status === 'DONE')
@@ -83,8 +87,11 @@ export function StatusTracker({ request, compact }: { request: CleaningRequest; 
         })}
       </ol>
       <p className="mt-2 text-right text-xs font-medium text-brand-700">{t('since {time}', { time: formatTime(since) })}</p>
+        </>
+      )}
 
-      {request.workerName && (
+      {/* The request page has its own housekeeper card. */}
+      {request.workerName && !compact && (
         <div className="mt-3 flex items-center gap-3 border-t border-brand-100 pt-3">
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-brand-700">
             <UserRound className="size-4" aria-hidden />
@@ -111,6 +118,56 @@ const closedLabel: Record<RequestStatus, string> = {
   CANCELLED: 'Cancelled',
   NOT_DONE: "Couldn't be cleaned",
   UNCONFIRMED: 'Closed without confirming',
+}
+
+/** The request from start to finish, one step under another, each with its time or what happens next. */
+function Steps({ request }: { request: CleaningRequest }) {
+  const open = isOpen(request.status)
+  const assigned = !!request.assignedAt || request.status === 'ASSIGNED' || request.status === 'CLEANING_PENDING'
+  type Step = { label: string; at?: string | null; hint?: string; state: 'done' | 'now' | 'next' | 'stopped' }
+  const steps: Step[] = [{ label: 'Request sent', at: request.createdAt, hint: t('We have your request.'), state: 'done' }]
+  if (open || request.status === 'DONE' || assigned) {
+    steps.push({
+      label: 'Housekeeper assigned',
+      at: request.assignedAt,
+      hint: assigned ? undefined : t('Waiting for your supervisor.'),
+      state: assigned || request.status === 'DONE' ? 'done' : 'now',
+    })
+  }
+  if (open) {
+    steps.push({ label: 'Completed', hint: t('Tap "Mark cleaning done" when your room is clean.'), state: assigned ? 'now' : 'next' })
+  } else {
+    steps.push({ label: request.status === 'DONE' ? 'Completed' : closedLabel[request.status], at: request.doneAt, state: request.status === 'DONE' ? 'done' : 'stopped' })
+  }
+  return (
+    <ol className="mt-5">
+      {steps.map((s, i) => (
+        <li key={s.label} aria-current={s.state === 'now' ? 'step' : undefined} className="relative flex gap-3 pb-5 last:pb-0">
+          {i < steps.length - 1 && <span aria-hidden className={cn('absolute bottom-0 left-[11px] top-6 w-0.5', s.state === 'done' ? 'bg-brand-500' : 'bg-brand-200')} />}
+          <span
+            aria-hidden
+            className={cn(
+              'relative grid size-6 shrink-0 place-items-center rounded-full',
+              s.state === 'done' && 'bg-brand-500 text-on-brand',
+              s.state === 'now' && 'bg-white ring-[3px] ring-inset ring-brand-500',
+              s.state === 'next' && 'bg-brand-200',
+              s.state === 'stopped' && 'bg-stone-600 text-white',
+            )}
+          >
+            {s.state === 'done' && <Check className="size-4" strokeWidth={3} />}
+            {s.state === 'stopped' && <X className="size-4" strokeWidth={3} />}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className={cn('text-sm font-bold', s.state === 'next' ? 'text-brand-800' : 'text-brand-900')}>{t(s.label)}</span>
+              {s.at && <span className="whitespace-nowrap text-xs font-semibold tabular-nums text-brand-800">{formatDay(s.at)}, {formatTime(s.at)}</span>}
+            </div>
+            {s.hint && <p className="mt-0.5 text-sm text-brand-800">{s.hint}</p>}
+          </div>
+        </li>
+      ))}
+    </ol>
+  )
 }
 
 /** Raised / assigned / closed times, as a small vertical timeline. */

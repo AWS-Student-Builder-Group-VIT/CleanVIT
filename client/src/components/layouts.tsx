@@ -1,5 +1,5 @@
 import { ArrowLeftRight, BarChart3, Bell, CheckCircle2, CircleX, History, Home, Inbox, LogOut, Settings2, UserCheck, UserRound, MessageCircle } from 'lucide-react'
-import { NavLink, Outlet, useSearchParams } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { useStudentAlerts } from '@/lib/alerts'
 import { useAuth, useSupervisor } from '@/lib/auth'
 import { useDirectorBlock } from '@/lib/directorBlock'
@@ -23,10 +23,13 @@ const studentTabs = [
 /** Phone-width column with a bottom tab bar. On a laptop it stays centred. */
 export function StudentLayout() {
   const { badge } = useStudentAlerts()
+  // Booking has its own bar at the bottom with the Send button, and a Back button on top.
+  const booking = useLocation().pathname === '/student/new'
   return (
-    <div className="superadmin-look student-look relative isolate mx-auto min-h-dvh max-w-lg pb-[calc(7rem+env(safe-area-inset-bottom))]">
+    <div className={cn('superadmin-look student-look relative isolate mx-auto min-h-dvh max-w-lg', !booking && 'pb-[calc(7rem+env(safe-area-inset-bottom))]')}>
       <SoftBackdrop />
       <Outlet />
+      {!booking && (
       <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-safe" aria-label={t('Main')}>
         <div className="pointer-events-auto mx-auto mb-3 flex max-w-md rounded-full bg-white/90 px-2 shadow-[0_8px_28px_rgba(110,60,20,.18)] ring-1 ring-white backdrop-blur">
           {studentTabs.map(({ to, label, icon: Icon, end }) => (
@@ -52,6 +55,7 @@ export function StudentLayout() {
           ))}
         </div>
       </nav>
+      )}
     </div>
   )
 }

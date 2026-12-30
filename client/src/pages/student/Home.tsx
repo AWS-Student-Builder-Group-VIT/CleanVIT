@@ -9,11 +9,11 @@ import { useBlocks, useConfirmRequest, useMyRequests, useNow, useRoomUsage } fro
 import { isOpen, type CleaningRequest } from '@/lib/types'
 import { SERVICES } from './services'
 import { activeFreeTime, cn, firstName, formatDay, formatFreeTime, formatTime, greeting, shortId } from '@/lib/utils'
-import { AutoCloseNote, BeInRoomNote } from '@/components/FreeTime'
+import { AutoClosePopup, BeInRoomNote } from '@/components/FreeTime'
 import { NotifyCard } from '@/components/NotifyCard'
 import { StatusTracker } from '@/components/StatusTracker'
 import { Doodles, Housekeeper, ServiceArt } from '@/components/CleaningArt'
-import { CleanNudge } from '@/components/CleanNudge'
+import { useCleanNudge } from '@/components/cleanNudge'
 import { RoomUsageBar } from '@/components/RoomUsage'
 import { Button, Card, Page, Sheet, Spinner, StatusPill } from '@/components/ui'
 
@@ -64,6 +64,8 @@ export default function Home() {
   const navigate = useNavigate()
   const [asking, setAsking] = useState(false)
   const now = useNow()
+  // A cheeky line for a room that was never cleaned, or not for 10 days.
+  const nudge = useCleanNudge(user.profileStatus === 'PENDING_APPROVAL' ? undefined : data)
 
   const active = data?.find((r) => isOpen(r.status))
   // Marked done by the supervisor while a backup slot is still kept: the student must answer.
@@ -146,7 +148,7 @@ export default function Home() {
               <span />
             )}
           </div>
-          <AutoCloseNote request={active} who="student" className="justify-center px-2 text-center" />
+          <AutoClosePopup request={active} hold={asking} />
         </section>
       ) : (
         <motion.section initial={{ scale: 0.97, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
@@ -175,8 +177,8 @@ export default function Home() {
             ) : (
               <>
                 <p className="text-sm font-semibold text-brand-700">{t('No open request')}</p>
-                <h2 className="mt-1 text-xl font-extrabold leading-tight">{t('Room needs a clean?')}</h2>
-                <p className="mt-1 text-sm text-ink/80">{t('Your block supervisor sees it straight away.')}</p>
+                <h2 className="mt-1 text-xl font-extrabold leading-tight">{t(nudge?.[0] ?? 'Room needs a clean?')}</h2>
+                <p className="mt-1 text-sm text-ink/80">{t(nudge?.[1] ?? 'Your block supervisor sees it straight away.')}</p>
               </>
             )}
             <Button size="lg" className="mt-5 h-14" onClick={() => navigate('/student/new')}>
@@ -206,12 +208,6 @@ export default function Home() {
         <Card className="mt-4">
           <RoomUsageBar usage={roomUsage} dashboard />
         </Card>
-      )}
-
-      {data && !active && user.profileStatus !== 'PENDING_APPROVAL' && (
-        <div className="mt-4">
-          <CleanNudge requests={data} />
-        </div>
       )}
 
       {recent.length > 0 && (

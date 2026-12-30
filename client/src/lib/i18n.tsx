@@ -74,4 +74,4 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 export const useLang = () => useContext(LangContext)
 
 /** "Full room, Washroom (Wing A)" in the current language. Areas are saved in English. */
-export const areasLabel = (areas: string[]) => areas.map((a) => t(a)).join(', ')
+export const areasLabel = (areas: string[]) => areas.map((a) => (a.startsWith('Corridor Floor ') ? t('Corridor Floor {n}', { n: a.slice(15) }) : t(a))).join(', ')

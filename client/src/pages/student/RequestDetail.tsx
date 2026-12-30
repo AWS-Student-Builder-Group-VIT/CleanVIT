@@ -9,11 +9,11 @@ import { areasLabel, t } from '@/lib/i18n'
 import { useCancelRequest, useConfirmRequest, useDayCheck, useRequest, useSkipToday } from '@/lib/queries'
 import { SERVICE_TYPE_LABEL } from '@/lib/types'
 import { FeedbackThread } from '@/components/FeedbackThread'
-import { AutoCloseNote, BeInRoomNote } from '@/components/FreeTime'
+import { AutoClosePopup, BeInRoomNote } from '@/components/FreeTime'
 import { formatFreeTime, formatFreeTimes, localDate, shortId } from '@/lib/utils'
-import { StatusTracker, Timeline } from '@/components/StatusTracker'
+import { StatusTracker } from '@/components/StatusTracker'
 import { WorkerCard } from '@/components/AssignSheet'
-import { Button, Card, Chip, ErrorNote, Page, Sheet, Spinner, StatusPill, Textarea } from '@/components/ui'
+import { Button, Card, Chip, ErrorNote, Page, Sheet, Spinner, Textarea } from '@/components/ui'
 
 const CANCEL_REASONS = ["I'm not in the room", 'Need to reschedule to another slot', 'Booked by mistake', 'Room already got cleaned']
 
@@ -62,11 +62,10 @@ export default function RequestDetail() {
   return (
     <Page className="px-5 pt-safe">
       <header className="flex items-center gap-3 pb-6 pt-6">
-        <Link to="/student" aria-label={t('Back')} className="grid size-11 place-items-center rounded-full bg-white ring-1 ring-line">
+        <Link to="/student" aria-label={t('Back')} className="grid size-11 shrink-0 place-items-center rounded-full bg-white ring-1 ring-line">
           <ArrowLeft className="size-5" />
         </Link>
         <h1 className="flex-1 text-2xl font-extrabold tracking-tight">{t('Request #{id}', { id: shortId(id) })}</h1>
-        {r && <StatusPill status={r.status} />}
       </header>
 
       {isLoading ? (
@@ -111,9 +110,8 @@ export default function RequestDetail() {
           )}
           {r.status !== 'PENDING' && <WorkerCard request={r} />}
           <BeInRoomNote request={r} />
-          <AutoCloseNote request={r} who="student" className="px-2" />
           {(r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING') && (
-            <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-2">
               <Button size="lg" className="h-14" onClick={() => setAsking(true)}>
                 <Sparkles className="size-5" aria-hidden />
                 {t('Mark cleaning done')}
@@ -142,11 +140,10 @@ export default function RequestDetail() {
             </Button>
           )}
           <Card>
-            <Timeline request={r} />
-            <div className="mt-4 border-t border-line pt-4 text-sm">
+            <div className="text-sm">
               <p>
-                <span className="text-muted">Service: </span>
-                <span className="font-semibold">{SERVICE_TYPE_LABEL[r.serviceType ?? 'ROOM_CLEANING']}</span>
+                <span className="text-muted">{t('Service:')} </span>
+                <span className="font-semibold">{t(SERVICE_TYPE_LABEL[r.serviceType ?? 'ROOM_CLEANING'])}</span>
               </p>
               <p className="mt-1">
                 <span className="text-muted">{t('Cleaning:')} </span>
@@ -169,6 +166,8 @@ export default function RequestDetail() {
           </div>
         </div>
       )}
+
+      {r && <AutoClosePopup request={r} hold={asking || reporting || cancelling || skipping || notCleaned} />}
 
       <Sheet open={asking} onClose={() => setAsking(false)}>
         <h2 className="text-2xl font-extrabold">{t('Is your room clean?')}</h2>

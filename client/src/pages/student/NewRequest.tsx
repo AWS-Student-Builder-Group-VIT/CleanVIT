@@ -1,77 +1,23 @@
 import { floorName } from '@/lib/blocks'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, RotateCcw } from 'lucide-react'
+import { ArrowLeft, Plus, RotateCcw } from 'lucide-react'
 import { Doodles, ServiceArt, type Service } from '@/components/CleaningArt'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { DUSTBIN_WINGS, dustbinArea, extractFloor, FULL_ROOM, OLD_WASHROOM_AREA, washroomArea, WINGS, type DustbinWing, type Wing } from '@/lib/api/seed'
 import { useAuth, useStudent } from '@/lib/auth'
-import { t } from '@/lib/i18n'
+import { areasLabel, t } from '@/lib/i18n'
 import { useBlocks, useCreateRequest, useMyRequests, useNow, useRoomUsage } from '@/lib/queries'
 import { RoomUsageBar } from '@/components/RoomUsage'
 import { RoomUploadNote } from '@/components/RoomUploadNote'
+import { SlotPicker, type PickedSlot } from '@/components/SlotPicker'
 import { slotClashes } from '@/lib/roomBusy'
 import { Button, ErrorNote, Page, Textarea } from '@/components/ui'
-import { cn, formatDay, localDate, shortId, tooSoonToBook } from '@/lib/utils'
-import { isOpen, SERVICE_TYPE_LABEL, type CleaningRequest, type ServiceType } from '@/lib/types'
+import { cn, formatDay, formatFreeTime, localDate, shortId, tooSoonToBook } from '@/lib/utils'
+import { isOpen, type CleaningRequest, type ServiceType } from '@/lib/types'
 import { blockName } from './Home'
-
-/** Slots run all day, so they are shown one part of the day at a time. Minutes from midnight. */
-const DAY_PARTS = [
-  { key: 'night', label: 'Night', hours: '12–6 AM', from: 0, to: 360 },
-  { key: 'morning', label: 'Morning', hours: '6 AM–12', from: 360, to: 720 },
-  { key: 'afternoon', label: 'Afternoon', hours: '12–5 PM', from: 720, to: 1020 },
-  { key: 'evening', label: 'Evening', hours: '5 PM–12 AM', from: 1020, to: 1440 },
-] as const
-type DayPart = (typeof DAY_PARTS)[number]['key']
-const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5))
-const partOf = (hhmm: string): DayPart => DAY_PARTS.find((p) => minutesOf(hhmm) >= p.from && minutesOf(hhmm) < p.to)?.key ?? 'evening'
-
-/**
- * Tabs for the parts of the day that have slots, each with how many are still free. With
- * nothing picked yet, the first daytime part with a free slot is shown (night last).
- */
-function useDayParts<S extends { startTime: string; isFull: boolean; blocked?: boolean }>(slots: S[], picked: DayPart | null, selectedStart?: string) {
-  const parts = DAY_PARTS.map((p) => {
-    const inPart = slots.filter((s) => partOf(s.startTime) === p.key)
-    return { ...p, count: inPart.length, free: inPart.filter((s) => !s.isFull && !s.blocked).length }
-  }).filter((p) => p.count > 0)
-  const active: DayPart | undefined =
-    (picked && parts.some((p) => p.key === picked) ? picked : undefined) ??
-    (selectedStart ? partOf(selectedStart) : undefined) ??
-    // Daytime first; the night slots are offered last.
-    [...parts.filter((p) => p.key !== 'night'), ...parts.filter((p) => p.key === 'night')].find((p) => p.free > 0)?.key ??
-    parts[0]?.key
-  // Slots anyone can take come first; full ones and ones that clash with a class go below them.
-  const shown = slots.filter((s) => partOf(s.startTime) === active)
-  return { parts, active, shown: [...shown.filter((s) => !s.isFull && !s.blocked), ...shown.filter((s) => s.isFull || s.blocked)] }
-}
-
-function DayPartTabs({ parts, active, onPick }: { parts: { key: DayPart; label: string; hours: string; free: number }[]; active?: DayPart; onPick: (p: DayPart) => void }) {
-  if (parts.length < 2) return null
-  return (
-    <div role="tablist" aria-label={t('Time of day')} className="grid grid-cols-4 gap-1.5">
-      {parts.map((p) => (
-        <button
-          key={p.key}
-          type="button"
-          role="tab"
-          aria-selected={active === p.key}
-          onClick={() => onPick(p.key)}
-          className={cn(
-            'rounded-xl px-1 py-2 text-center transition',
-            active === p.key ? 'bg-brand-500 text-on-brand' : 'bg-white text-ink ring-1 ring-line hover:ring-brand-300',
-          )}
-        >
-          <span className="block text-xs font-bold">{t(p.label)}</span>
-          <span className={cn('block text-[10px]', active === p.key ? 'text-on-brand/80' : 'text-muted')}>{t('{n} free', { n: p.free })}</span>
-        </button>
-      ))}
-    </div>
-  )
-}
 
 /** The YYYY-MM-DD day after `date`. */
 function nextDay(date: string) {
@@ -96,11 +42,13 @@ export default function NewRequest() {
   const [wing, setWing] = useState<Wing | null>(repeatWing)
   const [dustbinWing, setDustbinWing] = useState<DustbinWing | null>(repeatDustbin)
   const [slotDate, setSlotDate] = useState(localDate())
-  const [selectedSlot, setSelectedSlot] = useState<{ startTime: string; endTime: string } | null>(null)
+  const [selectedSlot, setSelectedSlot] = useState<PickedSlot | null>(null)
   // Optional backup slot on the next day: holds a place until today's cleaning is confirmed.
-  const [backupSlot, setBackupSlot] = useState<{ startTime: string; endTime: string } | null>(null)
+  const [backupSlot, setBackupSlot] = useState<PickedSlot | null>(null)
+  const [addingBackup, setAddingBackup] = useState(false)
   const [note, setNote] = useState((followUp ? repeat?.closeReason : repeat?.note) ?? '')
   const [error, setError] = useState('')
+  const slotField = useRef<HTMLFieldSetElement>(null)
 
   const roomFloor = user.roomNo ? (user.floor ?? extractFloor(user.roomNo)) : null
 
@@ -132,15 +80,14 @@ export default function NewRequest() {
   const { data: roomUsage } = useRoomUsage()
   // About 3 room cleanings a week: once the room has used its 156 for the year, only dustbin and corridor are left.
   const roomLimitReached = serviceType === 'ROOM_CLEANING' && !!roomUsage && roomUsage.used >= roomUsage.limit
-  const [dayPart, setDayPart] = useState<DayPart | null>(null)
-  const [backupDayPart, setBackupDayPart] = useState<DayPart | null>(null)
-  const mainParts = useDayParts((availability?.slots ?? []).filter((s) => !hasStarted(s)).map((s) => ({ ...s, blocked: slotClashes(roomBusy, slotDate, s) })), dayPart, selectedSlot?.startTime)
-  const backupParts = useDayParts((backupAvailability?.slots ?? []).filter((s) => !hasStarted(s, backupDate)).map((s) => ({ ...s, blocked: slotClashes(roomBusy, backupDate, s) })), backupDayPart, backupSlot?.startTime)
+  // Slots that can still be booked that day, marked when everyone in the room who uploaded has class.
+  const pickable = (slots: NonNullable<typeof availability>['slots'] | undefined, date: string) =>
+    (slots ?? []).filter((s) => !hasStarted(s, date)).map((s) => ({ ...s, blocked: slotClashes(roomBusy, date, s) }))
+  const mainSlots = pickable(availability?.slots, slotDate)
+  const backupSlots = pickable(backupAvailability?.slots, backupDate)
 
-  // Slots when everyone in the room who uploaded has class are greyed out and listed below the free ones.
   const conflictsWithClass = (slot: { startTime: string; endTime: string }, date = slotDate) => slotClashes(roomBusy, date, slot)
   const freeSlots = (availability?.slots ?? []).filter((slot) => !slot.isFull && !hasStarted(slot) && !conflictsWithClass(slot)).length
-  const recommendedCount = freeSlots
   const noneFreeForRoom = !!roomBusy?.length && !!availability && freeSlots === 0 && availability.slots.some((slot) => !slot.isFull && !hasStarted(slot))
 
   const areas =
@@ -160,7 +107,10 @@ export default function NewRequest() {
     }
     if (serviceType === 'ROOM_CLEANING' && washroom && !wing) return setError(t('Pick which washroom: Wing A or Wing B.'))
     if (serviceType === 'DUSTBIN_CLEANING' && !dustbinWing) return setError(t('Pick which dustbin: Wing A or Wing B.'))
-    if (!selectedSlot) return setError(t('Pick an available 15-minute time slot.'))
+    if (!selectedSlot) {
+      slotField.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      return setError(t('Pick an available 15-minute time slot.'))
+    }
     if (hasStarted(selectedSlot) || (backupSlot && hasStarted(backupSlot, backupDate))) {
       setSelectedSlot(null)
       setBackupSlot(null)
@@ -187,7 +137,7 @@ export default function NewRequest() {
       {
         onSuccess: (r) => {
           toast.success(t('Request #{id} sent to your supervisor', { id: shortId(r.id) }), {
-            description: `${SERVICE_TYPE_LABEL[serviceType]} · ${slotDate} ${selectedSlot.startTime}-${selectedSlot.endTime}`,
+            description: `${areasLabel(areas)} · ${formatFreeTime({ date: slotDate, from: selectedSlot.startTime, to: selectedSlot.endTime })}`,
           })
           navigate('/student')
         },
@@ -197,7 +147,7 @@ export default function NewRequest() {
   }
 
   return (
-    <Page className="px-5 pt-safe pb-16">
+    <Page className="px-5 pt-safe">
       <header className="flex items-center gap-3 pb-6 pt-6">
         <Link to="/student" aria-label={t('Back')} className="glass grid size-12 place-items-center rounded-full">
           <ArrowLeft className="size-5" />
@@ -253,7 +203,7 @@ export default function NewRequest() {
                   )}
                 >
                   <ServiceArt service={label} className="w-[82%]" />
-                  {t(label)}
+                  <span className="max-w-full break-words">{t(label)}</span>
                 </button>
                 )
               })}
@@ -275,7 +225,7 @@ export default function NewRequest() {
           ) : (
             <div className="rounded-3xl bg-white p-4 ring-1 ring-line">
               <label className="block text-xs font-semibold text-muted" htmlFor="corridor-floor">
-                Select Floor ({blockName(blocks.data, user.blockId)})
+                {t('Floor')} ({blockName(blocks.data, user.blockId)})
               </label>
               <input
                 id="corridor-floor"
@@ -284,7 +234,7 @@ export default function NewRequest() {
                 disabled
                 className="mt-2 w-full rounded-xl border border-line px-3 py-2 text-sm font-semibold"
               />
-              <p className="mt-1.5 text-xs text-muted">Locked to your room’s floor.</p>
+              <p className="mt-1.5 text-xs text-muted">{t('Locked to your room’s floor.')}</p>
             </div>
           )}
 
@@ -335,7 +285,7 @@ export default function NewRequest() {
           )}
 
           {/* Floor-Group Capacity Slot Picker */}
-          <fieldset className="space-y-3">
+          <fieldset ref={slotField} className="scroll-mt-16 space-y-3">
             <div className="flex items-center justify-between">
               <legend className="text-sm font-semibold">{t('Time slot')}</legend>
               <div className="flex gap-1.5">
@@ -349,11 +299,10 @@ export default function NewRequest() {
                         setSlotDate(d)
                         setSelectedSlot(null)
                         setBackupSlot(null)
-                        setDayPart(null)
-                        setBackupDayPart(null)
+                        setAddingBackup(false)
                       }}
                       className={cn(
-                        'rounded-full px-3 py-1 text-xs font-semibold',
+                        'min-h-10 rounded-full px-4 text-xs font-semibold',
                         slotDate === d ? 'bg-brand-500 text-on-brand' : 'bg-white text-muted ring-1 ring-line',
                       )}
                     >
@@ -379,7 +328,7 @@ export default function NewRequest() {
                   </p>
                 ) : roomQuery.data && roomQuery.data.uploaded > 0 ? (
                   <p className="rounded-xl bg-white px-3 py-2 text-xs text-muted ring-1 ring-line">
-                    <span className="font-bold text-ink">{recommendedCount === 1 ? t('1 free slot.') : t('{n} free slots.', { n: recommendedCount })}</span> {t('Slots where everyone in your room who uploaded has class (with a 10-minute buffer) are greyed out below.')}
+                    <span className="font-bold text-ink">{freeSlots === 1 ? t('1 free slot.') : t('{n} free slots.', { n: freeSlots })}</span> {t('Slots where everyone in your room who uploaded has class (with a 10-minute buffer) are greyed out below.')}
                   </p>
                 ) : (
                   <p className="rounded-xl bg-white px-3 py-2 text-xs text-muted ring-1 ring-line">
@@ -389,49 +338,35 @@ export default function NewRequest() {
               </div>
             )}
 
-            {availability && mainParts.parts.length === 0 && <p className="text-xs text-muted">{t('No slots left for this day. Slots must be booked at least 2 hours ahead.')}</p>}
-            <DayPartTabs parts={mainParts.parts} active={mainParts.active} onPick={setDayPart} />
-            {mainParts.parts.length > 0 && (
-              <p className="text-xs text-muted">{t(DAY_PARTS.find((p) => p.key === mainParts.active)?.hours ?? '')}</p>
-            )}
-            <div className="grid grid-cols-2 gap-2">
-              {mainParts.shown.map((s) => {
-                const classConflict = conflictsWithClass(s)
-                const recommended = !!roomQuery.data?.uploaded && !s.isFull && !classConflict
-                const isSelected = selectedSlot?.startTime === s.startTime
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    disabled={s.isFull || classConflict}
-                    onClick={() => {
-                      setError('')
-                      setSelectedSlot({ startTime: s.startTime, endTime: s.endTime })
-                    }}
-                    className={cn(
-                      'flex flex-col rounded-2xl border p-3 text-left transition',
-                      s.isFull || classConflict
-                        ? 'cursor-not-allowed border-stone-200 bg-stone-100 text-stone-400'
-                        : isSelected
-                          ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500'
-                          : recommended
-                            ? 'border-emerald-300 bg-emerald-50 ring-1 ring-emerald-200 hover:border-emerald-400 hover:bg-emerald-100'
-                            : 'border-line bg-white hover:border-brand-300',
-                    )}
-                  >
-                    <span className="text-xs font-bold">{s.label}</span>
-                    {recommended && <span className="mt-1 w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">{t('Recommended')}</span>}
-                    {classConflict && <span className="mt-1 w-fit rounded-full bg-stone-200 px-2 py-0.5 text-[10px] font-bold text-stone-600">{t('None available in the room')}</span>}
-                    <span className={cn('mt-1 text-[11px] font-semibold', s.isFull ? 'text-red-600' : 'text-emerald-700')}>
-                      {s.isFull ? t('Full') : t('Free')}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
+            {availability && mainSlots.length === 0 && <p className="text-xs text-muted">{t('No slots left for this day. Slots must be booked at least 2 hours ahead.')}</p>}
+            <SlotPicker
+              key={slotDate}
+              slots={mainSlots}
+              value={selectedSlot}
+              onPick={(s) => {
+                setError('')
+                setSelectedSlot(s)
+              }}
+            />
           </fieldset>
 
-          {selectedSlot && (
+          {selectedSlot && !addingBackup && (
+            <button
+              type="button"
+              onClick={() => setAddingBackup(true)}
+              className="glass flex min-h-14 w-full items-center gap-3 rounded-3xl px-4 py-3 text-left"
+            >
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-700">
+                <Plus className="size-4" aria-hidden />
+              </span>
+              <span className="text-sm">
+                <span className="block font-bold">{t('Add a backup slot (optional)')}</span>
+                <span className="block text-xs text-muted">{t("Used only if the first slot doesn't work out.")}</span>
+              </span>
+            </button>
+          )}
+
+          {selectedSlot && addingBackup && (
             <fieldset className="space-y-3">
               <legend className="text-sm font-semibold">
                 {t('Backup slot (optional)')} · {formatDay(backupDate + 'T12:00:00')}
@@ -439,40 +374,18 @@ export default function NewRequest() {
               <p className="rounded-xl bg-white px-3 py-2 text-xs text-muted ring-1 ring-line">
                 {t("If the first slot doesn't work out, the housekeeper comes at this time instead. Your place is kept for you and let go as soon as your room is clean.")}
               </p>
-              <DayPartTabs parts={backupParts.parts} active={backupParts.active} onPick={setBackupDayPart} />
-              <div className="grid grid-cols-3 gap-2">
-                {backupParts.shown.map((s) => {
-                  const isSelected = backupSlot?.startTime === s.startTime
-                  const blocked = conflictsWithClass(s, backupDate)
-                  const recommended = !!roomQuery.data?.uploaded && !s.isFull && !blocked
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      disabled={s.isFull || blocked}
-                      aria-pressed={isSelected}
-                      onClick={() => setBackupSlot(isSelected ? null : { startTime: s.startTime, endTime: s.endTime })}
-                      className={cn(
-                        'rounded-xl border px-2 py-2 text-center text-[11px] font-bold transition',
-                        s.isFull || blocked
-                          ? 'cursor-not-allowed border-stone-200 bg-stone-100 text-stone-400 line-through'
-                          : isSelected
-                            ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500'
-                            : recommended
-                              ? 'border-emerald-300 bg-emerald-50'
-                              : 'border-line bg-white hover:border-brand-300',
-                      )}
-                    >
-                      {s.startTime}–{s.endTime}
-                    </button>
-                  )
-                })}
-              </div>
-              {backupSlot && (
-                <button type="button" className="text-xs font-semibold text-muted underline" onClick={() => setBackupSlot(null)}>
-                  {t('No backup slot')}
-                </button>
-              )}
+              {backupAvailability && backupSlots.length === 0 && <p className="text-xs text-muted">{t('No slots left for this day. Slots must be booked at least 2 hours ahead.')}</p>}
+              <SlotPicker key={backupDate} slots={backupSlots} value={backupSlot} onPick={setBackupSlot} />
+              <button
+                type="button"
+                className="min-h-11 text-xs font-semibold text-muted underline"
+                onClick={() => {
+                  setBackupSlot(null)
+                  setAddingBackup(false)
+                }}
+              >
+                {t('No backup slot')}
+              </button>
             </fieldset>
           )}
 
@@ -484,11 +397,28 @@ export default function NewRequest() {
           </div>
 
           {serviceType === 'ROOM_CLEANING' && roomUsage && <RoomUsageBar usage={roomUsage} className="rounded-2xl bg-white p-3 ring-1 ring-line" />}
-          {error && <ErrorNote message={error} />}
 
-          <Button type="submit" size="lg" disabled={create.isPending || roomLimitReached}>
-            {create.isPending ? t('Sending…') : t('Send request')}
-          </Button>
+          {/* Always in reach: what is being booked, and the button to send it. */}
+          <div className="sticky bottom-0 z-30 -mx-5 rounded-t-3xl bg-white/95 px-5 pb-safe pt-3 shadow-[0_-8px_28px_rgba(110,60,20,.14)] backdrop-blur">
+            <div className="space-y-2 pb-3">
+              {error && (
+                <div role="alert">
+                  <ErrorNote message={error} />
+                </div>
+              )}
+              <p className="text-sm font-bold" aria-live="polite">
+                {areasLabel(areas) || t(serviceType === 'DUSTBIN_CLEANING' ? 'Dustbin' : 'Washroom')}
+                {' · '}
+                {selectedSlot ? formatFreeTime({ date: slotDate, from: selectedSlot.startTime, to: selectedSlot.endTime }) : <span className="font-semibold text-muted">{t('Pick a time')}</span>}
+              </p>
+              {backupSlot && (
+                <p className="text-xs text-muted">{t('Backup: {time}', { time: formatFreeTime({ date: backupDate, from: backupSlot.startTime, to: backupSlot.endTime }) })}</p>
+              )}
+              <Button type="submit" size="lg" disabled={create.isPending || roomLimitReached}>
+                {create.isPending ? t('Sending…') : t('Send request')}
+              </Button>
+            </div>
+          </div>
         </form>
       )}
     </Page>

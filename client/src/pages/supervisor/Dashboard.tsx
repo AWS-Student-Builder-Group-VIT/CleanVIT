@@ -160,7 +160,7 @@ function Row({ r, now, block, showStatus, onAssign, pick }: RowProps) {
             {formatDay(r.doneAt)} · {formatTime(r.doneAt)}
           </p>
         )}
-        <AutoCloseNote request={r} who="supervisor" className="mt-2" />
+        <AutoCloseNote request={r} className="mt-2" />
       </Link>
       {!pick && r.status === 'PENDING' && (
         <Button size="sm" className="mt-3 h-11 w-full md:w-auto md:px-8" onClick={() => onAssign(r)}>
