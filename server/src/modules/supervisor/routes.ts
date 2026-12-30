@@ -68,6 +68,9 @@ const reassignBodySchema = z.object({
   ...workerFields,
 });
 
+/** One is enough to know the student was unhappy. */
+const BAD_FEEDBACK = { where: { sentiment: 'BAD' }, select: { id: true }, take: 1 } as const;
+
 const couldNotCompleteBodySchema = z.object({
   reason: z.string().trim().min(1).max(300),
 });
@@ -76,11 +79,15 @@ const supervisorRequestItemSchema = requestDtoSchema.extend({
   roomNumber: z.string(),
   /** The floors its slot is shared with, and how many bookings a slot takes there. */
   floorGroup: z.object({ minFloor: z.number().int(), maxFloor: z.number().int(), maxCapacity: z.number().int() }).nullable(),
+  feedbackCount: z.number().int(),
+  /** The student left a message that reads as unhappy. */
+  badFeedback: z.boolean(),
 });
 
 const supervisorRequestDetailSchema = requestDetailDtoSchema.extend({
   roomNumber: z.string(),
   feedbackCount: z.number().int(),
+  badFeedback: z.boolean(),
   /** Room cleanings this room has used this year (corridor requests: null). */
   roomUsage: z.object({ year: z.number().int(), used: z.number().int(), limit: z.number().int() }).nullable(),
 });
@@ -305,6 +312,8 @@ export function registerSupervisorRoutes(
         room: { select: { number: true } },
         assignedCleaner: { select: { name: true } },
         floorGroup: { select: { minFloor: true, maxFloor: true, maxCapacity: true } },
+        _count: { select: { feedback: true } },
+        feedback: BAD_FEEDBACK,
       } as const;
       const pendingWhere: Prisma.RequestWhereInput = { AND: [where, { status: 'PENDING' }] };
       const restWhere: Prisma.RequestWhereInput = { AND: [where, { status: { not: 'PENDING' } }] };
@@ -326,8 +335,10 @@ export function registerSupervisorRoutes(
           : [];
 
       const paged = [...pendingPart, ...restPart]
-        .map(({ room, assignedCleaner, ...rest }) => ({
+        .map(({ room, assignedCleaner, _count, feedback, ...rest }) => ({
           ...rest,
+          feedbackCount: _count.feedback,
+          badFeedback: feedback.length > 0,
           assignedCleanerName: assignedCleaner?.name ?? null,
           roomNumber: room?.number ?? floorLabel(rest.floor),
         }));
@@ -360,18 +371,20 @@ export function registerSupervisorRoutes(
           assignedCleaner: { select: { name: true } },
           events: { orderBy: { at: 'asc' } },
           _count: { select: { feedback: true } },
+          feedback: BAD_FEEDBACK,
         },
       });
       if (!found) {
         throw Errors.notFound('Request not found');
       }
 
-      const { room, assignedCleaner, _count, ...rest } = found;
+      const { room, assignedCleaner, _count, feedback, ...rest } = found;
       return {
         ...rest,
         assignedCleanerName: assignedCleaner?.name ?? null,
         roomNumber: room?.number ?? floorLabel(rest.floor),
         feedbackCount: _count.feedback,
+        badFeedback: feedback.length > 0,
         roomUsage: rest.roomId ? await roomCleaningsThisYear(prisma, rest.roomId) : null,
       };
     },

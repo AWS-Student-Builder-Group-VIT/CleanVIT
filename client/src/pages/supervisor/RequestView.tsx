@@ -12,7 +12,9 @@ import { SERVICE_TYPE_LABEL, tabOf } from '@/lib/types'
 import { FeedbackThread } from '@/components/FeedbackThread'
 import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
 import { Timeline } from '@/components/StatusTracker'
-import { AssignSheet, WorkerCard, slotEnded } from '@/components/AssignSheet'
+import { AssignSheet, WorkerCard } from '@/components/AssignSheet'
+import { RequestTags } from '@/components/RequestTags'
+import { slotEnded } from '@/lib/slots'
 import { RoomUsageBar } from '@/components/RoomUsage'
 import { Button, Card, Chip, ErrorNote, Page, Sheet, Spinner, StatusPill, Textarea } from '@/components/ui'
 
@@ -35,7 +37,7 @@ export default function RequestView() {
   const completeBySupervisor = useMutation({
     mutationFn: () => api.supervisorComplete(token, id),
     onSuccess: () => {
-      toast.success('Marked completed by Supervisor')
+      toast.success(t('Marked completed by Supervisor'))
       void qc.invalidateQueries({ queryKey: ['requests'] })
     },
     onError: (e: Error) => toast.error(e.message),
@@ -73,6 +75,7 @@ export default function RequestView() {
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-muted">
                   {t('Student is free')} <FreeTimeBadge request={r} />
                 </div>
+                <RequestTags request={r} className="mt-2" />
                 <AutoCloseNote request={r} who="supervisor" className="mt-2" />
               </div>
             </Card>
@@ -82,6 +85,11 @@ export default function RequestView() {
               </Card>
             )}
             <WorkerCard request={r} />
+            {(r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING') && (
+              <Button size="lg" variant="secondary" onClick={() => setAssigning(true)}>
+                {t('Change housekeeper')}
+              </Button>
+            )}
             {r.closeReason && (
               <Card>
                 <div className="text-xs font-semibold text-muted">{t(r.status === 'CANCELLED' ? 'Why it was cancelled' : "Why it couldn't be cleaned")}</div>
@@ -129,7 +137,7 @@ export default function RequestView() {
           </div>
         </div>
       )}
-      <AssignSheet request={assigning && r ? r : null} onClose={() => setAssigning(false)} />
+      <AssignSheet requests={assigning && r ? [r] : null} onClose={() => setAssigning(false)} />
       <Sheet open={reasonOpen} onClose={() => setReasonOpen(false)}>
         <h2 className="text-2xl font-extrabold">{t("Couldn't clean room {room}?", { room: r?.roomNo ?? '' })}</h2>
         <p className="mt-2 text-muted">{t('This closes the request. The student sees your reason and can make a new request.')}</p>

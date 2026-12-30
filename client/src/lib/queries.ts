@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { sendLists } from './importFile'
 import { api } from '@/lib/api'
@@ -65,6 +65,39 @@ export function useBlockRequests() {
   const token = useToken()
   const blockId = useStaffBlock()
   return useQuery({ queryKey: [...keys.block, blockId ?? 'all'], queryFn: () => api.supervisorRequests(token, blockId), refetchInterval: LIVE })
+}
+
+/** One day's booked requests, all of them: the main list stops at the latest 100. */
+export function useDayRequests(date: string) {
+  const token = useToken()
+  const blockId = useStaffBlock()
+  return useQuery({
+    queryKey: [...keys.block, blockId ?? 'all', 'day', date],
+    queryFn: async () => {
+      const items: CleaningRequest[] = []
+      for (let page = 1; ; page++) {
+        const got = await api.findRequests(token, { page, date }, blockId)
+        items.push(...got.items)
+        if (got.items.length === 0 || items.length >= got.total) return items
+      }
+    },
+    refetchInterval: LIVE,
+  })
+}
+
+/** Older requests than the main list holds (`from` page 2), or every request of a room. Asked for page by page. */
+export function useMoreRequests({ room, from, enabled }: { room?: string; from: number; enabled: boolean }) {
+  const token = useToken()
+  const blockId = useStaffBlock()
+  return useInfiniteQuery({
+    queryKey: [...keys.block, blockId ?? 'all', 'more', from, room ?? ''],
+    queryFn: ({ pageParam }) => api.findRequests(token, { page: pageParam, room }, blockId),
+    initialPageParam: from,
+    getNextPageParam: (last, _all, page) => (last.items.length > 0 && page * 100 < last.total ? page + 1 : undefined),
+    enabled,
+    // New requests push older ones onto the next page, so what is loaded is read again.
+    refetchInterval: 60_000,
+  })
 }
 
 /** How many requests were cleaned and how many cancelled, all of them and not just the ones in the list. */
@@ -402,12 +435,25 @@ export function useSaveStaff() {
   return useMutation({ mutationFn: ({ id, input }: { id?: string; input: StaffInput }) => api.saveStaff(token, id, input), onSuccess: done })
 }
 
-/** Who a supervisor can send to this block. */
-export function useBlockStaff({ blockId, slotDate, slotStart }: Pick<CleaningRequest, 'blockId' | 'slotDate' | 'slotStart'>) {
+/** Who can go to these requests (all of one block): someone is busy if they already have a room in any of the slots. */
+export function useStaffFor(requests: CleaningRequest[]) {
   const token = useToken()
-  const slot = slotDate && slotStart ? { date: slotDate.slice(0, 10), start: slotStart } : undefined
-  // Always asked again: someone else may have just been given a room in the same slot.
-  return useQuery({ queryKey: ['staff', 'pick', blockId, slot], queryFn: () => api.supervisorCleaners(token, blockId, slot), staleTime: 0 })
+  const blockId = requests[0]!.blockId
+  const slots = [...new Map(requests.map((r) => [`${r.slotDate?.slice(0, 10)} ${r.slotStart}`, r.slotDate && r.slotStart ? { date: r.slotDate.slice(0, 10), start: r.slotStart } : undefined])).values()]
+  return useQueries({
+    queries: slots.map((slot) => ({ queryKey: ['staff', 'pick', blockId, slot], queryFn: () => api.supervisorCleaners(token, blockId, slot), // Always asked again: someone else may have just been given a room in the same slot.
+      staleTime: 0 })),
+    combine: (all) => {
+      const lists = all.map((q) => q.data)
+      return {
+        isLoading: all.some((q) => q.isLoading),
+        people: (lists.find(Boolean) ?? []).map((p) => {
+          const each = lists.flatMap((l) => l?.find((x) => x.id === p.id) ?? [])
+          return { ...p, busy: each.some((x) => x.busy) ? true : p.busy }
+        }),
+      }
+    },
+  })
 }
 
 export function useDeleteRoom() {
@@ -475,6 +521,37 @@ export function useAssignRequest() {
   const token = useToken()
   const done = useInvalidateRequests()
   return useMutation({ mutationFn: ({ id, worker }: { id: string; worker: Worker }) => api.assignRequest(token, id, worker), onSuccess: done })
+}
+
+export function useReassignRequest() {
+  const token = useToken()
+  const done = useInvalidateRequests()
+  return useMutation({ mutationFn: ({ id, worker }: { id: string; worker: Worker }) => api.reassignRequest(token, id, worker), onSuccess: done })
+}
+
+/** One after the other, so one room that fails does not stop the rest. Answers with the ones that failed. */
+export function useAssignMany() {
+  const token = useToken()
+  const done = useInvalidateRequests()
+  return useMutation({
+    mutationFn: async ({ requests, worker }: { requests: CleaningRequest[]; worker: Worker }) => {
+      const failed: { request: CleaningRequest; reason: string }[] = []
+      for (const request of requests) {
+        try {
+          await api.assignRequest(token, request.id, worker)
+        } catch (err) {
+          failed.push({ request, reason: (err as Error).message })
+        }
+      }
+      return failed
+    },
+    onSettled: done,
+  })
+}
+
+export function useChangePassword() {
+  const token = useToken()
+  return useMutation({ mutationFn: ({ current, next }: { current: string; next: string }) => api.changePassword(current, next, token) })
 }
 
 export function usePostFeedback(id: string) {

@@ -4,8 +4,9 @@ import { toast } from 'sonner'
 import { floorsName } from '@/lib/blocks'
 import { t } from '@/lib/i18n'
 import { empIdProblem, nameProblem } from '@/lib/limits'
-import { useAssignRequest, useBlockStaff, useNow, useSupervisorCancel } from '@/lib/queries'
+import { useAssignMany, useAssignRequest, useNow, useReassignRequest, useStaffFor, useSupervisorCancel } from '@/lib/queries'
 import { cn, formatFreeTimes } from '@/lib/utils'
+import { groupBy, slotEnded } from '@/lib/slots'
 import type { CleanerWorkload, CleaningRequest, Worker } from '@/lib/types'
 import { Button, ErrorNote, Input, Sheet, Spinner } from '@/components/ui'
 
@@ -32,11 +33,6 @@ function saveRecent(blockId: string, worker: Worker) {
   }
 }
 
-/** True once the request's booked slot has started: nobody can be assigned to it any more. */
-export function slotEnded(r: CleaningRequest, now = Date.now()) {
-  return !!(r.slotDate && r.slotStart && new Date(`${r.slotDate.slice(0, 10)}T${r.slotStart}:00+05:30`).getTime() <= now)
-}
-
 /** The request's booked slot, or the student's free times for older requests. */
 function slotLabel(r: CleaningRequest) {
   return r.slotDate && r.slotStart && r.slotEnd
@@ -44,12 +40,15 @@ function slotLabel(r: CleaningRequest) {
     : formatFreeTimes(r.freeTimes)
 }
 
-/** "Mark assigned": pick who goes to this room from the staff list, or type someone who isn't on it. */
-export function AssignSheet({ request, onClose }: { request: CleaningRequest | null; onClose: () => void }) {
+/**
+ * Pick who goes, from the staff list or by typing someone who isn't on it. Takes one request, or several
+ * waiting ones of the same block. A request that is already assigned gets someone else instead.
+ */
+export function AssignSheet({ requests, onClose, onDone }: { requests: CleaningRequest[] | null; onClose: () => void; onDone?: () => void }) {
   return (
-    <Sheet open={!!request} onClose={onClose}>
+    <Sheet open={!!requests?.length} onClose={onClose}>
       {/* Keyed by request, so each opening starts with an empty form. */}
-      {request && <AssignForm key={request.id} request={request} onClose={onClose} />}
+      {!!requests?.length && <AssignForm key={requests.map((r) => r.id).join()} requests={requests} onClose={onClose} onDone={onDone} />}
     </Sheet>
   )
 }
@@ -91,11 +90,11 @@ function PersonCard({ person: p, picked, onPick }: { person: CleanerWorkload; pi
 }
 
 /** The block's people: those for the request's floor first, then everyone else. Anyone can be picked. */
-function PeoplePicker({ people, floor, pickedId, onPick }: { people: CleanerWorkload[]; floor?: number; pickedId: string; onPick: (id: string) => void }) {
+function PeoplePicker({ people, floors, pickedId, onPick }: { people: CleanerWorkload[]; floors: number[]; pickedId: string; onPick: (id: string) => void }) {
   const [q, setQ] = useState('')
   const [all, setAll] = useState(false)
   const shown = people.filter((p) => `${p.name} ${p.username ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())).sort(leastBusy)
-  const forFloor = (p: CleanerWorkload) => floor !== undefined && p.minFloor != null && p.maxFloor != null && p.minFloor <= floor && floor <= p.maxFloor
+  const forFloor = (p: CleanerWorkload) => floors.length > 0 && p.minFloor != null && p.maxFloor != null && floors.every((f) => p.minFloor! <= f && f <= p.maxFloor!)
   const recommended = shown.filter(forFloor)
   const others = shown.filter((p) => !forFloor(p))
   const allBusy = recommended.length > 0 && recommended.every((p) => p.busy)
@@ -120,7 +119,7 @@ function PeoplePicker({ people, floor, pickedId, onPick }: { people: CleanerWork
       )}
       {recommended.length > 0 && (
         <>
-          <p className="mt-3 text-xs font-bold text-brand-700">{t('Recommended for this floor')}</p>
+          <p className="mt-3 text-xs font-bold text-brand-700">{t(floors.length > 1 ? 'Recommended for these floors' : 'Recommended for this floor')}</p>
           {list(recommended)}
         </>
       )}
@@ -146,13 +145,21 @@ function PeoplePicker({ people, floor, pickedId, onPick }: { people: CleanerWork
   )
 }
 
-function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: () => void }) {
-  const assign = useAssignRequest()
+function AssignForm({ requests, onClose, onDone }: { requests: CleaningRequest[]; onClose: () => void; onDone?: () => void }) {
+  const request = requests[0]!
+  const many = requests.length > 1
+  const changing = !many && request.status !== 'PENDING'
+  const assignOne = useAssignRequest()
+  const reassign = useReassignRequest()
+  const assign = changing ? reassign : assignOne
+  const assignMany = useAssignMany()
+  const [failed, setFailed] = useState<{ request: CleaningRequest; reason: string }[]>([])
   const cancel = useSupervisorCancel()
   const [name, setName] = useState('')
   const [empId, setEmpId] = useState('')
-  const staff = useBlockStaff(request)
-  const people = staff.data ?? []
+  const staff = useStaffFor(requests)
+  // Changing means someone else: whoever has it now is left out.
+  const people = staff.people.filter((p) => !changing || p.id !== request.assignedCleanerId)
   const [pickedId, setPickedId] = useState('')
   const [other, setOther] = useState(false)
   // With nobody on the list (or no list to show), typing is the only way.
@@ -160,7 +167,10 @@ function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: (
   const [error, setError] = useState('')
   const [recent] = useState<Worker[]>(() => loadRecent(request.blockId))
   const now = useNow(60_000)
-  const passed = slotEnded(request, now)
+  const passed = !many && !changing && slotEnded(request, now)
+  const floors = [...new Set(requests.flatMap((r) => r.floor ?? []))]
+  // The most rooms that share one slot: one person can't clean them at the same moment.
+  const together = Math.max(0, ...groupBy(requests.filter((r) => r.slotStart), (r) => `${r.slotDate?.slice(0, 10)} ${r.slotStart}`).map(([, g]) => g.length))
 
   // Instead of picking a new time, send the request back so the student applies again.
   const askReapply = () =>
@@ -188,13 +198,31 @@ function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: (
       const problem = nameProblem(worker.name) ?? empIdProblem(worker.empId)
       if (problem) return setError(problem)
     }
+    if (changing && worker.empId && worker.empId.toUpperCase() === request.workerEmpId?.toUpperCase()) return setError(t('{name} already has this room.', { name: request.workerName ?? worker.name }))
+    if (many) {
+      return assignMany.mutate(
+        { requests, worker },
+        {
+          onSuccess: (problems) => {
+            const done = requests.length - problems.length
+            if (done > 0) {
+              onDone?.()
+              if (!worker.id) saveRecent(request.blockId, worker)
+              toast.success(t('{name} assigned to {n} rooms', { name: worker.name, n: done }))
+            }
+            if (problems.length > 0) setFailed(problems)
+            else onClose()
+          },
+        },
+      )
+    }
     assign.mutate(
       { id: request.id, worker },
       {
         onSuccess: () => {
           if (!worker.id) saveRecent(request.blockId, worker)
           toast.success(
-            t('{name} assigned to room {room}', {
+            t(changing ? '{name} is now going to room {room}' : '{name} assigned to room {room}', {
               name: worker.name,
               room: request.roomNo,
             }),
@@ -203,6 +231,24 @@ function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: (
         },
         onError: (err) => setError(err.message),
       },
+    )
+  }
+
+  if (failed.length > 0) {
+    return (
+      <div className="pb-5">
+        <h2 className="text-2xl font-extrabold">{t("{n} of {total} rooms couldn't be assigned", { n: failed.length, total: requests.length })}</h2>
+        <ul className="mt-4 max-h-[50dvh] space-y-2 overflow-y-auto">
+          {failed.map((f) => (
+            <li key={f.request.id} className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">
+              <span className="font-bold">{t('Room {room}', { room: f.request.roomNo })}:</span> {f.reason}
+            </li>
+          ))}
+        </ul>
+        <Button size="lg" className="mt-5 h-14" onClick={onClose}>
+          {t('Close')}
+        </Button>
+      </div>
     )
   }
 
@@ -232,28 +278,34 @@ function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: (
 
   return (
     <form onSubmit={submit} className="flex max-h-[82dvh] flex-col">
-      <h2 className="text-2xl font-extrabold">{t('Assign a housekeeper')}</h2>
+      <h2 className="text-2xl font-extrabold">{t(changing ? 'Change housekeeper' : 'Assign a housekeeper')}</h2>
       {/* Everything between the title and the buttons moves together, so there is no list scrolling inside the sheet. */}
       <div className="-mx-6 min-h-0 flex-1 overflow-y-auto px-6 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <div className="mt-4 grid grid-cols-2 gap-2">
         <div className="flex items-center gap-2.5 rounded-2xl bg-brand-50 px-3.5 py-3 text-brand-900">
           <DoorOpen className="size-5 shrink-0 text-brand-600" aria-hidden />
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-brand-700">{t('Room')}</div>
-            <div className="truncate font-bold">{request.roomNo}</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-brand-700">{t(many ? 'Rooms' : 'Room')}</div>
+            <div className={many ? 'text-sm font-bold leading-snug' : 'truncate font-bold'}>{requests.map((r) => r.roomNo).join(', ')}</div>
           </div>
         </div>
         <div className="flex items-center gap-2.5 rounded-2xl bg-brand-50 px-3.5 py-3 text-brand-900">
           <Clock className="size-5 shrink-0 text-brand-600" aria-hidden />
           <div className="min-w-0">
             <div className="text-[11px] font-semibold uppercase tracking-wide text-brand-700">{t('Slot')}</div>
-            <div className="text-sm font-bold leading-snug">{slotLabel(request) || t('Anytime')}</div>
+            <div className="text-sm font-bold leading-snug">{[...new Set(requests.map((r) => slotLabel(r) || t('Anytime')))].slice(0, 3).join(', ')}{new Set(requests.map(slotLabel)).size > 3 && ' …'}</div>
           </div>
         </div>
       </div>
 
+      {changing && request.workerName && (
+        <p className="mt-3 text-sm text-muted">{t('Now going: {name}. The student is told that someone else will come.', { name: request.workerName })}</p>
+      )}
+      {together > 1 && (
+        <p className="mt-3 rounded-2xl bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900 ring-1 ring-amber-200">{t('{n} of these rooms are in the same slot. One person will have to do them one after the other.', { n: together })}</p>
+      )}
       {staff.isLoading && <Spinner />}
-      {!typing && people.length > 0 && <PeoplePicker people={people} floor={request.floor} pickedId={pickedId} onPick={(id) => (setError(''), setPickedId(id))} />}
+      {!typing && people.length > 0 && <PeoplePicker people={people} floors={floors} pickedId={pickedId} onPick={(id) => (setError(''), setPickedId(id))} />}
       {people.length > 0 && (
         <button type="button" onClick={() => (setError(''), setOther(!other))} className="mt-3 h-10 text-sm font-semibold text-brand-700 underline underline-offset-2">
           {other ? t('Back to the staff list') : t('Someone else, not on the list')}
@@ -331,8 +383,8 @@ function AssignForm({ request, onClose }: { request: CleaningRequest; onClose: (
           <Button size="lg" variant="secondary" type="button" onClick={onClose}>
             {t('Cancel')}
           </Button>
-          <Button size="lg" type="submit" loading={assign.isPending}>
-            {t('Assign')}
+          <Button size="lg" type="submit" loading={assign.isPending || assignMany.isPending}>
+            {many ? t('Assign {n} rooms', { n: requests.length }) : t(changing ? 'Change' : 'Assign')}
           </Button>
         </div>
       </div>

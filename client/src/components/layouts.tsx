@@ -7,6 +7,7 @@ import { useBlockRequests, useClosedCounts, useSupervisorFeedback } from '@/lib/
 import { isCleaned, tabOf, type TabStatus } from '@/lib/types'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { ChangePassword } from './ChangePassword'
 import { LanguagePicker } from './LanguagePicker'
 import { NotifySwitch } from './NotifySwitch'
 import { Logo } from './ui'
@@ -137,6 +138,7 @@ export function SupervisorLayout() {
         </nav>
         <LanguagePicker className="mt-auto mb-4 [&_button]:px-2" />
         <NotifySwitch className="pl-3 text-muted" />
+        <ChangePassword className="h-11 rounded-2xl px-3 text-muted hover:bg-sand hover:text-ink" />
         {canSwitch && (
           <button onClick={switchBlock} className="flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold text-muted hover:bg-sand hover:text-ink">
             <ArrowLeftRight className="size-5" aria-hidden />

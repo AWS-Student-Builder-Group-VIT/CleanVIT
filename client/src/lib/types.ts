@@ -121,10 +121,19 @@ export interface CleaningRequest {
   /** Supervisor's reason when it could not be completed. */
   closeReason: string | null
   feedbackCount: number
+  /** Staff view: the student left a message that reads as unhappy. */
+  badFeedback?: boolean
   /** Staff view: room cleanings this room has used this year (null for corridor requests). */
   roomUsage?: RoomUsage | null
   /** Staff view: the floors its slot is shared with, and how many bookings a slot takes there. */
   floorGroup?: FloorGroup | null
+}
+
+/** Pages of 100, counted from 1. */
+export interface FindRequests {
+  page: number
+  date?: string
+  room?: string
 }
 
 export interface FloorGroup {
