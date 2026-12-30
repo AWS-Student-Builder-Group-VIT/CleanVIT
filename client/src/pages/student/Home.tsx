@@ -11,7 +11,7 @@ import { activeFreeTime, firstName, formatDay, formatFreeTime, formatTime, greet
 import { AutoClosePopup, BeInRoomNote } from '@/components/FreeTime'
 import { NotifyCard } from '@/components/NotifyCard'
 import { StatusTracker } from '@/components/StatusTracker'
-import { Doodles, Housekeeper } from '@/components/CleaningArt'
+import { RoomScene } from '@/components/CleaningArt'
 import { useCleanNudge } from '@/components/cleanNudge'
 import { RoomUsageBar } from '@/components/RoomUsage'
 import { Button, Card, Page, Sheet, Spinner, StatusPill } from '@/components/ui'
@@ -152,8 +152,7 @@ export default function Home() {
       ) : (
         <motion.section initial={{ scale: 0.97, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
           <div className="relative isolate overflow-hidden rounded-[32px] bg-[linear-gradient(160deg,#ffe3b3,#ffd2b0_55%,#dfe6ff)] p-5 shadow-[0_10px_30px_rgba(110,60,20,.12)] ring-2 ring-white">
-            <Doodles className="-z-10 opacity-[0.14] [mask-image:linear-gradient(#000_35%,transparent_50%)]" />
-            <Housekeeper blob={false} className="mx-auto h-40 w-auto min-[380px]:h-48" />
+            <RoomScene className="-mx-5 -mt-5 mb-1" />
             {justFinished ? (
               <>
                 <p className="text-sm font-semibold text-brand-700">{t('All done')}</p>
