@@ -7,10 +7,12 @@ import { useStudent } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
 import { useBlocks, useConfirmRequest, useMyRequests, useNow, useRoomUsage } from '@/lib/queries'
 import { isOpen, type CleaningRequest } from '@/lib/types'
-import { activeFreeTime, firstName, formatDay, formatFreeTime, formatTime, greeting, shortId } from '@/lib/utils'
+import { SERVICES } from './services'
+import { activeFreeTime, cn, firstName, formatDay, formatFreeTime, formatTime, greeting, shortId } from '@/lib/utils'
 import { AutoCloseNote, BeInRoomNote } from '@/components/FreeTime'
 import { NotifyCard } from '@/components/NotifyCard'
 import { StatusTracker } from '@/components/StatusTracker'
+import { Doodles, Housekeeper, ServiceArt } from '@/components/CleaningArt'
 import { CleanNudge } from '@/components/CleanNudge'
 import { RoomUsageBar } from '@/components/RoomUsage'
 import { Button, Card, Page, Sheet, Spinner, StatusPill } from '@/components/ui'
@@ -85,12 +87,15 @@ export default function Home() {
 
   return (
     <Page className="px-5 pt-safe">
-      <header className="-mx-5 mb-5 flex items-center justify-between gap-3 border-b border-line bg-brand-50 px-5 pb-6 pt-8">
-        <div>
-          <p className="text-sm font-medium text-muted">{greeting()}</p>
-          <h1 className="text-[28px] font-extrabold leading-tight tracking-tight">{firstName(user.name)}</h1>
+      <header className="mb-5 flex items-center justify-between gap-3 pt-5">
+        <div className="glass flex min-w-0 items-center gap-3 rounded-full py-1.5 pl-1.5 pr-5">
+          <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-brand-500 text-lg font-extrabold text-on-brand">{firstName(user.name).charAt(0)}</span>
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-muted">{greeting()}</p>
+            <h1 className="truncate text-base font-extrabold leading-tight">{firstName(user.name)}</h1>
+          </div>
         </div>
-        <span className="shrink-0 rounded-xl bg-brand-500 px-3.5 py-2 text-sm font-bold text-on-brand">
+        <span className="glass shrink-0 rounded-full px-4 py-3 text-sm font-bold text-brand-700">
           {blockName(blocks.data, user.blockId)} · {user.roomNo}
         </span>
       </header>
@@ -112,14 +117,6 @@ export default function Home() {
       )}
 
       <NotifyCard who="student" className="mb-4" />
-
-      {data && !active && user.profileStatus !== 'PENDING_APPROVAL' && <CleanNudge requests={data} />}
-
-      {roomUsage && (
-        <Card className="mb-4">
-          <RoomUsageBar usage={roomUsage} dashboard />
-        </Card>
-      )}
 
       {isLoading ? (
         <Spinner />
@@ -153,18 +150,33 @@ export default function Home() {
         </section>
       ) : (
         <motion.section initial={{ scale: 0.97, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
-          <Card className="p-5">
+          {/* What needs cleaning: each picture opens the booking page with that one picked. */}
+          <h2 className="mb-3 text-[26px] font-extrabold leading-tight tracking-tight">{t('What needs cleaning?')}</h2>
+          <div className="mb-5 grid grid-cols-4 gap-2.5">
+            {SERVICES.map(({ label, tint }) => (
+              <button key={label} type="button" onClick={() => navigate('/student/new', { state: { service: label } })} className="min-w-0 text-center">
+                <span className={cn('glass grid aspect-square place-items-center rounded-3xl', tint)}>
+                  <ServiceArt service={label} className="w-[78%]" />
+                </span>
+                <span className="mt-2 block break-words text-xs font-semibold leading-tight">{t(label)}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="relative isolate overflow-hidden rounded-[32px] bg-[linear-gradient(160deg,#ffe3b3,#ffd2b0_55%,#dfe6ff)] p-5 shadow-[0_10px_30px_rgba(110,60,20,.12)] ring-2 ring-white">
+            <Doodles className="-z-10 opacity-[0.14] [mask-image:linear-gradient(#000_35%,transparent_50%)]" />
+            <Housekeeper blob={false} className="mx-auto h-48 w-auto" />
             {justFinished ? (
               <>
                 <p className="text-sm font-semibold text-brand-700">{t('All done')}</p>
                 <h2 className="mt-1 text-xl font-extrabold leading-tight">{t('Room {room} is clean.', { room: user.roomNo ?? '' })}</h2>
-                <p className="mt-1 text-sm text-muted">{t('Confirmed at {time}. Tell us how it went.', { time: formatTime(lastDone!.doneAt) })}</p>
+                <p className="mt-1 text-sm text-ink/80">{t('Confirmed at {time}. Tell us how it went.', { time: formatTime(lastDone!.doneAt) })}</p>
               </>
             ) : (
               <>
                 <p className="text-sm font-semibold text-brand-700">{t('No open request')}</p>
                 <h2 className="mt-1 text-xl font-extrabold leading-tight">{t('Room needs a clean?')}</h2>
-                <p className="mt-1 text-sm text-muted">{t('Your block supervisor sees it straight away.')}</p>
+                <p className="mt-1 text-sm text-ink/80">{t('Your block supervisor sees it straight away.')}</p>
               </>
             )}
             <Button size="lg" className="mt-5 h-14" onClick={() => navigate('/student/new')}>
@@ -175,7 +187,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => navigate('/student/new', { state: { repeat: last } })}
-                className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 text-sm font-semibold text-ink ring-1 ring-line hover:bg-brand-50 transition active:scale-[0.98]"
+                className="glass mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-ink"
               >
                 <RotateCcw className="size-4 shrink-0" aria-hidden />
                 <span className="truncate">{t('Repeat last request')} · {areasLabel(last.areas)}</span>
@@ -186,8 +198,20 @@ export default function Home() {
                 {t('Leave feedback')}
               </Link>
             )}
-          </Card>
+          </div>
         </motion.section>
+      )}
+
+      {roomUsage && (
+        <Card className="mt-4">
+          <RoomUsageBar usage={roomUsage} dashboard />
+        </Card>
+      )}
+
+      {data && !active && user.profileStatus !== 'PENDING_APPROVAL' && (
+        <div className="mt-4">
+          <CleanNudge requests={data} />
+        </div>
       )}
 
       {recent.length > 0 && (

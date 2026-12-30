@@ -1,6 +1,7 @@
 import { floorName } from '@/lib/blocks'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Bath, DoorOpen, Layers, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowLeft, RotateCcw } from 'lucide-react'
+import { Doodles, ServiceArt, type Service } from '@/components/CleaningArt'
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -85,12 +86,13 @@ export default function NewRequest() {
   const create = useCreateRequest()
   const navigate = useNavigate()
   // `followUp`: `repeat` was just reported as not cleaned, and the new request is linked to it.
-  const { repeat, followUp } = (useLocation().state as { repeat?: CleaningRequest; followUp?: boolean } | null) ?? {}
+  // `service`: the picture tapped on Home.
+  const { repeat, followUp, service } = (useLocation().state as { repeat?: CleaningRequest; followUp?: boolean; service?: Service } | null) ?? {}
   const repeatWing = WINGS.find((w) => repeat?.areas.includes(washroomArea(w)) || repeat?.areas.includes(OLD_WASHROOM_AREA[w])) ?? null
   const repeatDustbin = DUSTBIN_WINGS.find((w) => repeat?.areas.includes(dustbinArea(w))) ?? null
 
-  const [serviceType, setServiceType] = useState<ServiceType>(repeat?.serviceType ?? 'ROOM_CLEANING')
-  const [washroom, setWashroom] = useState(!!repeatWing)
+  const [serviceType, setServiceType] = useState<ServiceType>(repeat?.serviceType ?? (service === 'Dustbin' ? 'DUSTBIN_CLEANING' : service === 'Corridor' ? 'CORRIDOR_CLEANING' : 'ROOM_CLEANING'))
+  const [washroom, setWashroom] = useState(!!repeatWing || service === 'Washroom')
   const [wing, setWing] = useState<Wing | null>(repeatWing)
   const [dustbinWing, setDustbinWing] = useState<DustbinWing | null>(repeatDustbin)
   const [slotDate, setSlotDate] = useState(localDate())
@@ -197,7 +199,7 @@ export default function NewRequest() {
   return (
     <Page className="px-5 pt-safe pb-16">
       <header className="flex items-center gap-3 pb-6 pt-6">
-        <Link to="/student" aria-label={t('Back')} className="grid size-11 place-items-center rounded-full bg-white ring-1 ring-line">
+        <Link to="/student" aria-label={t('Back')} className="glass grid size-12 place-items-center rounded-full">
           <ArrowLeft className="size-5" />
         </Link>
         <h1 className="text-2xl font-extrabold tracking-tight">{t('Request cleaning')}</h1>
@@ -221,16 +223,16 @@ export default function NewRequest() {
 
           {/* Service Selector Cards */}
           <fieldset>
-            <legend className="mb-2.5 text-sm font-semibold">Select cleaning service</legend>
+            <legend className="mb-2.5 text-sm font-semibold">{t('What needs cleaning?')}</legend>
             <div className="grid grid-cols-4 gap-2">
               {(
                 [
-                  ['ROOM_CLEANING', 'Room', Sparkles, false],
-                  ['ROOM_CLEANING', 'Washroom', Bath, true],
-                  ['DUSTBIN_CLEANING', 'Dustbin', Trash2, false],
-                  ['CORRIDOR_CLEANING', 'Corridor', Layers, false],
+                  ['ROOM_CLEANING', 'Room', false],
+                  ['ROOM_CLEANING', 'Washroom', true],
+                  ['DUSTBIN_CLEANING', 'Dustbin', false],
+                  ['CORRIDOR_CLEANING', 'Corridor', false],
                 ] as const
-              ).map(([type, label, Icon, isWashroom]) => {
+              ).map(([type, label, isWashroom]) => {
                 // Washroom is saved as room cleaning with a washroom area.
                 const selected = serviceType === type && (type !== 'ROOM_CLEANING' || washroom === isWashroom)
                 return (
@@ -244,13 +246,13 @@ export default function NewRequest() {
                     if (type === 'ROOM_CLEANING') setWashroom(isWashroom)
                   }}
                   className={cn(
-                    'flex flex-col items-center gap-1.5 rounded-2xl border px-1 py-3 text-xs font-bold transition',
+                    'glass flex min-w-0 flex-col items-center gap-1.5 rounded-3xl px-1 pb-3 pt-2 text-xs font-bold leading-tight transition',
                     selected
-                      ? 'border-brand-500 bg-brand-50 text-brand-700 ring-1 ring-brand-500'
-                      : 'border-line bg-white text-ink hover:border-brand-300',
+                      ? '!bg-[linear-gradient(150deg,#fff,#ffd9ae)] text-brand-700 outline-2 outline-brand-500'
+                      : 'text-ink',
                   )}
                 >
-                  <Icon className="size-5" />
+                  <ServiceArt service={label} className="w-[82%]" />
                   {t(label)}
                 </button>
                 )
@@ -260,14 +262,15 @@ export default function NewRequest() {
 
           {/* Dynamic Location Card */}
           {serviceType !== 'CORRIDOR_CLEANING' ? (
-            <div className="flex items-center gap-3 rounded-3xl bg-white p-4 ring-1 ring-line">
-              <DoorOpen className="size-6 text-brand-600" aria-hidden />
+            <div className="relative isolate flex items-center gap-3 overflow-hidden rounded-3xl bg-[linear-gradient(120deg,#ffe3b3,#ffd2b0_60%,#dfe6ff)] p-5 ring-2 ring-white">
+              <Doodles className="-z-10 opacity-[0.12]" />
               <div className="flex-1">
                 <div className="text-xs font-semibold text-brand-700">{t('Room')}{roomFloor !== null && ` · ${floorName(roomFloor)}`}</div>
-                <div className="text-lg font-bold">
+                <div className="text-2xl font-extrabold tracking-tight">
                   {blockName(blocks.data, user.blockId)} · {user.roomNo}
                 </div>
               </div>
+              <ServiceArt service={serviceType === 'DUSTBIN_CLEANING' ? 'Dustbin' : washroom ? 'Washroom' : 'Room'} className="-my-1 w-28 shrink-0" />
             </div>
           ) : (
             <div className="rounded-3xl bg-white p-4 ring-1 ring-line">
