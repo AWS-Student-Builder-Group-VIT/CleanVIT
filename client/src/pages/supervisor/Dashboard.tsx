@@ -1,5 +1,4 @@
 import { getFloorGroup } from '@/lib/api/seed'
-import { floorsName } from '@/lib/blocks'
 import { AlertTriangle, ArrowLeftRight, LogOut, MessageCircle, RefreshCw } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
@@ -153,19 +152,23 @@ function Row({ r, now }: { r: CleaningRequest; now: number }) {
 
 const USES_A_PLACE = new Set(['PENDING', 'ASSIGNED', 'CLEANING_PENDING', 'DONE', 'REPORTED_UNCLEANED', 'UNCONFIRMED'])
 
-/** Today's booked slots per floor group, so a full slot is obvious at a glance. */
+/** Today's booked slots by time, so a full slot is obvious at a glance. */
 function SlotUsage({ requests }: { requests: CleaningRequest[] }) {
   const today = localDate()
-  const rows = new Map<string, { time: string; group: string; used: number; max: number }>()
+  const rows = new Map<string, { time: string; used: number; max: number; groups: Set<string> }>()
   for (const r of requests) {
     if (!r.slotStart || !r.slotDate || r.slotDate.slice(0, 10) !== today || !USES_A_PLACE.has(r.status)) continue
     // An older server does not send the group: the usual three floors with 5 places.
     const g = r.floorGroup ?? { ...getFloorGroup(r.floor ?? 1), maxCapacity: 5 }
-    // A supervisor can have two blocks, and each has its own places.
-    const key = `${r.slotStart}|${String(g.minFloor).padStart(2, '0')}|${r.blockId}`
-    const row = rows.get(key) ?? { time: formatRange(r.slotStart, r.slotEnd ?? r.slotStart), group: floorsName(g.minFloor, g.maxFloor), used: 0, max: g.maxCapacity }
+    const row = rows.get(r.slotStart) ?? { time: formatRange(r.slotStart, r.slotEnd ?? r.slotStart), used: 0, max: 0, groups: new Set<string>() }
+    // Places are per floor group and block: add each booked group's places once.
+    const group = `${g.minFloor}|${r.blockId}`
+    if (!row.groups.has(group)) {
+      row.groups.add(group)
+      row.max += g.maxCapacity
+    }
     row.used++
-    rows.set(key, row)
+    rows.set(r.slotStart, row)
   }
   const list = [...rows.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, v]) => ({ key, ...v }))
   if (list.length === 0) return null
@@ -180,7 +183,7 @@ function SlotUsage({ requests }: { requests: CleaningRequest[] }) {
             <li key={row.key}>
               <div className="flex justify-between gap-2 text-sm">
                 <span className="truncate">
-                  <span className="font-semibold">{row.time}</span> <span className="text-muted">· {row.group}</span>
+                  <span className="font-semibold">{row.time}</span>
                 </span>
                 <span className={cn('shrink-0 font-semibold tabular-nums', full ? 'text-fuchsia-800' : 'text-muted')}>
                   {full ? t('{n}/{max} full', { n: row.used, max: row.max }) : `${row.used}/${row.max}`}
