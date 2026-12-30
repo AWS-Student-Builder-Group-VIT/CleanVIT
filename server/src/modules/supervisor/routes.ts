@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { classifySentiment } from '../feedback/sentiment.js';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -243,12 +244,17 @@ export function registerSupervisorRoutes(
     async (request) => {
       const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
       const rows = await prisma.feedback.findMany({
-        where: { authorRole: 'STUDENT', sentiment: { not: null }, request: staffBlockWhere(session, request.query.blockId) },
+        where: { authorRole: 'STUDENT', request: staffBlockWhere(session, request.query.blockId) },
         include: { request: { select: { room: { select: { number: true } } } } },
         orderBy: { createdAt: 'desc' },
-        take: 100,
+        take: 500,
       });
-      return { items: rows.map(({ request: r, sentiment, ...f }) => ({ ...f, sentiment: sentiment!, roomNumber: r.room?.number ?? null })) };
+      // Messages saved without a mark (older ones) are read from their wording now.
+      const items = rows.flatMap(({ request: r, ...f }) => {
+        const sentiment = f.sentiment ?? classifySentiment(f.body);
+        return sentiment ? [{ ...f, sentiment, roomNumber: r.room?.number ?? null }] : [];
+      });
+      return { items: items.slice(0, 100) };
     },
   );
 

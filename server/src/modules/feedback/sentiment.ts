@@ -10,14 +10,14 @@ const NOT_BAD = ['not bad', 'not late', 'never late', 'not dirty', 'no smell*', 
 const BAD = [
   'not clean*', 'not good', 'not happy', 'not satisfied', 'not done', 'never came', 'did not come', "didn't come", 'did not clean*', "didn't clean*", "wasn't clean*", "isn't clean*", 'unclean', 'unhappy',
   'dirty', 'bad', 'badly', 'worst', 'poor', 'poorly', 'terrible', 'awful', 'horrible', 'disappoint*', 'missed', 'skipped', 'ignored', 'late', 'delay*', 'rude*', 'complain*', 'unhygienic', 'smell*', 'stink*', 'leftover*', 'left out', 'needs better', 'not up to', 'careless*', 'lazy',
-  'gande', 'ganda', 'gandi', 'saaf nahi', 'saf nahi', 'nahi aaya', 'nahi aya', 'nahi kiya', 'bekar', 'kharab', 'der se', 'गंदा', 'गंदी', 'साफ नहीं', 'नहीं आया', 'खराब', 'बेकार', 'देर',
+  'gande', 'ganda', 'gandi', 'saaf nahi', 'saf nahi', 'nahi aaya', 'nahi aya', 'nahi kiya', 'bekar', 'kharab', 'der se', 'गंदा', 'गंदी', 'छूट', 'और अच्छी', 'விடுபட்ட', 'இன்னும் நன்றாக', 'தாமத', 'साफ नहीं', 'नहीं आया', 'खराब', 'बेकार', 'देर',
   'அழுக்கு', 'சுத்தமாக இல்ல', 'சுத்தம் இல்ல', 'வரவில்லை', 'மோசம்', 'தாமதம்',
 ];
 
 const GOOD = [
   'clean*', 'thank*', 'good', 'great', 'excellent', 'nice*', 'perfect*', 'happy', 'satisfied', 'quick*', 'on time', 'well done', 'amazing', 'awesome', 'spotless', 'tidy', 'polite*', 'helpful',
-  'accha', 'acha', 'badhiya', 'saaf', 'shukriya', 'dhanyavaad', 'अच्छा', 'बढ़िया', 'धन्यवाद', 'शुक्रिया', 'साफ',
-  'நன்றி', 'நல்ல', 'சுத்தமாக', 'அருமை',
+  'accha', 'acha', 'badhiya', 'saaf', 'shukriya', 'dhanyavaad', 'अच्छा', 'अच्छी', 'बढ़िया', 'धन्यवाद', 'शुक्रिया', 'साफ',
+  'நன்றி', 'நன்றாக', 'நல்ல', 'சுத்தமாக', 'அருமை',
 ];
 
 const LETTER = '[\\p{L}\\p{M}\\p{N}]';
