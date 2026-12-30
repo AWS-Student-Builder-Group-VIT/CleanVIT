@@ -147,6 +147,50 @@ export function ServiceArt({ service, className }: { service: Service; className
   )
 }
 
+export type Step = 'pick' | 'time' | 'done'
+
+const steps: Record<Step, ReactNode> = {
+  // A phone with a list, one line ticked
+  pick: (
+    <>
+      <path d="M28 6H68Q73 6 73 11V69Q73 74 68 74H28Q23 74 23 69V11Q23 6 28 6Z" fill={BLUE} />
+      <path d="M29 14H67V64H29Z" fill="#fff" />
+      <path d="M33 20H43V30H33Z" fill={AMBER} /><path d="M35.500 25L37.500 27.500L41 22.500" stroke="#fff" />
+      <path d="M33 35H43V45H33ZM33 50H43V60H33Z" fill={PALE} />
+      <path d="M49 25H62M49 40H62M49 55H58" stroke={SKY} strokeWidth="3.500" />
+      <path d="M44 69H52" stroke="#fff" />
+    </>
+  ),
+  // A calendar with a clock
+  time: (
+    <>
+      <path d="M14 14H70V66H14Z" fill="#fff" /><path d="M14 14H70V28H14Z" fill={ORANGE} />
+      <path d="M28 8V19M56 8V19" strokeWidth="4" />
+      <path d="M22 35H30V42H22ZM38 35H46V42H38ZM22 49H30V56H22Z" fill={HONEY} /><path d="M54 35H62V42H54Z" fill={PALE} />
+      <circle cx="66" cy="56" r="17" fill={PALE} /><path d="M66 45V56L74 60" stroke={BLUE} strokeWidth="3.500" />
+    </>
+  ),
+  // A clean bed under a big tick
+  done: (
+    <>
+      <path d="M10 34H16V72H10ZM80 54H86V72H80Z" fill="#e0a868" />
+      <path d="M16 56H81V67H16Z" fill="#fff" /><path d="M17 48Q17 44 22 44H31Q36 44 36 49V57H17Z" fill={HONEY} />
+      <path d="M35 52Q39 47 47 48L76 50Q83 51 83 57V66H35Z" fill={BLUE} />
+      <circle cx="56" cy="25" r="18" fill={AMBER} /><path d="M47 26L54 33L66 18" stroke="#fff" strokeWidth="5.500" />
+    </>
+  ),
+}
+
+/** Small picture for one step of a request, on the landing page. */
+export function StepArt({ step, className }: { step: Step; className?: string }) {
+  return (
+    <svg viewBox="0 0 96 80" className={className} fill="none" stroke={INK} strokeWidth="2.500" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {steps[step]}
+      <g stroke="none"><Star x={88} y={12} s={0.65} color={BLUE} /><Star x={8} y={12} s={0.45} color={ORANGE} /></g>
+    </svg>
+  )
+}
+
 /** Faint line drawings of bottles, drops and brushes, to go behind things. */
 export function Doodles({ className }: { className?: string }) {
   const id = useId()
