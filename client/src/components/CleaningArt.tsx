@@ -92,6 +92,48 @@ export function Housekeeper({ className, blob = true }: { className?: string; bl
   )
 }
 
+/** The housekeeper in a hostel room, for the top of the student's Home card. Only decoration. */
+export function RoomScene({ className }: { className?: string }) {
+  const id = useId()
+  return (
+    <div className={cn('pointer-events-none relative aspect-[320/184]', className)} aria-hidden>
+      <svg viewBox="0 0 320 184" className="absolute inset-0 size-full" fill="none" stroke={INK} strokeWidth="2.500" strokeLinecap="round" strokeLinejoin="round">
+        <defs>
+          <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+            <stop offset=".45" stopColor="#f5c08d" />
+            <stop offset="1" stopColor="#f5c08d" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {/* Wall and floor; the floor fades into the card */}
+        <path d="M0 0H320V144H0Z" fill="#ffecd0" stroke="none" />
+        <path d="M0 144H320V184H0Z" fill={`url(#${id})`} stroke="none" />
+        <path d="M0 144H320" strokeWidth="2" />
+
+        {/* Window */}
+        <path d="M27 20H67V52H27Z" fill={PALE} /><path d="M47 20V52M27 36H67" />
+        <path d="M20 17Q32 34 22 55M74 17Q62 34 72 55" stroke={ORANGE} strokeWidth="6" />
+
+        {/* Bed */}
+        <path d="M6 118Q6 113 11.500 113T17 118V166H6Z" fill="#e0a868" /><path d="M84 141H91V166H84Z" fill="#e0a868" />
+        <path d="M17 143H85V158H17Z" fill="#fff" />
+        <path d="M18 134Q18 130 23 130H33Q38 130 38 135V144H18Z" fill={HONEY} />
+        <path d="M37 139Q41 133 50 134L79 136Q87 137 87 145V157H37Z" fill={BLUE} /><path d="M48 135V156M48 145H86" stroke={SKY} />
+
+        {/* Shelf with books and a plant */}
+        <path d="M240 36H249V62H240ZM249 30H259V62H249Z" fill={BLUE} /><path d="M240 36H249V62H240Z" fill={ORANGE} /><path d="M259 38H267V62H259Z" fill={AMBER} />
+        <path d="M290 48Q278 38 282 29Q291 33 290 48Q292 31 301 29Q303 39 290 48Z" fill="#8fbf7f" /><path d="M282 48H298L295 62H285Z" fill={SKY} />
+        <path d="M234 63H306" strokeWidth="5" />
+
+        {/* Dustbin and a tied bag */}
+        <path d="M252 130H283L280 161Q279 165 275 165H260Q256 165 255 161Z" fill={BLUE} /><path d="M262 137L263 158M268 137V158M274 137L272 158" stroke={SKY} />
+        <g transform="rotate(-14 252 126)"><path d="M248 120H287V126H248Z" fill={ORANGE} /><path d="M262 120V115H273V120" /></g>
+        <path d="M286 147L289 142L294 147" fill={HONEY} /><path d="M284 148Q292 143 297 150Q301 158 296 165H284Q279 158 284 148Z" fill={HONEY} />
+      </svg>
+      <Housekeeper blob={false} className="absolute inset-x-0 bottom-[2%] mx-auto h-[88%] w-auto" />
+    </div>
+  )
+}
+
 export type Service = 'Room' | 'Washroom' | 'Dustbin' | 'Corridor'
 
 const pictures: Record<Service, ReactNode> = {
