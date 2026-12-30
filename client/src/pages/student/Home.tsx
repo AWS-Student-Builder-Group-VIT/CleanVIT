@@ -7,12 +7,11 @@ import { useStudent } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
 import { useBlocks, useConfirmRequest, useMyRequests, useNow, useRoomUsage } from '@/lib/queries'
 import { isOpen, type CleaningRequest } from '@/lib/types'
-import { SERVICES } from './services'
-import { activeFreeTime, cn, firstName, formatDay, formatFreeTime, formatTime, greeting, shortId } from '@/lib/utils'
+import { activeFreeTime, firstName, formatDay, formatFreeTime, formatTime, greeting, shortId } from '@/lib/utils'
 import { AutoClosePopup, BeInRoomNote } from '@/components/FreeTime'
 import { NotifyCard } from '@/components/NotifyCard'
 import { StatusTracker } from '@/components/StatusTracker'
-import { Doodles, Housekeeper, ServiceArt } from '@/components/CleaningArt'
+import { Doodles, Housekeeper } from '@/components/CleaningArt'
 import { useCleanNudge } from '@/components/cleanNudge'
 import { RoomUsageBar } from '@/components/RoomUsage'
 import { Button, Card, Page, Sheet, Spinner, StatusPill } from '@/components/ui'
@@ -152,32 +151,19 @@ export default function Home() {
         </section>
       ) : (
         <motion.section initial={{ scale: 0.97, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
-          {/* What needs cleaning: each picture opens the booking page with that one picked. */}
-          <h2 className="mb-3 text-[26px] font-extrabold leading-tight tracking-tight">{t('What needs cleaning?')}</h2>
-          <div className="mb-5 grid grid-cols-4 gap-2.5">
-            {SERVICES.map(({ label, tint }) => (
-              <button key={label} type="button" onClick={() => navigate('/student/new', { state: { service: label } })} className="min-w-0 text-center">
-                <span className={cn('glass grid aspect-square place-items-center rounded-3xl', tint)}>
-                  <ServiceArt service={label} className="w-[78%]" />
-                </span>
-                <span className="mt-2 block break-words text-xs font-semibold leading-tight">{t(label)}</span>
-              </button>
-            ))}
-          </div>
-
           <div className="relative isolate overflow-hidden rounded-[32px] bg-[linear-gradient(160deg,#ffe3b3,#ffd2b0_55%,#dfe6ff)] p-5 shadow-[0_10px_30px_rgba(110,60,20,.12)] ring-2 ring-white">
             <Doodles className="-z-10 opacity-[0.14] [mask-image:linear-gradient(#000_35%,transparent_50%)]" />
-            <Housekeeper blob={false} className="mx-auto h-48 w-auto" />
+            <Housekeeper blob={false} className="mx-auto h-40 w-auto min-[380px]:h-48" />
             {justFinished ? (
               <>
                 <p className="text-sm font-semibold text-brand-700">{t('All done')}</p>
-                <h2 className="mt-1 text-xl font-extrabold leading-tight">{t('Room {room} is clean.', { room: user.roomNo ?? '' })}</h2>
+                <h2 className="mt-1 text-[26px] font-extrabold leading-tight tracking-tight">{t('Room {room} is clean.', { room: user.roomNo ?? '' })}</h2>
                 <p className="mt-1 text-sm text-ink/80">{t('Confirmed at {time}. Tell us how it went.', { time: formatTime(lastDone!.doneAt) })}</p>
               </>
             ) : (
               <>
                 <p className="text-sm font-semibold text-brand-700">{t('No open request')}</p>
-                <h2 className="mt-1 text-xl font-extrabold leading-tight">{t(nudge?.[0] ?? 'Room needs a clean?')}</h2>
+                <h2 className="mt-1 text-[26px] font-extrabold leading-tight tracking-tight">{t(nudge?.[0] ?? 'Room needs a clean?')}</h2>
                 <p className="mt-1 text-sm text-ink/80">{t(nudge?.[1] ?? 'Your block supervisor sees it straight away.')}</p>
               </>
             )}
