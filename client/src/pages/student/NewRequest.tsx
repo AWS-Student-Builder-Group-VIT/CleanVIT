@@ -1,7 +1,7 @@
 import { floorName } from '@/lib/blocks'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Plus, RotateCcw } from 'lucide-react'
-import { Doodles, ServiceArt, type Service } from '@/components/CleaningArt'
+import { Doodles, ServiceArt } from '@/components/CleaningArt'
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -32,13 +32,12 @@ export default function NewRequest() {
   const create = useCreateRequest()
   const navigate = useNavigate()
   // `followUp`: `repeat` was just reported as not cleaned, and the new request is linked to it.
-  // `service`: the picture tapped on Home.
-  const { repeat, followUp, service } = (useLocation().state as { repeat?: CleaningRequest; followUp?: boolean; service?: Service } | null) ?? {}
+  const { repeat, followUp } = (useLocation().state as { repeat?: CleaningRequest; followUp?: boolean } | null) ?? {}
   const repeatWing = WINGS.find((w) => repeat?.areas.includes(washroomArea(w)) || repeat?.areas.includes(OLD_WASHROOM_AREA[w])) ?? null
   const repeatDustbin = DUSTBIN_WINGS.find((w) => repeat?.areas.includes(dustbinArea(w))) ?? null
 
-  const [serviceType, setServiceType] = useState<ServiceType>(repeat?.serviceType ?? (service === 'Dustbin' ? 'DUSTBIN_CLEANING' : service === 'Corridor' ? 'CORRIDOR_CLEANING' : 'ROOM_CLEANING'))
-  const [washroom, setWashroom] = useState(!!repeatWing || service === 'Washroom')
+  const [serviceType, setServiceType] = useState<ServiceType>(repeat?.serviceType ?? 'ROOM_CLEANING')
+  const [washroom, setWashroom] = useState(!!repeatWing)
   const [wing, setWing] = useState<Wing | null>(repeatWing)
   const [dustbinWing, setDustbinWing] = useState<DustbinWing | null>(repeatDustbin)
   const [slotDate, setSlotDate] = useState(localDate())
