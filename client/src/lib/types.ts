@@ -143,6 +143,16 @@ export interface Insights {
   byHour: number[]
 }
 
+/** A good or bad student message, for the supervisor's Feedback tab. */
+export interface FeedbackReview {
+  id: string
+  requestId: string
+  roomNo: string | null
+  message: string
+  sentiment: 'good' | 'bad'
+  createdAt: string
+}
+
 export interface Feedback {
   id: string
   requestId: string

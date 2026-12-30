@@ -1125,4 +1125,8 @@ export const hi: Record<string, string> = {
   "Supervisors see them first for these floors, but can still send them anywhere. The ground floor is 0.": "इन मंज़िलों के लिए सुपरवाइज़र को ये पहले दिखते हैं, पर वे इन्हें कहीं भी भेज सकते हैं। भूतल 0 है।",
   "The floors they usually work on, like 2 to 4. Write \"to\": Excel turns 2-4 into a date.": "वे आम तौर पर किन मंज़िलों पर काम करते हैं, जैसे 2 to 4। \"to\" लिखें: Excel 2-4 को तारीख़ बना देता है।",
   "Write floors like 2 to 4": "मंज़िलें ऐसे लिखें: 2 to 4",
+  "Good": "अच्छा",
+  "Bad": "खराब",
+  "Student messages about cleanings. Newest first.": "सफ़ाई के बारे में छात्रों के संदेश। नए पहले।",
+  "No feedback here yet.": "यहाँ अभी कोई फ़ीडबैक नहीं।",
 }

@@ -498,3 +498,10 @@ export function useNow(ms = 30_000) {
   }, [ms])
   return now
 }
+
+/** Good and bad student messages for the supervisor's Feedback tab. */
+export function useSupervisorFeedback() {
+  const token = useToken()
+  const blockId = useStaffBlock()
+  return useQuery({ queryKey: [...keys.block, blockId ?? 'all', 'feedback'], queryFn: () => api.supervisorFeedback(token, blockId), refetchInterval: 60_000 })
+}

@@ -1,9 +1,9 @@
-import { ArrowLeftRight, BarChart3, Bell, CheckCircle2, CircleX, History, Home, Inbox, LogOut, Settings2, UserCheck, UserRound } from 'lucide-react'
+import { ArrowLeftRight, BarChart3, Bell, CheckCircle2, CircleX, History, Home, Inbox, LogOut, Settings2, UserCheck, UserRound, MessageCircle } from 'lucide-react'
 import { NavLink, Outlet, useSearchParams } from 'react-router-dom'
 import { useStudentAlerts } from '@/lib/alerts'
 import { useAuth, useSupervisor } from '@/lib/auth'
 import { useDirectorBlock } from '@/lib/directorBlock'
-import { useBlockRequests, useClosedCounts } from '@/lib/queries'
+import { useBlockRequests, useClosedCounts, useSupervisorFeedback } from '@/lib/queries'
 import { isCleaned, tabOf, type TabStatus } from '@/lib/types'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -53,17 +53,20 @@ export function StudentLayout() {
   )
 }
 
-export const supervisorTabs: { status: TabStatus; label: string; icon: typeof Inbox }[] = [
+export type SupervisorTab = TabStatus | 'FEEDBACK'
+
+export const supervisorTabs: { status: SupervisorTab; label: string; icon: typeof Inbox }[] = [
   { status: 'PENDING', label: 'Created', icon: Inbox },
   { status: 'ASSIGNED', label: 'Assigned', icon: UserCheck },
   { status: 'DONE', label: 'Completed', icon: CheckCircle2 },
   { status: 'CANCELLED', label: 'Cancelled', icon: CircleX },
+  { status: 'FEEDBACK', label: 'Feedback', icon: MessageCircle },
 ]
 
-export function useSupervisorTab(): TabStatus {
+export function useSupervisorTab(): SupervisorTab {
   const [params] = useSearchParams()
   const tab = params.get('tab')?.toUpperCase()
-  return tab === 'ASSIGNED' || tab === 'DONE' || tab === 'CANCELLED' ? tab : 'PENDING'
+  return tab === 'ASSIGNED' || tab === 'DONE' || tab === 'CANCELLED' || tab === 'FEEDBACK' ? tab : 'PENDING'
 }
 
 /** Cycles through assigned blocks for multi-block supervisors. */
@@ -88,7 +91,8 @@ export function SupervisorLayout() {
   const { signOut } = useAuth()
   const { canSwitch, currentName, switchBlock } = useSwitchBlock()
   const all = useBlockRequests()
-  const counts: Record<TabStatus, number> = { PENDING: 0, ASSIGNED: 0, DONE: 0, CANCELLED: 0 }
+  const counts: Record<SupervisorTab, number> = { PENDING: 0, ASSIGNED: 0, DONE: 0, CANCELLED: 0, FEEDBACK: 0 }
+  counts.FEEDBACK = useSupervisorFeedback().data?.length ?? 0
   all.data?.forEach((r) => {
     const at = tabOf(r.status)
     // Requests that were not cleaned are listed under Completed, but they are not completed.

@@ -1125,4 +1125,8 @@ export const ta: Record<string, string> = {
   "Supervisors see them first for these floors, but can still send them anywhere. The ground floor is 0.": "இந்தத் தளங்களுக்கு மேற்பார்வையாளருக்கு இவர்கள் முதலில் தெரிவார்கள், ஆனால் எங்கும் அனுப்பலாம். தரைத்தளம் 0.",
   "The floors they usually work on, like 2 to 4. Write \"to\": Excel turns 2-4 into a date.": "அவர்கள் வழக்கமாக வேலை செய்யும் தளங்கள், 2 to 4 போல. \"to\" என எழுதுங்கள்: Excel 2-4 ஐத் தேதியாக மாற்றிவிடும்.",
   "Write floors like 2 to 4": "தளங்களை இப்படி எழுதுங்கள்: 2 to 4",
+  "Good": "நல்லது",
+  "Bad": "மோசம்",
+  "Student messages about cleanings. Newest first.": "சுத்தம் பற்றிய மாணவர் செய்திகள். புதியவை முதலில்.",
+  "No feedback here yet.": "இங்கே இன்னும் கருத்து இல்லை.",
 }

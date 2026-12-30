@@ -218,6 +218,41 @@ export function registerSupervisorRoutes(
   const typedApp = app.withTypeProvider<ZodTypeProvider>();
 
   typedApp.get(
+    '/supervisor/feedback',
+    {
+      schema: {
+        tags: ['Supervisor'],
+        summary: 'Latest good and bad student feedback in the block',
+        querystring: z.object({ blockId: z.string().optional() }),
+        response: {
+          200: z.object({
+            items: z.array(
+              z.object({
+                id: z.string(),
+                requestId: z.string(),
+                body: z.string(),
+                sentiment: z.enum(['GOOD', 'BAD']),
+                createdAt: z.date(),
+                roomNumber: z.string().nullable(),
+              }),
+            ),
+          }),
+        },
+      },
+    },
+    async (request) => {
+      const session = requireRole(request, 'SUPERVISOR', ...DIRECTOR_ROLES);
+      const rows = await prisma.feedback.findMany({
+        where: { authorRole: 'STUDENT', sentiment: { not: null }, request: staffBlockWhere(session, request.query.blockId) },
+        include: { request: { select: { room: { select: { number: true } } } } },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      });
+      return { items: rows.map(({ request: r, sentiment, ...f }) => ({ ...f, sentiment: sentiment!, roomNumber: r.room?.number ?? null })) };
+    },
+  );
+
+  typedApp.get(
     '/supervisor/requests',
     {
       schema: {

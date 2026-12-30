@@ -6,16 +6,55 @@ import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useAuth, useSupervisor } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
-import { useBlockRequests, useNow } from '@/lib/queries'
+import { useBlockRequests, useNow, useSupervisorFeedback } from '@/lib/queries'
 import { isCleaned, isOpen, tabOf, type CleaningRequest, type TabStatus } from '@/lib/types'
 import { cn, formatDay, formatRange, formatTime, localDate, minutesSince, waitingLabel } from '@/lib/utils'
-import { supervisorTabs, useSupervisorTab, useSwitchBlock } from '@/components/layouts'
+import { supervisorTabs, useSupervisorTab, useSwitchBlock, type SupervisorTab } from '@/components/layouts'
 import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
 import { LanguagePicker } from '@/components/LanguagePicker'
 import { NotifyCard } from '@/components/NotifyCard'
 import { NotifySwitch } from '@/components/NotifySwitch'
 import { AssignSheet, slotEnded } from '@/components/AssignSheet'
-import { Button, Logo, Page, Spinner, StatusPill } from '@/components/ui'
+import { Button, Chip, Logo, Page, Spinner, StatusPill } from '@/components/ui'
+
+/** Student messages marked good or bad, newest first. */
+function FeedbackList() {
+  const { data, isLoading } = useSupervisorFeedback()
+  const [show, setShow] = useState<'good' | 'bad'>('good')
+  const items = data?.filter((f) => f.sentiment === show) ?? []
+  return (
+    <>
+      <h1 className="mt-8 text-[26px] font-extrabold tracking-tight md:text-[32px]">{t('Feedback')}</h1>
+      <p className="text-sm text-muted">{t('Student messages about cleanings. Newest first.')}</p>
+      <div className="mt-4 flex gap-2">
+        {(['good', 'bad'] as const).map((s) => (
+          <Chip key={s} selected={show === s} onClick={() => setShow(s)}>
+            {t(s === 'good' ? 'Good' : 'Bad')} ({data?.filter((f) => f.sentiment === s).length ?? 0})
+          </Chip>
+        ))}
+      </div>
+      {isLoading ? (
+        <Spinner />
+      ) : items.length > 0 ? (
+        <ul className="mt-5 space-y-2.5">
+          {items.map((f) => (
+            <li key={f.id} className="rounded-3xl bg-white p-4 ring-1 ring-line">
+              <Link to={`/supervisor/requests/${f.requestId}`} className="block">
+                {f.roomNo && <p className="font-bold">{t('Room {room}', { room: f.roomNo })}</p>}
+                <p className="mt-1 break-words text-sm text-ink/80">{f.message}</p>
+                <p className="mt-2 text-xs text-muted">
+                  {formatDay(f.createdAt)} · {formatTime(f.createdAt)}
+                </p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-5 rounded-3xl bg-white p-10 text-center text-sm text-muted ring-1 ring-line">{t('No feedback here yet.')}</p>
+      )}
+    </>
+  )
+}
 
 const empty: Record<TabStatus, { title: string; body: string }> = {
   PENDING: { title: 'All caught up', body: 'New requests from your block appear here straight away.' },
@@ -166,7 +205,7 @@ export default function Dashboard() {
   const { signOut } = useAuth()
   const { canSwitch, currentName, switchBlock } = useSwitchBlock()
   const tab = useSupervisorTab()
-  const counts = useOutletContext<Record<TabStatus, number>>()
+  const counts = useOutletContext<Record<SupervisorTab, number>>()
   const all = useBlockRequests()
   const { isLoading, isFetching, refetch, dataUpdatedAt } = all
   const data = all.data?.filter((r) => tabOf(r.status) === tab)
@@ -208,14 +247,14 @@ export default function Dashboard() {
       <LanguagePicker className="mt-4 md:hidden" />
       <NotifySwitch className="mt-3 rounded-2xl bg-white px-4 py-1 ring-1 ring-line md:hidden" />
 
-      <div className="mt-6 grid grid-cols-4 gap-2 md:mt-10 md:max-w-2xl">
+      <div className="mt-6 grid grid-cols-3 gap-2 md:mt-10 md:grid-cols-5 md:max-w-2xl">
         {supervisorTabs.map(({ status, label }) => (
           <Link
             key={status}
             to={`/supervisor?tab=${status.toLowerCase()}`}
             className={cn(
               'min-w-0 rounded-2xl px-2 py-3 text-center ring-1 transition md:rounded-3xl md:p-4 md:text-left',
-              status === 'PENDING' ? 'bg-sky-50 text-sky-800 ring-sky-200' : status === 'ASSIGNED' ? 'bg-purple-50 text-purple-800 ring-purple-200' : status === 'DONE' ? 'bg-emerald-50 text-emerald-800 ring-emerald-200' : 'bg-stone-100 text-stone-700 ring-stone-300',
+              status === 'PENDING' ? 'bg-sky-50 text-sky-800 ring-sky-200' : status === 'ASSIGNED' ? 'bg-purple-50 text-purple-800 ring-purple-200' : status === 'DONE' ? 'bg-emerald-50 text-emerald-800 ring-emerald-200' : status === 'FEEDBACK' ? 'bg-amber-50 text-amber-800 ring-amber-200' : 'bg-stone-100 text-stone-700 ring-stone-300',
               tab === status ? 'ring-2' : 'opacity-80 hover:opacity-100',
             )}
           >
@@ -239,44 +278,50 @@ export default function Dashboard() {
       <NotifyCard who="supervisor" className="mt-4 md:max-w-xl" />
       {all.data && <SlotUsage requests={all.data} />}
 
-      <div className="mt-8 flex items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{t(tab === 'PENDING' ? 'Created requests' : tab === 'ASSIGNED' ? 'Assigned requests' : tab === 'DONE' ? 'Completed requests' : 'Cancelled requests')}</h1>
-          <p className="text-sm text-muted">
-            {t(tab === 'PENDING' ? 'Oldest first. Call a housekeeper, then assign them here.' : tab === 'ASSIGNED' ? 'Waiting for the student to confirm.' : tab === 'DONE' ? 'Cleaned or closed. Newest first.' : 'Cancelled by the student, by you or automatically. Newest first.')}
-          </p>
-        </div>
-        <button
-          onClick={() => refetch()}
-          className="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold text-muted hover:bg-white"
-          aria-label={t('Refresh')}
-        >
-          <RefreshCw className={cn('size-3.5', isFetching && 'animate-spin')} aria-hidden />
-          <span className="hidden sm:inline">{t('Updated {time}', { time: waitingLabel(new Date(dataUpdatedAt || now).toISOString(), now) })}</span>
-        </button>
-      </div>
-
-      {isLoading ? (
-        <Spinner />
-      ) : data && data.length > 0 ? (
-        groups.map((g) => (
-          <section key={g.title}>
-            {g.title && <h2 className="mt-6 text-sm font-bold text-muted">{t(g.title)}</h2>}
-            <ul className={g.title ? 'mt-2.5 space-y-2.5' : 'mt-5 space-y-2.5'}>
-              <AnimatePresence initial={false}>
-                {g.items.map((r) => (
-                  <Row key={r.id} r={r} now={now} />
-                ))}
-              </AnimatePresence>
-            </ul>
-          </section>
-        ))
+      {tab === 'FEEDBACK' ? (
+        <FeedbackList />
       ) : (
-        <div className="mt-6 rounded-3xl bg-white p-10 text-center ring-1 ring-line">
-          <StatusPill status={tab} />
-          <h2 className="mt-3 text-lg font-bold">{t(empty[tab].title)}</h2>
-          <p className="mt-1 text-sm text-muted">{t(empty[tab].body)}</p>
+        <>
+        <div className="mt-8 flex items-end justify-between gap-4">
+          <div>
+            <h1 className="text-[26px] font-extrabold tracking-tight md:text-[32px]">{t(tab === 'PENDING' ? 'Created requests' : tab === 'ASSIGNED' ? 'Assigned requests' : tab === 'DONE' ? 'Completed requests' : 'Cancelled requests')}</h1>
+            <p className="text-sm text-muted">
+              {t(tab === 'PENDING' ? 'Oldest first. Call a housekeeper, then assign them here.' : tab === 'ASSIGNED' ? 'Waiting for the student to confirm.' : tab === 'DONE' ? 'Cleaned or closed. Newest first.' : 'Cancelled by the student, by you or automatically. Newest first.')}
+            </p>
+          </div>
+          <button
+            onClick={() => refetch()}
+            className="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold text-muted hover:bg-white"
+            aria-label={t('Refresh')}
+          >
+            <RefreshCw className={cn('size-3.5', isFetching && 'animate-spin')} aria-hidden />
+            <span className="hidden sm:inline">{t('Updated {time}', { time: waitingLabel(new Date(dataUpdatedAt || now).toISOString(), now) })}</span>
+          </button>
         </div>
+
+        {isLoading ? (
+          <Spinner />
+        ) : data && data.length > 0 ? (
+          groups.map((g) => (
+            <section key={g.title}>
+              {g.title && <h2 className="mt-6 text-sm font-bold text-muted">{t(g.title)}</h2>}
+              <ul className={g.title ? 'mt-2.5 space-y-2.5' : 'mt-5 space-y-2.5'}>
+                <AnimatePresence initial={false}>
+                  {g.items.map((r) => (
+                    <Row key={r.id} r={r} now={now} />
+                  ))}
+                </AnimatePresence>
+              </ul>
+            </section>
+          ))
+        ) : (
+          <div className="mt-6 rounded-3xl bg-white p-10 text-center ring-1 ring-line">
+            <StatusPill status={tab} />
+            <h2 className="mt-3 text-lg font-bold">{t(empty[tab].title)}</h2>
+            <p className="mt-1 text-sm text-muted">{t(empty[tab].body)}</p>
+          </div>
+        )}
+        </>
       )}
     </Page>
   )

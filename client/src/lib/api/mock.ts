@@ -140,6 +140,7 @@ function seed(): Db {
     timetables: {},
     feedback: [
       { id: 'f1', requestId: '1036', authorRole: 'student', authorName: 'Sahil Rao', message: 'Thanks, quick work today.', sentiment: 'good', createdAt: daysAgo(1, 17, 50) },
+      { id: 'f3', requestId: '1036', authorRole: 'student', authorName: 'Sahil Rao', message: 'The floor near the window is still dirty.', sentiment: 'bad', createdAt: daysAgo(1, 18, 5) },
       { id: 'f2', requestId: '1039', authorRole: 'supervisor', authorName: 'MH A supervisor', message: 'Ravi will come by around 11.', createdAt: minsAgo(58) },
     ],
     nextId: 1042,
@@ -788,6 +789,19 @@ export const mockApi: Api = {
     const db = load()
     const mine = db.requests.filter(inScope(whoami(db, token), blockId))
     return { DONE: mine.filter((r) => isCleaned(r.status)).length, CANCELLED: mine.filter((r) => r.status === 'CANCELLED').length }
+  },
+
+  async supervisorFeedback(token, blockId) {
+    await wait(120)
+    const db = load()
+    const who = whoami(db, token)
+    const mine = new Map(db.requests.filter(inScope(who, blockId)).map((r) => [r.id, r]))
+    return db.feedback
+      .flatMap((f) => {
+        const r = mine.get(f.requestId)
+        return r && f.authorRole === 'student' && f.sentiment ? [{ id: f.id, requestId: f.requestId, roomNo: r.roomNo, message: f.message, sentiment: f.sentiment, createdAt: f.createdAt }] : []
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   },
 
   async supervisorRequests(token, blockId) {

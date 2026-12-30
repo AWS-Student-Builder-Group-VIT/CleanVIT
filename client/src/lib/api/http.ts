@@ -32,6 +32,7 @@ import type {
   SuperadminAnalytics,
   TimeSlotConfig,
   RoomUsage,
+  FeedbackReview,
 } from '@/lib/types'
 import { t } from '@/lib/i18n'
 import { ApiError, type Api } from './types'
@@ -538,6 +539,12 @@ export const httpApi: Api = {
   async supervisorRequests(_token, blockId) {
     const { items } = await call<Page<ApiRequest>>(`/supervisor/requests?pageSize=100${blockQs(blockId, '&')}`)
     return items.map(toRequest)
+  },
+  async supervisorFeedback(_token, blockId) {
+    const { items } = await call<{ items: { id: string; requestId: string; body: string; sentiment: 'GOOD' | 'BAD'; createdAt: string; roomNumber: string | null }[] }>(
+      `/supervisor/feedback${blockQs(blockId, '?')}`,
+    )
+    return items.map((f): FeedbackReview => ({ id: f.id, requestId: f.requestId, roomNo: f.roomNumber, message: f.body, sentiment: f.sentiment === 'GOOD' ? 'good' : 'bad', createdAt: f.createdAt }))
   },
   async closedCounts(_token, blockId) {
     const [done, unconfirmed, cancelled] = await Promise.all(

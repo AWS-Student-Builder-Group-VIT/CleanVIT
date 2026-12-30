@@ -43,6 +43,7 @@ import type {
   TimeSlotConfig,
   Worker,
   RoomUsage,
+  FeedbackReview,
 } from '@/lib/types'
 
 /**
@@ -110,6 +111,8 @@ export interface Api {
    * The Superadmin gets every block, or one when `blockId` is given.
    */
   supervisorRequests(token: string, blockId?: string): Promise<CleaningRequest[]>
+  /** Latest good and bad student messages in the block. */
+  supervisorFeedback(token: string, blockId?: string): Promise<FeedbackReview[]>
   /** How many requests were cleaned so far, including the ones the list no longer shows. */
   closedCounts(token: string, blockId?: string): Promise<{ DONE: number; CANCELLED: number }>
   /** Who can go to this block. With a slot, `busy` says who already has a room then. */
