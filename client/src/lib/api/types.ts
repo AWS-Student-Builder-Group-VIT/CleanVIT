@@ -27,6 +27,7 @@ import type {
   SupervisorAccount,
   CleaningRequest,
   Feedback,
+  FindRequests,
   StudentAlert,
   FloorGroup,
   RoomLayout,
@@ -67,7 +68,8 @@ export interface Api {
    * Staff whose account still has its temporary password: right after loginSupervisor fails
    * with MUST_CHANGE_PASSWORD, set a new one (then sign in again with it).
    */
-  changePassword(currentPassword: string, newPassword: string): Promise<void>
+  /** Staff only. With the temporary password at first sign-in, or later with a `token`. Signs out their other devices. */
+  changePassword(currentPassword: string, newPassword: string, token?: string): Promise<void>
   getSession(token: string): Promise<Session>
   /** `cleanUp` still needs the old session, so the server is told after it. Sign-ins wait for both. */
   logout(token: string, cleanUp?: Promise<unknown>): Promise<void>
@@ -113,13 +115,16 @@ export interface Api {
   supervisorRequests(token: string, blockId?: string): Promise<CleaningRequest[]>
   /** Latest good and bad student messages in the block. */
   supervisorFeedback(token: string, blockId?: string): Promise<FeedbackReview[]>
+  /** The same list, a page at a time: everything, one booked day (`date`), or rooms whose number has `room` in it. */
+  findRequests(token: string, find: FindRequests, blockId?: string): Promise<{ items: CleaningRequest[]; total: number }>
   /** How many requests were cleaned so far, including the ones the list no longer shows. */
   closedCounts(token: string, blockId?: string): Promise<{ DONE: number; CANCELLED: number }>
   /** Who can go to this block. With a slot, `busy` says who already has a room then. */
   supervisorCleaners(token: string, blockId: string, slot?: { date: string; start: string }): Promise<CleanerWorkload[]>
   /** Mark assigned, with the housekeeper sent (name and employee ID). */
   assignRequest(token: string, id: string, worker?: Worker): Promise<CleaningRequest>
-  reassignRequest(token: string, id: string, cleanerId: string, note?: string): Promise<CleaningRequest>
+  /** Send someone else to a request that is already assigned. */
+  reassignRequest(token: string, id: string, worker: Worker): Promise<CleaningRequest>
   supervisorComplete(token: string, id: string): Promise<CleaningRequest>
   couldNotComplete(token: string, id: string, reason: string): Promise<CleaningRequest>
   /** Supervisor/Director cancels an open request; the student is told why. */

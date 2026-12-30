@@ -58,7 +58,7 @@ const autoSentiment = (text: string): 'good' | 'bad' | null => {
 // A fake backend that lives in localStorage, so the app works before Sohum's API is ready.
 // It follows the same rules the real backend must enforce (block access, one open request per room).
 
-const KEY = 'cleanvit-mock-db-v14' // v14: floors for cleaning staff. v13: MH and LH blocks, saved floors and room types (v10 to v12 were used by an unmerged version)
+const KEY = 'cleanvit-mock-db-v15' // v15: a repeat request and an unhappy message. v14: floors for cleaning staff. v13: MH and LH blocks, saved floors and room types (v10 to v12 were used by an unmerged version)
 export const MOCK_DB_KEY = KEY
 
 type SupAccount = Supervisor & { password: string; isActive: boolean; mustChangePassword: boolean; blockIds?: string[]; email?: string | null; signedIn?: boolean; lastLoginAt?: string }
@@ -130,7 +130,7 @@ function seed(): Db {
       { ...req('1039', 'stu-sahil', 'ASSIGNED', minsAgo(85), minsAgo(60), null, ['Washroom (Wing A)'], 'The tap is leaking too', [{ date: localDate(), from: '10:00', to: '18:00' }, { date: localDate(1), from: '10:00', to: '12:00' }]), assignedCleanerId: 'cln-ramesh', assignedCleanerName: 'Ramesh Kumar', serviceType: 'ROOM_CLEANING', floor: 3, slotDate: localDate(), slotStart: '10:00', slotEnd: '10:30' },
       { ...req('1040', 'stu-rahul', 'PENDING', minsAgo(35), null, null, ['Full room'], 'Leaving the key with the warden', [{ date: localDate(), from: '14:00', to: '16:00' }, { date: localDate(1), from: '08:00', to: '10:00' }]), serviceType: 'ROOM_CLEANING', floor: 4, slotDate: localDate(), slotStart: '14:00', slotEnd: '14:30' },
       { ...req('1041', 'stu-arjun', 'PENDING', minsAgo(12), null, null, ['Dustbin (Wing B)'], '', [{ date: localDate(1), from: '08:00', to: '10:00' }]), serviceType: 'DUSTBIN_CLEANING', floor: 1, slotDate: localDate(), slotStart: '10:30', slotEnd: '11:00' },
-      req('1038', 'stu-kabir', 'PENDING', minsAgo(20), null, null, ['Full room']),
+      { ...req('1038', 'stu-kabir', 'PENDING', minsAgo(20), null, null, ['Full room']), parentRequestId: '1035' },
       req('1032', 'stu-dev', 'DONE', minsAgo(300), minsAgo(270), minsAgo(200), ['Full room']),
       req('1033', 'stu-dev', 'ASSIGNED', minsAgo(150), minsAgo(95), null, ['Washroom (Wing A)']),
       req('1034', 'stu-nikhil', 'DONE', minsAgo(400), minsAgo(380), minsAgo(320), ['Full room']),
@@ -141,6 +141,7 @@ function seed(): Db {
     feedback: [
       { id: 'f1', requestId: '1036', authorRole: 'student', authorName: 'Sahil Rao', message: 'Thanks, quick work today.', sentiment: 'good', createdAt: daysAgo(1, 17, 50) },
       { id: 'f3', requestId: '1036', authorRole: 'student', authorName: 'Sahil Rao', message: 'The floor near the window is still dirty.', sentiment: 'bad', createdAt: daysAgo(1, 18, 5) },
+      { id: 'f4', requestId: '1034', authorRole: 'student', authorName: 'Nikhil', message: 'The floor is still dirty.', sentiment: 'bad', createdAt: minsAgo(310) },
       { id: 'f2', requestId: '1039', authorRole: 'supervisor', authorName: 'MH A supervisor', message: 'Ravi will come by around 11.', createdAt: minsAgo(58) },
     ],
     nextId: 1042,
@@ -313,6 +314,7 @@ const withCount = (db: Db, r: Db['requests'][number]): CleaningRequest => ({
   freeTimes: r.freeTimes ?? [],
   closeReason: r.closeReason ?? null,
   feedbackCount: db.feedback.filter((f) => f.requestId === r.id).length,
+  badFeedback: db.feedback.some((f) => f.requestId === r.id && f.sentiment === 'bad'),
 })
 
 const withFloor = (db: Db, s: Student): Student => ({ ...s, floor: s.blockId && s.roomNo ? roomFloor(db, s.blockId, s.roomNo) : null })
@@ -445,12 +447,13 @@ export const mockApi: Api = {
 
   async logout() {},
 
-  async changePassword(currentPassword, newPassword) {
+  async changePassword(currentPassword, newPassword, token) {
     await wait()
     const db = load()
-    const sup = db.supervisors.find((s) => s.id === mustChangeFor)
+    const own = token ? whoami(db, token) : null
+    const sup = db.supervisors.find((s) => s.id === (own ? own.user.id : mustChangeFor))
     if (!sup) throw new ApiError('Your sign-in expired. Go back and sign in again with the temporary password.', 401)
-    if (sup.password !== currentPassword) throw new ApiError('Current password is incorrect', 401)
+    if (sup.password !== currentPassword) throw new ApiError('Current password is incorrect', own ? 400 : 401)
     if (newPassword.length < 10) throw new ApiError('Password must be at least 10 characters long', 400)
     sup.password = newPassword
     sup.mustChangePassword = false
@@ -785,6 +788,12 @@ export const mockApi: Api = {
       .map((r) => ({ ...withCount(db, r), blockName: blockName(r.blockId) }))
   },
 
+  async findRequests(token, { page, date, room }, blockId) {
+    const all = await this.supervisorRequests(token, blockId)
+    const found = all.filter((r) => (!date || r.slotDate?.slice(0, 10) === date) && (!room || (r.serviceType !== 'CORRIDOR_CLEANING' && r.roomNo.toLowerCase().includes(room.toLowerCase()))))
+    return { items: found.slice((page - 1) * 100, page * 100), total: found.length }
+  },
+
   async closedCounts(token, blockId) {
     const db = load()
     const mine = db.requests.filter(inScope(whoami(db, token), blockId))
@@ -970,16 +979,21 @@ export const mockApi: Api = {
     return withCount(db, r)
   },
 
-  async reassignRequest(token, id, cleanerId) {
+  async reassignRequest(token, id, worker) {
     await wait()
     const db = load()
     const who = whoami(db, token)
     const r = db.requests.find((x) => x.id === id)
     if (!r || !wardenOf(who, r.blockId)) throw new ApiError('Request not found.', 404)
-    const cleaner = db.cleaners.find((c) => c.id === cleanerId && c.isActive)
-    if (!cleaner) throw new ApiError('Cleaner not found.', 404)
-    r.assignedCleanerId = cleaner.id
-    r.assignedCleanerName = cleaner.name
+    if (r.status !== 'ASSIGNED' && r.status !== 'CLEANING_PENDING') throw new ApiError('This request is already closed.', 409)
+    const listed = worker.id ? db.cleaners.find((c) => c.id === worker.id && c.isActive && (!c.blockId || c.blockId === r.blockId)) : null
+    if (worker.id && !listed) throw new ApiError('Selected cleaner is not active', 400, 'INVALID_CLEANER')
+    r.status = 'ASSIGNED'
+    r.assignedAt = new Date().toISOString()
+    r.workerName = listed?.name ?? worker.name.trim()
+    r.workerEmpId = listed?.username ?? worker.empId.trim()
+    r.assignedCleanerId = listed?.id ?? null
+    r.assignedCleanerName = listed?.name ?? null
     save(db)
     return withCount(db, r)
   },

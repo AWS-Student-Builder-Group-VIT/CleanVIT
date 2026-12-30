@@ -6,6 +6,7 @@ import type {
   CleanerWorkload,
   DirectorOverview,
   ImportResult,
+  Worker,
   StudentAccount,
   ImportSummary,
   SupervisorAccount,
@@ -114,6 +115,7 @@ interface ApiRequest {
   closedAt: string | null
   roomNumber?: string | null
   feedbackCount?: number
+  badFeedback?: boolean
   roomUsage?: RoomUsage | null
 }
 
@@ -150,6 +152,7 @@ const MESSAGES: Record<string, string> = {
   BLOCK_CLOSED: 'This block is closed.',
   REGNO_EXISTS: 'Another student already has this registration number.',
   EMAIL_EXISTS: 'Someone already has this email.',
+  INVALID_TRANSITION: 'Someone already changed this request. Look at it again.',
   RATE_LIMITED: 'Too many tries. Wait a minute and try again.',
 }
 
@@ -256,6 +259,9 @@ const blockQs = (blockId: string | undefined, sep: '?' | '&') => (blockId ? `${s
 const slotTime = (date: string | null | undefined, from: string | null | undefined, to: string | null | undefined): FreeTime | null =>
   date && from && to ? { date: date.slice(0, 10), from, to } : null
 
+/** Someone on the staff list goes by id; anyone else by name and employee ID. */
+const workerBody = (w: Worker) => (w.id ? { cleanerId: w.id } : { workerName: w.name.trim(), workerEmpId: w.empId.trim() })
+
 function toRequest(r: ApiRequest): CleaningRequest {
   const { areas, note, until, more } = decodeNote(r.note)
   const first = toFreeTime(r.preferredTime, until)
@@ -294,6 +300,7 @@ function toRequest(r: ApiRequest): CleaningRequest {
     doneAt: r.closedAt,
     closeReason: r.closeReason,
     feedbackCount: r.feedbackCount ?? 0,
+    badFeedback: r.badFeedback ?? false,
     roomUsage: r.roomUsage ?? null,
     floorGroup: r.floorGroup ?? null,
   }
@@ -410,23 +417,22 @@ export const httpApi: Api = {
       if ((err as ApiError).status === 401) throw new ApiError('Wrong username or password. Usernames are case-sensitive, e.g. supA.', 401, 'BAD_LOGIN')
       throw err
     }
-    // The login reply already has everything a supervisor session needs, so skip the extra
-    // /me round trip (about 0.3 s from India to the server). Other roles still go through /me.
-    const u = res.user
     // A new account (or one the Director reset) must set its own password before anything else.
     // The server already signed it in, but only to change the password.
-    if (u.mustChangePassword) throw new ApiError('Set a new password to finish signing in.', 403, 'MUST_CHANGE_PASSWORD')
-    if (u.role === 'SUPERVISOR' && u.blockId) {
-      current = toSession({ id: u.id, role: u.role, name: u.name, mustChangePassword: u.mustChangePassword, block: { id: u.blockId, name: '' }, profile: null })
-      return current
-    }
+    if (res.user.mustChangePassword) throw new ApiError('Set a new password to finish signing in.', 403, 'MUST_CHANGE_PASSWORD')
+    // The login reply has only one block and no names. A supervisor can have two, so ask for the full account.
     return loadSessionAfterLogin()
   },
 
-  async changePassword(currentPassword, newPassword) {
+  async changePassword(currentPassword, newPassword, token) {
     try {
       await call('/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } })
     } catch (err) {
+      // The server answers a wrong password and an ended session the same way, so ask if we are still signed in.
+      if (token && (err as ApiError).status === 401) {
+        await call('/me')
+        throw new ApiError('Current password is incorrect', 400)
+      }
       if ((err as ApiError).status === 401) throw new ApiError('Your sign-in expired. Go back and sign in again with the temporary password.', 401)
       throw err
     }
@@ -546,6 +552,11 @@ export const httpApi: Api = {
     )
     return items.map((f): FeedbackReview => ({ id: f.id, requestId: f.requestId, roomNo: f.roomNumber, message: f.body, sentiment: f.sentiment === 'GOOD' ? 'good' : 'bad', createdAt: f.createdAt }))
   },
+  async findRequests(_token, { page, date, room }, blockId) {
+    const query = new URLSearchParams({ pageSize: '100', page: String(page), ...(date ? { slotDate: date } : {}), ...(room ? { q: room } : {}) })
+    const { items, total } = await call<Page<ApiRequest> & { total: number }>(`/supervisor/requests?${query}${blockQs(blockId, '&')}`)
+    return { items: items.map(toRequest), total }
+  },
   async closedCounts(_token, blockId) {
     const [done, unconfirmed, cancelled] = await Promise.all(
       (['CLEANING_DONE', 'UNCONFIRMED', 'CANCELLED'] as const).map((s) => call<{ total: number }>(`/supervisor/requests?pageSize=1&status=${s}${blockQs(blockId, '&')}`)),
@@ -660,11 +671,11 @@ export const httpApi: Api = {
     toRequest(
       await call<ApiRequest>(`/supervisor/requests/${id}/assign`, {
         method: 'POST',
-        body: worker?.id ? { cleanerId: worker.id } : worker ? { workerName: worker.name.trim(), workerEmpId: worker.empId.trim() } : {},
+        body: worker ? workerBody(worker) : {},
       }),
     ),
-  reassignRequest: async (_token, id, cleanerId, note) =>
-    toRequest(await call<ApiRequest>(`/supervisor/requests/${id}/reassign`, { method: 'POST', body: { cleanerId, note } })),
+  reassignRequest: async (_token, id, worker) =>
+    toRequest(await call<ApiRequest>(`/supervisor/requests/${id}/reassign`, { method: 'POST', body: workerBody(worker) })),
   supervisorComplete: async (_token, id) =>
     toRequest(await call<ApiRequest>(`/supervisor/requests/${id}/complete`, { method: 'POST' })),
   couldNotComplete: async (_token, id, reason) =>
