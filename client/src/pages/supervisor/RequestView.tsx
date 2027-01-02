@@ -10,11 +10,11 @@ import { useCouldNotComplete, useNow, useRequest, useSupervisorCancel } from '@/
 import { shortId, waitingLabel } from '@/lib/utils'
 import { SERVICE_TYPE_LABEL, tabOf } from '@/lib/types'
 import { FeedbackThread } from '@/components/FeedbackThread'
-import { AutoCloseNote, FreeTimeBadge } from '@/components/FreeTime'
+import { AutoCloseNote, ConfirmLaterNote, FreeTimeBadge } from '@/components/FreeTime'
 import { Timeline } from '@/components/StatusTracker'
 import { AssignSheet, WorkerCard } from '@/components/AssignSheet'
 import { RequestTags } from '@/components/RequestTags'
-import { slotEnded } from '@/lib/slots'
+import { slotAhead, slotEnded } from '@/lib/slots'
 import { RoomUsageBar } from '@/components/RoomUsage'
 import { Button, Card, Chip, ErrorNote, Page, Sheet, Spinner, StatusPill, Textarea } from '@/components/ui'
 
@@ -112,14 +112,17 @@ export default function RequestView() {
             )}
             {(r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING') && (
               <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    size="lg"
-                    loading={completeBySupervisor.isPending}
-                    onClick={() => completeBySupervisor.mutate()}
-                  >
-                    <CheckCircle2 className="size-4" /> {t('Mark completed')}
-                  </Button>
+                {slotAhead(r, now) && <ConfirmLaterNote request={r} who="supervisor" />}
+                <div className={slotAhead(r, now) ? 'grid' : 'grid grid-cols-2 gap-2'}>
+                  {!slotAhead(r, now) && (
+                    <Button
+                      size="lg"
+                      loading={completeBySupervisor.isPending}
+                      onClick={() => completeBySupervisor.mutate()}
+                    >
+                      <CheckCircle2 className="size-4" /> {t('Mark completed')}
+                    </Button>
+                  )}
                   <Button size="lg" variant="secondary" onClick={() => setReasonOpen(true)}>
                     {t("Couldn't clean it")}
                   </Button>

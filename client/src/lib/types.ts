@@ -63,6 +63,8 @@ export interface StaffUser {
   name: string
   blockId: string | null
   blocks?: Block[]
+  /** False: signs in with Google only. Missing from an older server. */
+  hasPassword?: boolean
 }
 
 export type Supervisor = StaffUser

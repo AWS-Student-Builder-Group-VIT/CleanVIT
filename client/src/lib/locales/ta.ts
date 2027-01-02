@@ -1234,4 +1234,6 @@ export const ta: Record<string, string> = {
   "Turn on notifications to know when your request moves.": "கோரிக்கையின் நிலை மாறும்போது அறிய அறிவிப்புகளை இயக்குங்கள்.",
   "In your language": "உங்கள் மொழியில்",
   "Use the app in English, Hindi or Tamil.": "செயலியை ஆங்கிலம், இந்தி அல்லது தமிழில் பயன்படுத்துங்கள்.",
+  "You can confirm after {time}, {day}.": "{day}, {time} மணிக்குப் பிறகு நீங்கள் உறுதிப்படுத்தலாம்.",
+  "You can mark it completed after {time}, {day}.": "{day}, {time} மணிக்குப் பிறகு இதை முடிந்ததாகக் குறிக்கலாம்.",
 }

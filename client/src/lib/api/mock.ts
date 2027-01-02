@@ -47,6 +47,7 @@ import { blockLabel, blockNameProblem, blockUsername, cleanBlockName as cleanBlo
 import { t } from '@/lib/i18n'
 import { bedsProblem, empIdProblem, nameProblem, regNoProblem } from '@/lib/limits'
 import { classifySentiment } from '@/lib/sentiment'
+import { slotAhead } from '@/lib/slots'
 import { ApiError, type Api } from './types'
 import { parseVtopTimetable, WEEKDAYS } from '../timetable/vtopTimetable'
 
@@ -271,7 +272,7 @@ type Who =
 
 /** Every block a demo supervisor looks after. */
 const blockIdsOf = (s: SupAccount) => s.blockIds ?? (s.blockId ? [s.blockId] : [])
-const supUser = (s: SupAccount): Supervisor => ({ id: s.id, username: s.username, name: s.name, blockId: s.blockId, blocks: blockIdsOf(s).map((id) => ({ id, name: blockName(id) })) })
+const supUser = (s: SupAccount): Supervisor => ({ id: s.id, username: s.username, name: s.name, blockId: s.blockId, blocks: blockIdsOf(s).map((id) => ({ id, name: blockName(id) })), hasPassword: !!s.password })
 
 function whoami(db: Db, token: string): Who {
   const [, role, id] = token.split('.')
@@ -342,6 +343,11 @@ const NO_BACKUP = { backupSlotDate: null, backupSlotStart: null, backupSlotEnd: 
 function holdsSlot(r: Db['requests'][number], date: string, start: string) {
   if (r.status === 'CANCELLED' || r.status === 'NOT_DONE') return false
   return (r.slotDate === date && r.slotStart === start) || (r.backupSlotDate === date && r.backupSlotStart === start)
+}
+
+/** Same rule as the server: nobody can say it was cleaned, or wasn't, before the slot starts. */
+function mustHaveStarted(r: Db['requests'][number]) {
+  if (r.status !== 'DONE' && slotAhead(r)) throw new ApiError('The cleaning slot has not started yet. Try again once it starts.', 409, 'SLOT_NOT_STARTED')
 }
 
 /** Today wasn't cleaned (or the student can't make it): use the backup slot, back in Pending. */
@@ -427,6 +433,8 @@ export const mockApi: Api = {
     const sup = db.supervisors.find((s) => s.email === clean)
     if (sup) {
       if (!sup.isActive) throw new ApiError('Account has been deactivated', 403, 'ACCOUNT_DISABLED')
+      // Signing in with Google ends a temporary password, as on the server.
+      if (sup.mustChangePassword) sup.password = ''
       Object.assign(sup, { signedIn: true, lastLoginAt: new Date().toISOString(), mustChangePassword: false })
       save(db)
       return { token: `mock.supervisor.${sup.id}`, role: 'supervisor', user: supUser(sup) }
@@ -463,7 +471,7 @@ export const mockApi: Api = {
     }
     // Housekeeper (cleaner) logins are switched off, same as the server.
     const sup = db.supervisors.find((s) => s.username.toLowerCase() === cleanUser && s.isActive)
-    if (!sup || sup.password !== password) throw new ApiError('Wrong username or password.', 401)
+    if (!sup || !sup.password || sup.password !== password) throw new ApiError('Wrong username or password.', 401)
     if (sup.mustChangePassword) {
       mustChangeFor = sup.id
       throw new ApiError('Set a new password to finish signing in.', 403, 'MUST_CHANGE_PASSWORD')
@@ -769,6 +777,7 @@ export const mockApi: Api = {
     const r = db.requests.find((x) => x.id === id)
     if (!r || who.role !== 'student' || r.studentId !== who.user.id) throw new ApiError('Request not found.', 404)
     if (r.status !== 'ASSIGNED' && r.status !== 'CLEANING_PENDING') throw new ApiError('You can confirm once a cleaner is assigned.', 409)
+    mustHaveStarted(r)
     r.status = 'DONE'
     r.doneAt = new Date().toISOString()
     r.completedByRole = 'student'
@@ -785,6 +794,7 @@ export const mockApi: Api = {
     const r = db.requests.find((x) => x.id === id)
     if (!r || who.role !== 'student' || r.studentId !== who.user.id) throw new ApiError('Request not found.', 404)
     if (!['ASSIGNED', 'CLEANING_PENDING', 'DONE'].includes(r.status)) throw new ApiError('Cannot report this request.', 409)
+    mustHaveStarted(r)
     r.status = 'REPORTED_UNCLEANED'
     Object.assign(r, NO_BACKUP)
     r.closeReason = reason.trim()
@@ -897,6 +907,7 @@ export const mockApi: Api = {
     if (done) {
       if (r.status === 'DONE') Object.assign(r, NO_BACKUP)
       else if (r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING') {
+        mustHaveStarted(r)
         Object.assign(r, { status: 'DONE', doneAt: now, completedByRole: 'student', completedAt: now }, NO_BACKUP)
       } else throw new ApiError('This request is already closed.', 409)
     } else {
@@ -963,6 +974,7 @@ export const mockApi: Api = {
     const r = db.requests.find((x) => x.id === id)
     if (!r || who.role !== 'cleaner' || r.assignedCleanerId !== who.user.id) throw new ApiError('Request not found.', 404)
     if (r.status !== 'ASSIGNED' && r.status !== 'CLEANING_PENDING') throw new ApiError('Request cannot be completed.', 409)
+    mustHaveStarted(r)
     r.status = 'DONE'
     r.doneAt = new Date().toISOString()
     r.completedByRole = 'cleaner'
@@ -1039,6 +1051,7 @@ export const mockApi: Api = {
     const who = whoami(db, token)
     const r = db.requests.find((x) => x.id === id)
     if (!r || !wardenOf(who, r.blockId)) throw new ApiError('Request not found.', 404)
+    mustHaveStarted(r)
     r.status = 'DONE'
     r.doneAt = new Date().toISOString()
     r.completedByRole = 'supervisor'

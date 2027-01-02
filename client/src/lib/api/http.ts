@@ -74,6 +74,8 @@ interface ApiMe {
   role: 'STUDENT' | 'CLEANER' | 'SUPERVISOR' | 'ADMIN' | 'SUPERADMIN'
   name: string
   mustChangePassword: boolean
+  /** Missing from an older server. */
+  hasPassword?: boolean
   block: { id: string; name: string } | null
   blocks?: { id: string; name: string }[]
   profile: { roomId: string; blockId: string; blockName: string; roomNumber: string; floor?: number; status: Student['profileStatus']; confirmed?: boolean; regNo?: string | null } | null
@@ -336,7 +338,7 @@ function toSession(me: ApiMe): Session {
     return {
       token: COOKIE_TOKEN,
       role: 'supervisor',
-      user: { id: me.id, username: '', name: me.name, blockId: blocks[0]?.id ?? null, blocks },
+      user: { id: me.id, username: '', name: me.name, blockId: blocks[0]?.id ?? null, blocks, hasPassword: me.hasPassword },
     }
   }
   if (me.role === 'SUPERADMIN' || me.role === 'ADMIN') {

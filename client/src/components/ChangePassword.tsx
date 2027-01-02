@@ -2,14 +2,17 @@ import { KeyRound } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
+import { useSupervisor } from '@/lib/auth'
 import { t } from '@/lib/i18n'
 import { useChangePassword } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { Button, ErrorNote, Input, Sheet } from '@/components/ui'
 
-/** A supervisor changes their own password, any time. */
+/** A supervisor changes their own password, any time. Hidden for accounts that only use Google. */
 export function ChangePassword({ className }: { className?: string }) {
+  const { user } = useSupervisor()
   const [open, setOpen] = useState(false)
+  if (user.hasPassword === false) return null
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className={cn('flex min-h-11 w-full items-center gap-3 text-left text-[15px] font-semibold', className)}>

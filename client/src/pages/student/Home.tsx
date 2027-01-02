@@ -6,9 +6,10 @@ import { toast } from 'sonner'
 import { useStudent } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
 import { useBlocks, useConfirmRequest, useMyRequests, useNow, useRoomUsage } from '@/lib/queries'
+import { slotAhead } from '@/lib/slots'
 import { isOpen, type CleaningRequest } from '@/lib/types'
 import { activeFreeTime, firstName, formatDay, formatFreeTime, formatTime, greeting, shortId } from '@/lib/utils'
-import { AutoClosePopup, BeInRoomNote } from '@/components/FreeTime'
+import { AutoClosePopup, BeInRoomNote, ConfirmLaterNote } from '@/components/FreeTime'
 import { NotifyCard } from '@/components/NotifyCard'
 import { StatusTracker } from '@/components/StatusTracker'
 import { RoomScene } from '@/components/CleaningArt'
@@ -127,12 +128,15 @@ export default function Home() {
             <StatusTracker request={active} />
           </Link>
           <BeInRoomNote request={active} compact />
-          {active.status === 'ASSIGNED' && (
-            <Button size="lg" className="h-14" onClick={() => setAsking(true)}>
-              <Sparkles className="size-5" aria-hidden />
-              {t('Mark cleaning done')}
-            </Button>
-          )}
+          {active.status === 'ASSIGNED' &&
+            (slotAhead(active, now) ? (
+              <ConfirmLaterNote request={active} who="student" />
+            ) : (
+              <Button size="lg" className="h-14" onClick={() => setAsking(true)}>
+                <Sparkles className="size-5" aria-hidden />
+                {t('Mark cleaning done')}
+              </Button>
+            ))}
           <div className="grid grid-cols-2 gap-3">
             <Button size="lg" variant="secondary" onClick={() => navigate(`/student/requests/${active.id}`)}>
               <MessageCircle className="size-4" aria-hidden />
@@ -218,7 +222,7 @@ export default function Home() {
           <Button size="lg" variant="success" className="h-14" loading={confirm.isPending} onClick={doConfirm}>
             {t("Yes, it's clean")}
           </Button>
-          <Button size="lg" variant="secondary" onClick={() => navigate(`/student/requests/${active?.id}#feedback`)}>
+          <Button size="lg" variant="secondary" onClick={() => navigate(`/student/requests/${active?.id}#report`)}>
             {t('Not yet, tell the supervisor')}
           </Button>
         </div>

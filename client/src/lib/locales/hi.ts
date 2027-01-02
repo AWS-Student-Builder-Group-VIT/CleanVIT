@@ -1234,4 +1234,6 @@ export const hi: Record<string, string> = {
   "Turn on notifications to know when your request moves.": "नोटिफ़िकेशन चालू करें, ताकि अनुरोध आगे बढ़ने पर पता चले।",
   "In your language": "आपकी भाषा में",
   "Use the app in English, Hindi or Tamil.": "ऐप को अंग्रेज़ी, हिंदी या तमिल में इस्तेमाल करें।",
+  "You can confirm after {time}, {day}.": "आप {day}, {time} के बाद पुष्टि कर सकते हैं।",
+  "You can mark it completed after {time}, {day}.": "आप इसे {day}, {time} के बाद पूरा हुआ मार्क कर सकते हैं।",
 }

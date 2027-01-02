@@ -271,7 +271,7 @@ export default function Dashboard() {
       </header>
 
       <LanguagePicker className="mt-4 md:hidden" />
-      <div className="mt-3 rounded-2xl bg-white px-4 py-1 ring-1 ring-line md:hidden">
+      <div className="mt-3 rounded-2xl bg-white px-4 py-1 ring-1 ring-line empty:hidden md:hidden">
         <NotifySwitch />
         <ChangePassword />
       </div>

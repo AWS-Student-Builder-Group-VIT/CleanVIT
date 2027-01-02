@@ -331,7 +331,7 @@ export default function NewRequest() {
                   </p>
                 ) : (
                   <p className="rounded-xl bg-white px-3 py-2 text-xs text-muted ring-1 ring-line">
-                    <Link to="/student/profile" className="font-semibold text-brand-700 underline">{t('Upload your VTOP timetable')}</Link> {t('so busy times in your room are left out.')}
+                    <Link to="/student/profile#timetable" className="font-semibold text-brand-700 underline">{t('Upload your VTOP timetable')}</Link> {t('so busy times in your room are left out.')}
                   </p>
                 )}
               </div>

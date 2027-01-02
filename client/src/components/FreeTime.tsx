@@ -4,6 +4,7 @@ import { Button, Sheet } from './ui'
 import { useNow } from '@/lib/queries'
 import { isOpen, type CleaningRequest } from '@/lib/types'
 import { t } from '@/lib/i18n'
+import { slotStartAt } from '@/lib/slots'
 import { activeFreeTime, autoCloseAt, cn, formatFreeTime, formatFreeTimes, freeTimeState, formatTime, formatDay } from '@/lib/utils'
 
 /** Small "Today, 2 – 4 PM" label with a state: free now, later, or time passed. */
@@ -96,7 +97,21 @@ export function BeInRoomNote({ request, compact }: { request: CleaningRequest; c
 }
 
 /** "today, 6:45 pm", for the middle of a sentence. */
-const whenText = (at: string) => `${formatDay(at).replace(/^(Today|Tomorrow)$/, (d) => d.toLowerCase())}, ${formatTime(at)}`
+const dayText = (at: string) => formatDay(at).replace(/^(Today|Tomorrow)$/, (d) => d.toLowerCase())
+const whenText = (at: string) => `${dayText(at)}, ${formatTime(at)}`
+
+/** Stands in for the "done" buttons until the booked slot starts. */
+export function ConfirmLaterNote({ request, who }: { request: CleaningRequest; who: 'student' | 'supervisor' }) {
+  const at = slotStartAt(request)
+  if (!at) return null
+  const when = { time: formatTime(at), day: dayText(at) }
+  return (
+    <p className="flex items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 text-center text-sm font-semibold text-muted ring-1 ring-line">
+      <Clock className="size-4 shrink-0" aria-hidden />
+      {who === 'student' ? t('You can confirm after {time}, {day}.', when) : t('You can mark it completed after {time}, {day}.', when)}
+    </p>
+  )
+}
 
 /** When an open request closes by itself, and the text that says so. Null when it doesn't. */
 function autoClose(request: CleaningRequest, who: 'student' | 'supervisor') {
