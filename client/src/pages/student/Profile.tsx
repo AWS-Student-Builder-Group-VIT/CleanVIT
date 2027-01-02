@@ -18,7 +18,8 @@ export default function Profile() {
   const { signOut } = useAuth()
   const blocks = useBlocks()
   const { canInstall, standalone, install } = useInstallPrompt()
-  const [activeTab, setActiveTab] = useState<'profile' | 'timetable'>('profile')
+  // The booking page's "Upload your VTOP timetable" links here with #timetable.
+  const [activeTab, setActiveTab] = useState<'profile' | 'timetable'>(() => (window.location.hash === '#timetable' ? 'timetable' : 'profile'))
 
   const initials = user.name
     .split(/\s+/)

@@ -6,10 +6,11 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { areasLabel, t } from '@/lib/i18n'
-import { useCancelRequest, useConfirmRequest, useDayCheck, useRequest, useSkipToday } from '@/lib/queries'
+import { useCancelRequest, useConfirmRequest, useDayCheck, useNow, useRequest, useSkipToday } from '@/lib/queries'
+import { slotAhead } from '@/lib/slots'
 import { SERVICE_TYPE_LABEL } from '@/lib/types'
 import { FeedbackThread } from '@/components/FeedbackThread'
-import { AutoClosePopup, BeInRoomNote } from '@/components/FreeTime'
+import { AutoClosePopup, BeInRoomNote, ConfirmLaterNote } from '@/components/FreeTime'
 import { formatFreeTime, formatFreeTimes, localDate, shortId } from '@/lib/utils'
 import { StatusTracker } from '@/components/StatusTracker'
 import { WorkerCard } from '@/components/AssignSheet'
@@ -27,6 +28,7 @@ export default function RequestDetail() {
   const cancel = useCancelRequest()
   const dayCheck = useDayCheck()
   const skipToday = useSkipToday()
+  const now = useNow()
   const [cancelReason, setCancelReason] = useState('')
   const [skipping, setSkipping] = useState(false)
   const [skipReason, setSkipReason] = useState('')
@@ -34,7 +36,8 @@ export default function RequestDetail() {
   const [notCleaned, setNotCleaned] = useState(() => window.location.hash === '#not-cleaned')
   const [notCleanedReason, setNotCleanedReason] = useState('')
   const [asking, setAsking] = useState(false)
-  const [reporting, setReporting] = useState(false)
+  // Home's "Not yet, tell the supervisor" links here with #report.
+  const [reporting, setReporting] = useState(() => window.location.hash === '#report')
   const [reportReason, setReportReason] = useState('')
   // Home's Cancel button links here with #cancel to open the sheet straight away.
   const [cancelling, setCancelling] = useState(() => window.location.hash === '#cancel')
@@ -44,6 +47,10 @@ export default function RequestDetail() {
   const isOpenStatus = r?.status === 'PENDING' || r?.status === 'ASSIGNED' || r?.status === 'CLEANING_PENDING'
   // Today's slot was marked done (or has ended): ask before letting the backup go.
   const askDay = !!backup && !!r?.doneCheckAt && (isOpenStatus || r?.status === 'DONE')
+  // Whether it was cleaned can be answered once the slot starts.
+  const assigned = r?.status === 'ASSIGNED' || r?.status === 'CLEANING_PENDING'
+  const tooEarly = !!r && assigned && slotAhead(r, now)
+  const showReport = reporting && (r?.status === 'DONE' || (assigned && !tooEarly))
   const canSkipToday = !!backup && isOpenStatus && !askDay && r?.freeTimes[0]?.date === localDate()
 
   const reportMut = useMutation({
@@ -110,7 +117,8 @@ export default function RequestDetail() {
           )}
           {r.status !== 'PENDING' && <WorkerCard request={r} />}
           <BeInRoomNote request={r} />
-          {(r.status === 'ASSIGNED' || r.status === 'CLEANING_PENDING') && (
+          {tooEarly && <ConfirmLaterNote request={r} who="student" />}
+          {assigned && !tooEarly && (
             <div className="space-y-2">
               <Button size="lg" className="h-14" onClick={() => setAsking(true)}>
                 <Sparkles className="size-5" aria-hidden />
@@ -167,7 +175,7 @@ export default function RequestDetail() {
         </div>
       )}
 
-      {r && <AutoClosePopup request={r} hold={asking || reporting || cancelling || skipping || notCleaned} />}
+      {r && <AutoClosePopup request={r} hold={asking || showReport || cancelling || skipping || notCleaned} />}
 
       <Sheet open={asking} onClose={() => setAsking(false)}>
         <h2 className="text-2xl font-extrabold">{t('Is your room clean?')}</h2>
@@ -326,7 +334,7 @@ export default function RequestDetail() {
         </div>
       </Sheet>
 
-      <Sheet open={reporting} onClose={() => setReporting(false)}>
+      <Sheet open={showReport} onClose={() => setReporting(false)}>
         <h2 className="text-2xl font-extrabold">{t('Report not cleaned')}</h2>
         <p className="mt-2 text-muted">{t('Tell your supervisor what was missed. You can also pick a new time to have it cleaned again.')}</p>
         <label htmlFor="report-reason" className="mt-5 block text-sm font-semibold">

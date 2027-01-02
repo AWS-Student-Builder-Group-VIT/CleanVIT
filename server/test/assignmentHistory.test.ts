@@ -57,6 +57,9 @@ describe('Assignment history: every assignment recorded, one active at a time', 
     app.inject({ method: 'POST', url: `/requests/${id}/${action}`, headers: { authorization: studentAuth }, payload });
   const history = (requestId: string) =>
     prisma.assignmentHistory.findMany({ where: { requestId }, orderBy: { assignedAt: 'asc' } });
+  // Puts the booked slot on another day: it can only be marked done, or reported, once it has started.
+  const moveSlot = (id: string, offset: number) =>
+    prisma.request.update({ where: { id }, data: { slotDate: new Date(`${day(offset)}T00:00:00.000Z`) } });
   const ramesh = { workerName: 'Ramesh Kumar', workerEmpId: 'HK-0421' };
   const suresh = { workerName: 'Suresh Patil', workerEmpId: 'HK-0533' };
 
@@ -72,6 +75,7 @@ describe('Assignment history: every assignment recorded, one active at a time', 
     expect(h.map((x) => [x.workerName, x.status])).toEqual([['Ramesh Kumar', 'REASSIGNED'], ['Suresh Patil', 'ACTIVE']]);
     expect(h[0].endedAt).not.toBeNull();
 
+    await moveSlot(id, -1);
     expect((await sup(id, 'complete')).statusCode).toBe(200);
     h = await history(id);
     expect(h.map((x) => x.status)).toEqual(['REASSIGNED', 'COMPLETED']);
@@ -81,6 +85,7 @@ describe('Assignment history: every assignment recorded, one active at a time', 
   it('student confirms: the active assignment is COMPLETED', async () => {
     const id = (await book()).json().id;
     await sup(id, 'assign', ramesh);
+    await moveSlot(id, -1);
     expect((await student(id, 'confirm', {})).statusCode).toBe(200);
     expect((await history(id)).map((x) => x.status)).toEqual(['COMPLETED']);
   });
@@ -108,8 +113,10 @@ describe('Assignment history: every assignment recorded, one active at a time', 
   it('report not cleaned, reopen, assign again: one new ACTIVE row, the old one FAILED', async () => {
     const id = (await book()).json().id;
     await sup(id, 'assign', ramesh);
-    await student(id, 'report-uncleaned', { reason: 'Washroom skipped', createFollowUp: false });
+    await moveSlot(id, -1);
+    expect((await student(id, 'report-uncleaned', { reason: 'Washroom skipped', createFollowUp: false })).statusCode).toBe(200);
     expect((await student(id, 'reopen', {})).statusCode).toBe(200);
+    await moveSlot(id, 1);
     expect((await sup(id, 'assign', suresh)).statusCode).toBe(200);
     const h = await history(id);
     expect(h.map((x) => [x.workerName, x.status])).toEqual([['Ramesh Kumar', 'FAILED'], ['Suresh Patil', 'ACTIVE']]);
@@ -129,6 +136,7 @@ describe('Assignment history: every assignment recorded, one active at a time', 
   it('marked done but the student says not cleaned: that assignment becomes FAILED, not COMPLETED', async () => {
     const id = (await book(true)).json().id;
     await sup(id, 'assign', ramesh);
+    await moveSlot(id, -1);
     expect((await sup(id, 'complete')).statusCode).toBe(200);
     expect((await history(id)).map((x) => x.status)).toEqual(['COMPLETED']);
     const no = await student(id, 'day-check', { done: false, reason: 'Nobody came' });

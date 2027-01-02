@@ -19,6 +19,8 @@ const meResponseSchema = z.object({
   role: z.enum(['STUDENT', 'CLEANER', 'SUPERVISOR', 'ADMIN', 'SUPERADMIN']),
   name: z.string(),
   mustChangePassword: z.boolean(),
+  /** False: signs in with Google only, so there is no password to change. */
+  hasPassword: z.boolean(),
   block: blockRefSchema.nullable(),
   blocks: z.array(blockRefSchema),
   profile: z
@@ -59,6 +61,7 @@ export function registerMeRoutes(app: FastifyInstance, prisma: PrismaClient): vo
         role: user.role,
         name: user.name,
         mustChangePassword: user.mustChangePassword,
+        hasPassword: user.hasPassword,
         block:
           user.blockId && user.blockName
             ? { id: user.blockId, name: user.blockName }

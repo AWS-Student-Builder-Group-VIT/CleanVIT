@@ -102,6 +102,7 @@ describe('Two slots (today + backup), the done check, and cancelling', () => {
   it('supervisor marks done: the student is asked, and "yes" frees the backup slot', async () => {
     const { id } = (await book()).json();
     await assign(id);
+    await startedAgo(id, 5);
     const done = await app.inject({ method: 'POST', url: `/supervisor/requests/${id}/complete`, headers: { authorization: supervisorAuth } });
     expect(done.json()).toMatchObject({ status: 'CLEANING_DONE', backupSlotStart: '14:00' });
     expect(done.json().doneCheckAt).not.toBeNull();
@@ -240,6 +241,7 @@ describe('Two slots (today + backup), the done check, and cancelling', () => {
   it('timer: a request the supervisor marked done lets its backup go when the backup day starts', async () => {
     const { id } = (await book()).json();
     await assign(id);
+    await startedAgo(id, 5);
     await app.inject({ method: 'POST', url: `/supervisor/requests/${id}/complete`, headers: { authorization: supervisorAuth } });
     await prisma.request.update({ where: { id }, data: { backupSlotDate: new Date(`${day(-1)}T00:00:00.000Z`) } });
     expect((await runBackupSlots(prisma, notifier)).released).toBe(1);

@@ -11,6 +11,8 @@ export interface AuthUser {
   blockName: string | null;
   blocks: Array<{ id: string; name: string }>;
   mustChangePassword: boolean;
+  /** False for accounts that only sign in with Google. */
+  hasPassword: boolean;
   isActive: boolean;
   profile: {
     roomId: string;
@@ -119,6 +121,7 @@ export async function validateSession(
       blockName: session.user.block?.name ?? blocks[0]?.name ?? null,
       blocks,
       mustChangePassword: session.user.mustChangePassword,
+      hasPassword: session.user.passwordHash !== null,
       isActive: session.user.isActive,
       profile: session.user.profile
         ? {

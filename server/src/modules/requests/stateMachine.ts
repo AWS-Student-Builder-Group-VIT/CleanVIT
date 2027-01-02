@@ -151,6 +151,9 @@ const TRANSITION_SPEC: Record<
   reopen: { from: ['CLEANING_DONE', 'REPORTED_UNCLEANED'], to: 'PENDING', allowedActor: 'STUDENT' },
 };
 
+/** Nobody can say a cleaning happened, or didn't, before its slot starts. */
+const AFTER_SLOT_STARTS: TransitionAction[] = ['confirm', 'report-uncleaned', 'supervisor-complete', 'cleaner-complete'];
+
 const NO_BACKUP = { backupSlotDate: null, backupSlotStart: null, backupSlotEnd: null, doneCheckAt: null } as const;
 
 /** Shown to the student and supervisor on a Pending request the system closed. */
@@ -427,11 +430,15 @@ export async function transition(
         picked = cleaner;
       }
 
-      // A housekeeper has to be assigned before the slot starts.
-      if (action === 'assign' && existing.slotDate && existing.slotStart) {
+      if (existing.slotDate && existing.slotStart) {
         const start = new Date(`${existing.slotDate.toISOString().slice(0, 10)}T${existing.slotStart}:00+05:30`);
-        if (start <= now) {
+        // A housekeeper has to be assigned before the slot starts.
+        if (action === 'assign' && start <= now) {
           throw Errors.conflict('SLOT_PASSED', 'This slot has already started. A housekeeper has to be assigned before it starts');
+        }
+        // One already marked done can still be reported.
+        if (AFTER_SLOT_STARTS.includes(action) && existing.status !== 'CLEANING_DONE' && start > now) {
+          throw Errors.conflict('SLOT_NOT_STARTED', 'The cleaning slot has not started yet. Try again once it starts.');
         }
       }
 

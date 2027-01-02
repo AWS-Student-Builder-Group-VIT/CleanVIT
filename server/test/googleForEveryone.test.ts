@@ -71,9 +71,20 @@ describe('One Google sign-in for everyone', () => {
     const sup = await createStaff(prisma, { role: 'SUPERVISOR', username: 'supA', blockId: block.id });
     await withEmail(sup.id, 'ravi@gmail.com', { mustChangePassword: true, passwordHash: await hashPassword(PASSWORD) });
     const res = await google('ravi@gmail.com');
-    expect((await me(cookieOf(res))).statusCode).toBe(200);
+    const mine = await me(cookieOf(res));
+    expect(mine.statusCode).toBe(200);
+    // Google only from now on, so the app hides "Change password".
+    expect(mine.json().hasPassword).toBe(false);
     const old = await app.inject({ method: 'POST', url: '/auth/staff/login', payload: { username: 'supA', password: PASSWORD } });
     expect(old.statusCode).toBe(401);
+  });
+
+  it('says when an account has a password, without showing it', async () => {
+    const sup = await createStaff(prisma, { role: 'SUPERVISOR', username: 'supB' });
+    await prisma.user.update({ where: { id: sup.id }, data: { passwordHash: await hashPassword(PASSWORD) } });
+    const res = await me({ authorization: (await authHeadersForUser(prisma, sup.id)).authorization });
+    expect(res.json().hasPassword).toBe(true);
+    expect(res.body).not.toContain('passwordHash');
   });
 
   it('signs a supervisor out when their email is changed, but not when it stays the same', async () => {
